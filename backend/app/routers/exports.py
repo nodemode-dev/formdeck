@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from app.core import config
+from app.core import config, files
 from app.services import pdf_fonts, pdf_tags
 from app.services.store import STORE
 
@@ -292,6 +292,13 @@ def compose_bytes(deck_id: str, fmt: str, meta: dict, images: list[bytes], bares
 _KNOWN_EXT = {".fdec", ".fsld", ".pptx", ".potx", ".ppsx", ".pptm", ".odp", ".otp", ".pdf", ".png", ".jpg", ".jpeg", ".zip", ".gif", ".mp4", ".webm"}
 
 
+async def _write(path: Path, data: bytes) -> None:
+    try:
+        await asyncio.to_thread(files.write_whole, path, data)
+    except OSError as exc:
+        raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
+
+
 def _target(name: str, raw: str | None) -> tuple[Path, bool]:
     if raw and str(raw).strip():
         p = Path(str(raw).strip()).expanduser()
@@ -362,7 +369,7 @@ async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"),
     except Exception as exc:
         raise HTTPException(400, f"Could not compose the {fmt}: {exc}")
     path, served = _target(name, info.get("path"))
-    await asyncio.to_thread(path.write_bytes, data)
+    await _write(path, data)
     return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if served else ""}
 
 
@@ -548,7 +555,7 @@ async def export_outline(deck_id: str, body: dict = Body(...)) -> dict:
         raise HTTPException(404, "no such deck")
     data, name = await asyncio.to_thread(outline_bytes, deck, fmt, bool(body.get("notes")), bool(body.get("hidden")))
     path, served = _target(name, body.get("path"))
-    await asyncio.to_thread(path.write_bytes, data)
+    await _write(path, data)
     return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if served else ""}
 
 
@@ -568,7 +575,7 @@ async def export_gif(deck_id: str, meta: str = Form("{}"), images: list[UploadFi
     except Exception as exc:
         raise HTTPException(400, f"Could not build the GIF: {exc}")
     path, served = _target(f"{_title(deck_id)}.gif", info.get("path"))
-    await asyncio.to_thread(path.write_bytes, data)
+    await _write(path, data)
     return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if served else ""}
 
 
@@ -581,5 +588,5 @@ async def export_file(deck_id: str, name: str = Form(...), path: str = Form(""),
     if not data:
         raise HTTPException(400, "empty file")
     target, served = _target(clean, path or None)
-    await asyncio.to_thread(target.write_bytes, data)
+    await _write(target, data)
     return {"path": str(target), "bytes": len(data), "name": target.name, "url": f"/api/exports/{target.name}" if served else ""}

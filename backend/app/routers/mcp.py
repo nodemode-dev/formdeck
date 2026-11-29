@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
 
-from app.core import config
+from app.core import config, files
 from app.routers.live import local_origin
 from app.services import bridge, claude_code, compiler, model, templates
 from app.services import equations
@@ -1625,7 +1625,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
                 raise ToolError(f"The folder {p.parent} does not exist.")
         else:
             p = config.exports_dir() / name
-        await asyncio.to_thread(p.write_bytes, data)
+        await asyncio.to_thread(files.write_whole, p, data)
         extra = [n for n in notes if "font" in n]
         return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), {"path": str(p), "bytes": len(data)})
     if fmt in ("pdf", "png", "jpeg", "jpg"):
@@ -1653,7 +1653,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
             p = p / name
         elif not p.parent.is_dir():
             raise ToolError(f"The folder {p.parent} does not exist.")
-        await asyncio.to_thread(p.write_bytes, data)
+        await asyncio.to_thread(files.write_whole, p, data)
         return _ok(f"Wrote {p} ({max(1, len(data) // 1024):,} KB, {n} slides).", {"path": str(p), "bytes": len(data)})
     raise ToolError("format is pptx, potx, fdec, odp, pdf, png, gif, txt or rtf.")
 
