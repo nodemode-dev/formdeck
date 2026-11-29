@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from app.core import config, ids
+from app.core import config, files, ids
 from app.routers.exports import _target
 from app.services import compiler, model, package, templates
 from app.services import ops as opsmod
@@ -278,7 +278,7 @@ async def export(deck_id: str, body: dict = Body(default={})) -> dict:
     if not path.parent.is_dir():
         raise HTTPException(400, f"The folder {path.parent} does not exist.")
     try:
-        await asyncio.to_thread(path.write_bytes, data)
+        await asyncio.to_thread(files.write_whole, path, data)
     except OSError as exc:
         raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
     return {"path": str(path), "bytes": len(data), "warnings": notes}
@@ -359,7 +359,7 @@ async def save(deck_id: str, body: dict = Body(default={})) -> dict:
     data, name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
     path, _ = _target(name, str(path))
     try:
-        await asyncio.to_thread(path.write_bytes, data)
+        await asyncio.to_thread(files.write_whole, path, data)
     except OSError as exc:
         raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
     if body.get("path"):

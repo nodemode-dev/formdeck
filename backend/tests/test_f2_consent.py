@@ -136,3 +136,34 @@ def test_the_window_can_grant_agent_access(client, origin):
     r = client.post("/api/settings", json={"agentsAllowed": True}, headers={"origin": origin})
     assert r.status_code == 200
     assert config.read_settings()["agentsAllowed"] is True
+
+
+def test_export_to_a_chosen_path_asks_before_writing(client, window, deck_from_script, tmp_path):
+    set_agents_allowed(True)
+    deck = deck_from_script("# Title\n\n## One\n- a")
+    set_agents_allowed(False)
+    window.send_json({"t": "ping"})
+    while window.receive_json()["t"] != "pong":
+        pass
+    target = tmp_path / "kept.txt"
+    target.write_text("keep me")
+    thread, out = agent_call(client, ("export_deck", {"deck": deck, "format": "txt", "path": str(target)}))
+    result = settle(window, thread, out, False)
+    assert result["isError"] and ASKED in tool_text(result)
+    assert target.read_text() == "keep me"
+
+
+def test_export_to_a_chosen_path_is_refused_when_agents_are_blocked(client, deck_from_script, tmp_path):
+    from app.core import config
+
+    set_agents_allowed(True)
+    deck = deck_from_script("# Title\n\n## One\n- a")
+    config.write_settings({"agentsBlocked": True})
+    try:
+        target = tmp_path / "kept.txt"
+        target.write_text("keep me")
+        result = call_tool(client, "export_deck", {"deck": deck, "format": "txt", "path": str(target)})
+        assert result["isError"] and "blocked agents" in tool_text(result)
+        assert target.read_text() == "keep me"
+    finally:
+        config.write_settings({"agentsBlocked": False})

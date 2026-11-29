@@ -61,6 +61,7 @@
       "apply_template",
       "set_theme",
       "masters",
+      "export_deck",
       "open_file",
       "comments",
       "handoff",

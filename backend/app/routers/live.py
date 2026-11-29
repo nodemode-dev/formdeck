@@ -37,7 +37,7 @@ async def live(ws: WebSocket) -> None:
         async with lock:
             await ws.send_text(json.dumps(message, separators=(",", ":")))
 
-    client = Client(ids.short("c", 8), send)
+    client = Client(ids.short("c", 8), send, "guest" if guest else "window")
     client.share = guest
     client.kick = lambda: ws.close(code=4401)
     STORE.clients[client.id] = client
