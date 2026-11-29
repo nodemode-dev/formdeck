@@ -16,15 +16,33 @@ def test_the_command_interpreter_refuses_words_it_would_read_its_own_way(tmp_pat
         windows_start([str(tmp_path / "claude.cmd"), "-p", word])
 
 
-@pytest.mark.parametrize("word", ["a&b", "x|y", "<in", "out>", "^", "(x)", "wow!"])
-def test_special_characters_are_refused_outside_a_quoted_word(tmp_path, word):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize("word", ["a&b", "x|y", "<in", "out>", "^", "(x)", "wow!", "a & b", "keep (short) notes", "x | y", "wow !", 'say "hi" now', "100 %"])
+def test_special_characters_are_refused_with_or_without_a_space(tmp_path, word):
+    with pytest.raises(ValueError, match="standard input or a file"):
         windows_start([str(tmp_path / "claude.bat"), word])
 
 
-def test_special_characters_inside_a_quoted_word_pass(tmp_path):
-    words = [str(tmp_path / "claude.cmd"), "--append-system-prompt", "use **bold** & keep (short) notes"]
+def test_a_quoted_word_gets_no_exception_from_the_interpreter_checks(tmp_path):
+    with pytest.raises(ValueError):
+        windows_start([str(tmp_path / "claude.cmd"), "--append-system-prompt", "use **bold** & keep (short) notes"])
+
+
+def test_plain_words_pass_to_the_interpreter_unchanged(tmp_path):
+    words = [str(tmp_path / "claude.cmd"), "--append-system-prompt", "use **bold**, keep short notes. It's fine: a/b, c=d"]
     assert windows_start(words) == ["cmd.exe", "/c", *words]
+
+
+def test_the_comspec_from_the_environment_starts_a_checked_batch_file(tmp_path):
+    words = [str(tmp_path / "tool.bat"), "--version"]
+    env = {"COMSPEC": r"C:\Windows\System32\cmd.exe", "PATH": ""}
+    assert agent_lookup.start_argv(words, env, "win32") == [env["COMSPEC"], "/c", *words]
+    with pytest.raises(ValueError):
+        agent_lookup.start_argv([*words, "a^b"], env, "win32")
+
+
+def test_an_exe_is_started_directly_with_any_words(tmp_path):
+    words = [str(tmp_path / "claude.exe"), "-p", 'two lines\nwith "quotes" & 100% (all) !']
+    assert windows_start(words) == words
 
 
 def test_an_npm_shim_runs_its_script_with_the_node_beside_it_without_the_interpreter(tmp_path):
@@ -86,7 +104,7 @@ def test_a_program_path_with_a_space_takes_no_argument_with_a_space(tmp_path):
         windows_start([program, ""])
 
 
-@pytest.mark.parametrize("folder", ["a&b c", "tools (old)", "x@y z", "wow!"])
+@pytest.mark.parametrize("folder", ["a&b c", "tools (old)", "x@y z", "wow!", "50%", "a^b"])
 def test_a_program_path_with_an_interpreter_character_is_refused(tmp_path, folder):
     with pytest.raises(ValueError):
         windows_start([str(tmp_path / folder / "claude.cmd"), "--version"])

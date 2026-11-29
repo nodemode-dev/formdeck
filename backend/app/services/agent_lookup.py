@@ -47,9 +47,9 @@ HOW = {"setting": "your setting", "override": "the development override", "path"
 RETRY_SECONDS = 60.0
 SHIM_TARGET = re.compile(r'"%dp0%\\([^"%\r\n]+)"\s+%\*')
 SHIM_SCRIPTS = (".js", ".cjs", ".mjs")
-INTERPRETER_ALWAYS = re.compile(r'[\x00-\x1f\x7f%"]')
-INTERPRETER_SPECIAL = re.compile(r"[&|<>^()!]")
-INTERPRETER_FIRST = re.compile(r"[&|<>^()!@]")
+INTERPRETER_REFUSED = re.compile(r'[\x00-\x1f\x7f&|<>^()!%"]')
+INTERPRETER_FIRST = re.compile(r"[@]")
+INTERPRETER_HINT = "Pass long or free text through standard input or a file when the program can read it there."
 BATCH_ENDINGS = (".cmd", ".bat")
 
 _lock = threading.RLock()
@@ -397,19 +397,17 @@ def _joined_in_quotes(word: str) -> bool:
 
 
 def interpreter_words(words: list[str]) -> list[str]:
-    """Words safe to hand to the command interpreter after /c, which reads the line with its own rules: refused when a word
-    holds a control character, a percent sign or a double quote, or one of its special characters outside a quoted word, and
-    when the program's path holds one of them or, being quoted, comes before another quoted word, since the interpreter then
-    drops the first and last quote of the line."""
+    """Words safe to hand to the command interpreter after /c. The interpreter and a .cmd file's %* read the line again with
+    their own rules, and quotes do not protect a word from them, so any word that holds a control character or one of
+    & | < > ^ ( ) ! % " is refused, quoted or not. The program's path may not hold @ either, and when it is quoted (it has a
+    space) no other word may be quoted, since the interpreter then drops the first and last quote of the line."""
     for word in words:
-        if INTERPRETER_ALWAYS.search(word):
-            raise ValueError("An argument for a program started through the command interpreter holds a line break, a control character, a percent sign or a double quote.")
-        if INTERPRETER_SPECIAL.search(word) and not (" " in word or "\t" in word):
-            raise ValueError("An argument for a program started through the command interpreter holds one of & | < > ^ ( ) ! outside quotes.")
+        if INTERPRETER_REFUSED.search(word):
+            raise ValueError("An argument for a program started through the command interpreter holds a control character or one of & | < > ^ ( ) ! % \". " + INTERPRETER_HINT)
     if INTERPRETER_FIRST.search(words[0]):
-        raise ValueError("The path of a program started through the command interpreter holds one of & | < > ^ ( ) ! @.")
+        raise ValueError("The path of a program started through the command interpreter holds an @.")
     if _joined_in_quotes(words[0]) and any(_joined_in_quotes(w) for w in words[1:]):
-        raise ValueError("A program started through the command interpreter from a path with a space cannot take an argument with a space.")
+        raise ValueError("A program started through the command interpreter from a path with a space cannot take an argument with a space. " + INTERPRETER_HINT)
     return words
 
 
