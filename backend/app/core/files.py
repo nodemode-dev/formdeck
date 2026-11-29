@@ -7,7 +7,7 @@ NEW_FILE_MODE = 0o644
 
 
 def write_whole(path: Path, data: bytes) -> None:
-    path = Path(path)
+    path = Path(os.path.realpath(path)) if Path(path).is_symlink() else Path(path)
     fd, part = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:

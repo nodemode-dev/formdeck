@@ -55,3 +55,15 @@ def test_a_save_over_a_file_replaces_it_whole(client, deck_from_script, tmp_path
     assert r.status_code == 200
     assert target.read_bytes()[:2] == b"PK"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["pitch.pptx"]
+
+
+def test_a_save_over_a_linked_file_writes_the_file_it_links_to(client, deck_from_script, tmp_path):
+    deck = deck_from_script("# Title\n\n## One\n- a")
+    real = tmp_path / "real.pptx"
+    real.write_bytes(b"old")
+    link = tmp_path / "pitch.pptx"
+    link.symlink_to(real)
+    r = client.post(f"/api/decks/{deck}/export", json={"format": "pptx", "path": str(link)})
+    assert r.status_code == 200
+    assert link.is_symlink()
+    assert real.read_bytes()[:2] == b"PK"
