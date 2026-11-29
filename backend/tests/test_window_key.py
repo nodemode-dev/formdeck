@@ -162,7 +162,7 @@ def test_the_token_is_in_no_argument_and_no_plain_terminal_environment():
 
     token, path = claude_code.issue()
     try:
-        argv = claude_code.tab_argv("/bin/claude", path, "hello") + claude_code.chat_argv("/bin/claude", path, "hello", None)
+        argv = claude_code.tab_argv("/bin/claude", path, "hello") + claude_code.chat_argv("/bin/claude", path, None)
         assert token not in " ".join(argv)
         assert token not in "".join(terminal.base_env().values())
         assert token not in "".join(claude_code.child_env().values())

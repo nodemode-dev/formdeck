@@ -206,17 +206,21 @@ def _wrap(cmd: list[str]) -> list[str]:
     return agent_lookup.start_argv(cmd)
 
 
+def via_interpreter(path: str) -> bool:
+    return agent_lookup.windows() and str(path).lower().endswith((".cmd", ".bat"))
+
+
 def tab_argv(path: str, mcp_file: str, prompt: str | None, resume: str | None = None) -> list[str]:
     cmd = [path, "--mcp-config", mcp_file, "--allowedTools", "mcp__formdeck_tab", "--append-system-prompt", NOTE]
     if resume:
         cmd += ["--resume", resume]
-    if prompt:
+    if prompt and not via_interpreter(path):
         cmd.append(prompt)
     return _wrap(cmd)
 
 
-def chat_argv(path: str, mcp_file: str, text: str, session: str | None, model: str = "") -> list[str]:
-    cmd = [path, "-p", text, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+def chat_argv(path: str, mcp_file: str, session: str | None, model: str = "") -> list[str]:
+    cmd = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
            "--mcp-config", mcp_file, "--allowedTools", "mcp__formdeck_tab", "--append-system-prompt", CHAT_NOTE]
     if model:
         cmd += ["--model", model]
@@ -254,6 +258,8 @@ def open_tab(prompt: str | None = None, cols: int = 100, rows: int = 30, fresh: 
         revoke(token)
         raise
     session.on_close.append(lambda: revoke(token))
+    if prompt and via_interpreter(found.path):
+        terminal.write(session.id, prompt + "\r")
     return session.describe()
 
 
@@ -263,8 +269,8 @@ async def stream_chat(text: str, session: str | None, model: str = ""):
         raise LookupError(said(found))
     token, mcp_file = issue()
     try:
-        proc = await asyncio.create_subprocess_exec(*chat_argv(found.path, mcp_file, text, session, model), cwd=str(workdir()), env=child_env(found.path),
-                                                    stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        proc = await asyncio.create_subprocess_exec(*chat_argv(found.path, mcp_file, session, model), cwd=str(workdir()), env=child_env(found.path),
+                                                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                                                     limit=16 * 1024 * 1024)
     except BaseException:
         revoke(token)
@@ -279,7 +285,14 @@ async def stream_chat(text: str, session: str | None, model: str = ""):
 
     errs = asyncio.create_task(drain())
     try:
-        assert proc.stdout is not None
+        assert proc.stdin is not None and proc.stdout is not None
+        try:
+            proc.stdin.write(text.encode("utf-8"))
+            await proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            proc.stdin.close()
         async for raw in proc.stdout:
             try:
                 ev = json.loads(raw.decode("utf-8", "replace"))
