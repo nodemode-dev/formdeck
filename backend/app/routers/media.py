@@ -16,6 +16,7 @@ from app.services import media as mediamod
 from app.services import pdf_pages
 
 router = APIRouter()
+MEDIA_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox"}
 
 
 @router.post("/media/pdf-pages")
@@ -83,7 +84,7 @@ def get_media(media_id: str):
     if path is None:
         raise HTTPException(404, "no such media")
     info = mediamod.store().info(media_id) or {}
-    return FileResponse(path, media_type=info.get("mime"), headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    return FileResponse(path, media_type=info.get("mime"), headers={**MEDIA_HEADERS, "Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.get("/media/{media_id}/still")
@@ -242,4 +243,4 @@ def unpacked_file(uid: str, name: str) -> FileResponse:
     target = (root / uid / name).resolve()
     if not uid.isalnum() or target.parent != (root / uid).resolve() or not target.is_file():
         raise HTTPException(404, "no such unpacked file")
-    return FileResponse(target, filename=name)
+    return FileResponse(target, filename=name, headers=MEDIA_HEADERS)
