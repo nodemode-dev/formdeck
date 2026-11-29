@@ -33,7 +33,14 @@ def main(argv: list[str]) -> int:
     if "--print-config" in argv:
         print(config())
         return 0
-    return subprocess.call([found.path, "--mcp-config", config(), "--allowedTools", "mcp__formdeck", *argv], env=finder.child_env(found.path))
+    env = finder.child_env(found.path)
+    command = [found.path, "--mcp-config", config(), "--allowedTools", "mcp__formdeck", *argv]
+    try:
+        command = finder.start_argv(command, env) if finder.windows() else command
+    except finder.CommandLineRefused as exc:
+        print(f"[formdeck] {exc}", file=sys.stderr)
+        return 1
+    return subprocess.call(command, env=env)
 
 
 if __name__ == "__main__":

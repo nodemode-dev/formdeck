@@ -207,7 +207,7 @@ def _wrap(cmd: list[str]) -> list[str]:
 
 
 def via_interpreter(path: str) -> bool:
-    return agent_lookup.windows() and agent_lookup.batch(path) and not agent_lookup.shim_target(path)
+    return agent_lookup.windows() and agent_lookup.batch_file(path) and not agent_lookup.shim_target(path)
 
 
 def tab_argv(path: str, mcp_file: str, prompt: str | None, resume: str | None = None) -> list[str]:

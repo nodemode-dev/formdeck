@@ -7,7 +7,7 @@ import urllib.parse
 import httpx
 
 from app.core import config
-from app.services import claude_code
+from app.services import agent_lookup, claude_code
 from app.services.chat import convo as cv
 from app.services.chat import keys, tools as ctools
 from app.services.chat.providers import Anthropic, OpenAICompat, Ollama, Provider, ProviderError, ToolsUnsupported
@@ -213,7 +213,7 @@ async def _run_claude(c: cv.Convo, cfg: dict, deck_id: str | None, text: str) ->
         elif result is None:
             tail = (exit_info or {}).get("tail") or []
             c.add("note", "Claude Code stopped before answering" + (f": {tail[-1]}" if tail else ". Run claude once in a terminal to sign in."), level="error")
-    except (LookupError, ValueError) as exc:
+    except (LookupError, ValueError, agent_lookup.CommandLineRefused) as exc:
         c.add("note", str(exc), level="error")
     except asyncio.CancelledError:
         if streaming is not None:
