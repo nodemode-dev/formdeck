@@ -917,3 +917,9 @@ An export with no path went to the Exports folder under the deck's title, so a s
 `exports.deliver` holds the choice for every engine route (compose, outline, gif, export-file and the deck export): no path means a new name and a served `/api/exports/<name>` url in the answer; a path the person chose is replaced whole with `write_whole`, as before, and the url is empty. The deck export now answers with `name` and `url` too. The agent tool `export_deck` uses the same rule through `_export_write` and adds `url` to its result only for a file in the Exports folder. pdf and png from an agent are written by the window through compose, so they follow the same rule.
 
 Ran: tests/, 342 passed.
+
+## 153. A new export name is always one the engine serves · (core/files.py plain_name, _claim; tests/test_export_writes.py)
+
+The served url from entry 152 is only worth giving when `/api/exports/<name>` answers for it, and that route takes a name that starts with a letter or digit and holds no `..`. A deck titled `-Draft`, `...Draft`, `Draft..v2` or `Draft.` gave a file the route refused. `write_new` now passes the name through `plain_name` first: runs of dots become one, leading spaces, dots, dashes and brackets and trailing spaces and dots are dropped, and an empty stem becomes `slides`. Every caller of `write_new` gets this, so no export route can hand out a url that does not answer. On a disk without hard links, a failed move over the empty claim now removes the claim, so a failed write leaves nothing behind there too.
+
+Ran: tests/, 347 passed.

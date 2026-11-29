@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -49,12 +50,25 @@ def _claim(part: str, path: Path) -> bool:
         os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, NEW_FILE_MODE))
     except FileExistsError:
         return False
-    os.replace(part, path)
+    try:
+        os.replace(part, path)
+    except BaseException:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        raise
     return True
 
 
+def plain_name(name: str) -> str:
+    stem, suffix = Path(name).stem, Path(name).suffix
+    stem = re.sub(r"\.{2,}", ".", stem).lstrip(" .-()").rstrip(" .") or "slides"
+    return f"{stem}{suffix}"
+
+
 def write_new(folder: Path, name: str, data: bytes) -> Path:
-    folder = Path(folder)
+    folder, name = Path(folder), plain_name(name)
     fd, part = tempfile.mkstemp(prefix=f".{name}.", suffix=".part", dir=folder)
     try:
         with os.fdopen(fd, "wb") as f:

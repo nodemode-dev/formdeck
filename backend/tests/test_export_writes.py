@@ -177,3 +177,31 @@ def test_a_failed_new_export_leaves_no_file_behind(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         files.write_new(tmp_path, "deck.pptx", b"x")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_failed_move_on_a_disk_without_hard_links_leaves_no_empty_file(tmp_path, monkeypatch, failing_replace):
+    from app.core import files
+
+    def no_links(src, dst, **kw):
+        raise OSError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "link", no_links)
+    with pytest.raises(OSError):
+        files.write_new(tmp_path, "deck.pptx", b"x")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("title", ["-Draft", "...Draft", "Draft..v2", "Draft."])
+def test_an_export_with_no_path_is_served_whatever_the_title(client, deck_from_script, title):
+    from conftest import call_tool
+
+    deck = deck_from_script(f"# {title}\n\n## One\n- a")
+    for r in (
+        client.post(f"/api/decks/{deck}/export", json={"format": "pptx"}).json(),
+        client.post(f"/api/decks/{deck}/outline", json={"format": "txt"}).json(),
+        call_tool(client, "export_deck", {"deck": deck, "format": "txt"})["structuredContent"],
+    ):
+        assert Path(r["path"]).parent == _exports()
+        served = client.get(r["url"])
+        assert served.status_code == 200
+        assert served.content == Path(r["path"]).read_bytes()
