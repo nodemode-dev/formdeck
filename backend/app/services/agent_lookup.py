@@ -49,6 +49,8 @@ SHIM_TARGET = re.compile(r'"%dp0%\\([^"%\r\n]+)"\s+%\*')
 SHIM_SCRIPTS = (".js", ".cjs", ".mjs")
 INTERPRETER_ALWAYS = re.compile(r'[\x00-\x1f\x7f%"]')
 INTERPRETER_SPECIAL = re.compile(r"[&|<>^()!]")
+INTERPRETER_FIRST = re.compile(r"[&|<>^()!@]")
+BATCH_ENDINGS = (".cmd", ".bat")
 
 _lock = threading.RLock()
 _shell: dict = {}
@@ -383,17 +385,31 @@ def shim_target(path: str | os.PathLike, env: dict | None = None) -> list[str] |
         return None
     beside = shim.parent / "node.exe"
     node = str(beside) if beside.is_file() else shutil.which("node", path=(env or os.environ).get("PATH"))
-    return [node, str(target)] if node else None
+    return [node, str(target)] if node and not batch(node) else None
+
+
+def batch(path: str | os.PathLike) -> bool:
+    return str(path).lower().rstrip(". ").endswith(BATCH_ENDINGS)
+
+
+def _joined_in_quotes(word: str) -> bool:
+    return not word or " " in word or "\t" in word
 
 
 def interpreter_words(words: list[str]) -> list[str]:
     """Words safe to hand to the command interpreter after /c, which reads the line with its own rules: refused when a word
-    holds a control character, a percent sign or a double quote, or one of its special characters outside a quoted word."""
+    holds a control character, a percent sign or a double quote, or one of its special characters outside a quoted word, and
+    when the program's path holds one of them or, being quoted, comes before another quoted word, since the interpreter then
+    drops the first and last quote of the line."""
     for word in words:
         if INTERPRETER_ALWAYS.search(word):
             raise ValueError("An argument for a program started through the command interpreter holds a line break, a control character, a percent sign or a double quote.")
         if INTERPRETER_SPECIAL.search(word) and not (" " in word or "\t" in word):
             raise ValueError("An argument for a program started through the command interpreter holds one of & | < > ^ ( ) ! outside quotes.")
+    if INTERPRETER_FIRST.search(words[0]):
+        raise ValueError("The path of a program started through the command interpreter holds one of & | < > ^ ( ) ! @.")
+    if _joined_in_quotes(words[0]) and any(_joined_in_quotes(w) for w in words[1:]):
+        raise ValueError("A program started through the command interpreter from a path with a space cannot take an argument with a space.")
     return words
 
 
@@ -404,7 +420,7 @@ def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) 
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        if not words[0].lower().endswith((".cmd", ".bat")):
+        if not batch(words[0]):
             return words
         direct = shim_target(words[0], env)
         if direct:

@@ -75,3 +75,39 @@ def test_a_resolved_shim_takes_its_tab_prompt_as_an_argument(tmp_path, monkeypat
     script.write_text("", encoding="utf-8")
     (tmp_path / "node.exe").write_text("", encoding="utf-8")
     assert not claude_code.via_interpreter(str(shim))
+
+
+def test_a_program_path_with_a_space_takes_no_argument_with_a_space(tmp_path):
+    program = str(tmp_path / "my tools" / "claude.cmd")
+    assert windows_start([program, "--version"]) == ["cmd.exe", "/c", program, "--version"]
+    with pytest.raises(ValueError):
+        windows_start([program, "--append-system-prompt", "keep (short) & plain"])
+    with pytest.raises(ValueError):
+        windows_start([program, ""])
+
+
+@pytest.mark.parametrize("folder", ["a&b c", "tools (old)", "x@y z", "wow!"])
+def test_a_program_path_with_an_interpreter_character_is_refused(tmp_path, folder):
+    with pytest.raises(ValueError):
+        windows_start([str(tmp_path / folder / "claude.cmd"), "--version"])
+
+
+@pytest.mark.parametrize("name", ["claude.cmd.", "claude.BAT", "claude.cmd. ."])
+def test_a_batch_name_in_any_spelling_goes_through_the_checks(tmp_path, name):
+    with pytest.raises(ValueError):
+        windows_start([str(tmp_path / name), "-p", "a\nb"])
+
+
+def test_a_shim_is_not_followed_to_a_node_that_is_itself_a_batch_file(tmp_path, monkeypatch):
+    shim = tmp_path / "claude.cmd"
+    shim.write_text(NPM_SHIM, encoding="utf-8")
+    script = tmp_path / "node_modules" / "@anthropic-ai" / "claude-code" / "cli.js"
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    node = tmp_path / "bin" / "node.CMD"
+    monkeypatch.setattr(agent_lookup.shutil, "which", lambda name, path=None: str(node))
+    assert agent_lookup.shim_target(shim, ENV) is None
+    with pytest.raises(ValueError):
+        windows_start([str(shim), "-p", "a\nb"])
+    monkeypatch.setattr(agent_lookup.shutil, "which", lambda name, path=None: str(tmp_path / "bin" / "node.exe"))
+    assert agent_lookup.shim_target(shim, ENV) == [str(tmp_path / "bin" / "node.exe"), str(script)]
