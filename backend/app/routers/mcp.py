@@ -278,6 +278,8 @@ def _mutating(name: str, args: dict) -> bool:
         return (args.get("action") or "list") != "list"
     if name == "masters":
         return (args.get("action") or "list") != "list"
+    if name == "export_deck":
+        return bool(str(args.get("path") or "").strip())
     return False
 
 
