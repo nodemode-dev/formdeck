@@ -110,7 +110,7 @@ async def claude_open(body: ClaudeBody, request: Request) -> dict:
     terminal.bind(asyncio.get_running_loop())
     try:
         return claude_code.open_tab(body.prompt, body.cols, body.rows, body.fresh, body.resume)
-    except LookupError as exc:
+    except (LookupError, ValueError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Claude Code could not start: {exc}") from None
@@ -135,7 +135,7 @@ async def agent_open(kind: str, body: AgentBody, request: Request) -> dict:
     terminal.bind(asyncio.get_running_loop())
     try:
         return agent_programs.open_tab(kind, body.cols, body.rows)
-    except LookupError as exc:
+    except (LookupError, ValueError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"{agent_programs.PROGRAMS[kind]['title']} could not start: {exc}") from None

@@ -146,7 +146,7 @@ async def _claude(req: dict) -> dict:
         await asyncio.wait_for(run(), CLAUDE_TIMEOUT)
     except asyncio.TimeoutError:
         raise IdeasError(504, "The agent took too long to answer.")
-    except (LookupError, OSError) as exc:
+    except (LookupError, OSError, ValueError) as exc:
         raise IdeasError(502, str(exc)[:300])
     if not found or found.get("is_error"):
         raise IdeasError(502, "Claude Code did not answer.")
