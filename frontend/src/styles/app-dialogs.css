@@ -142,6 +142,9 @@
 
 .fd-dlg-about { display: flex; align-items: center; gap: var(--space-3); color: var(--accent-color); }
 .fd-dlg-about-name { color: var(--text-primary); font-size: var(--fd-18); font-weight: 600; letter-spacing: -0.01em; }
+.fd-dlg-notices-summary { color: var(--text-primary); font-size: var(--fd-13); cursor: pointer; }
+.fd-dlg-notices-text { height: 280px; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); overflow: auto; border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--surface-field); color: var(--text-secondary); font: var(--fd-11)/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fd-dlg-notices-text:empty { display: none; }
 
 .fd-dlg-keys { display: flex; flex-direction: column; height: min(56vh, 520px); margin: 0 -6px; padding: 0 6px; overflow-y: auto; overscroll-behavior: contain; }
 .fd-dlg-key-head { flex: none; padding: 14px 8px 4px; color: var(--text-muted); font-size: var(--fd-11); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
