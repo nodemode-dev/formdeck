@@ -1399,3 +1399,45 @@ The case entry 228 left open (a window started before its engine) was the test's
 formdeck has no About page in Preferences; its About block is the top of the Help dialog, so the notices go there, below Learn more, as a closed "Third-party notices" disclosure. Opening it the first time asks `GET /api/notices` and writes the text into a monospace box (fixed 280 px height, its own scroll; `translate="no"`, so the licence texts are never machine-translated). On a failure a sentence names THIRD-PARTY-NOTICES.txt beside the app and the next opening asks again. Nothing is rebuilt: the box and the sentence exist from the start and are patched. Key part 47 carries the two sentences in all 25 tables; no native speaker has read them.
 
 Checked: i18n check passed; built window, Chromium, English, German and Japanese: the summary reads "Third-party notices", "Hinweise zu Drittanbietern", "サードパーティの通知", and opening it shows the whole file (1,490,149 characters) with the failure sentence hidden.
+
+## 231. Bar dropdowns and their submenus keep under the bar, three quarters tall at most · _v0.47.0 (ui/menu.ts MENU_SHARE, MENU_PAD, menuCap, PopupMenu.floor, PopupMenu.openAt below, PopupMenu.openBeside)
+
+FORM-MENU-OVERLAP-FIX 1.2.0 (group B). Entry 43 already kept a bar dropdown at `y`, but its cap was the room below `y` with a 160 px minimum, so in a short window the minimum pushed the menu past the window's bottom, and a submenu clamped its top to 4 px from the window top, over the bar. `openAt(x, y, true)` now records `floor = y` and caps the panel at `menuCap(y)`: at most 75% of `innerHeight` and never past `innerHeight - y - 4`, set inline before the panel is measured, while it is `visibility: hidden`. `openBeside` reads the root menu's floor, takes the same cap before measuring, and never places a submenu above that floor; it still opens beside its row. The ribbon's dropdowns and File menu use the same `below` path and get the same cap. The hover-aim code (`within`, `AIM_MS`) is unchanged; the bar already closes its menu on `resize`.
+
+Removed:
+
+```ts
+const MIN_DROP = 160;
+this.panel.style.maxHeight = below ? `${Math.max(MIN_DROP, window.innerHeight - y - 8)}px` : '';
+const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
+
+## 232. A cut-off menu shows that more rows are below · _v0.47.0 (ui/menu.ts MENU_CARD, moreHint, PopupMenu constructor, setItems, showSub, openAt, openBeside, showMore; ui/ribbon.ts ActionMenu; ui/home.ts card menu; styles/dialogs.css .fd-menu-list, .fd-menu-more)
+
+The person who reported the overlap asked for a sign that a menu scrolls. Menus are glass, so a gradient painted over the rows would show as a band and a mask on the scrolling panel would fade its glass, border and shadow too. Every `.fd-menu` is now a card (`MENU_CARD`) that does not scroll, holding `.fd-menu-list`, which does, and the `.fd-menu-more` pill. The mask sits on the list, so the bottom rows fade into the card's own glass: opaque to `100% - min(88px, 40%)`, clear from `100% - min(22px, 10%)` while `--fd-menu-more` is 1. The pill is 56 by 12, 6 px above the bottom, glass border and background, a currentColor chevron, `pointer-events: none`. `moreHint` sets `has-more` while rows remain below (more than 1 px), on open and on every list scroll; at the last row both fade out in 160 ms and come back in 490 ms (the transition of the state entered). On open it runs with `no-fade` and a forced style read, so the hint is in place on the first painted frame and never fades in. `has-more` adds `scroll-padding-block-end`, so a row focused with the arrow keys is never left inside the fade. `--fd-menu-more` is a registered `@property` so the mask can animate; reduced motion switches with no fade.
+
+Rows, separators, `subTop` and `scrollTop = 0` moved from the panel to the list; `has-checks`, `max-height`, position and visibility stay on the card. The ribbon's `ActionMenu` and Home's card menu share the class, so they take the same card and hint (their keyboard and focus code reads buttons by selector, which still finds them). Nothing outside these files reads a menu's children or `scrollTop`.
+
+Removed:
+
+```ts
+this.panel = el('<div class="fd-menu" role="menu" hidden></div>');
+this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.subTop) this.closeSub(); }, { passive: true });
+private readonly panel = el('<div class="fd-menu" role="menu" hidden></div>');
+this.menu = el('<div class="fd-menu fd-home-menu" role="menu" hidden></div>');
+```
+
+## 233. Right-click menus keep under the bar and take the same cap · _v0.47.0 (ui/menu.ts barFloor, PopupMenu.openAt; ui/ribbon.ts ActionMenu.open; ui/home.ts openMenu)
+
+`openAt(x, y)` without `below` (the editor's canvas and thumbnail menus, deck tabs, rulers, points, the table menu, Present and Share) clamped its top to 4 px from the window top, with only the stylesheet's `calc(100vh - 8px)` as a cap, so a long menu opened low in a short window slid over the menu bar. It now takes `barFloor()` (the bottom of `.fd-menubar` plus 4, or 4 when the bar is not drawn: macOS system menus, view-only), caps the panel at `menuCap(floor)` before measuring, and clamps its top to that floor instead of 4. It still opens at the pointer, flipped above or left when there is no room. Its submenus read that floor through `root()`, so the `null` branch in `openBeside` is now only a guard. The ribbon's `ActionMenu` (ribbon and Quick Access right-click, the Quick Access dropdown) and Home's card menu had their own copy of the clamp and get the same floor and cap.
+
+Removed:
+
+```ts
+this.floor = below ? y : null;
+this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
+const top = below ? y : Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+```

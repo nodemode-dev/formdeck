@@ -5,8 +5,9 @@ import { SlideView } from '../render/slide';
 import { brandMark } from './brand';
 import { DEMOS, type DemoId } from './demos';
 import { Dialog } from './dialogs';
-import { el, escapeHtml, patchList, setClass, setHidden, setText } from './dom';
+import { el, escapeHtml, patchList, q, setClass, setHidden, setText } from './dom';
 import { icon } from './icons';
+import { barFloor, MENU_CARD, menuCap, moreHint } from './menu';
 import { dismissToast, pushToast, toast } from './toast';
 
 export interface HomeHooks {
@@ -71,6 +72,7 @@ export class Home {
   private readonly confirmBar: HTMLElement;
   private onConfirm: (() => void) | null = null;
   private readonly menu: HTMLElement;
+  private readonly menuList: HTMLElement;
 
   constructor(private readonly hooks: HomeHooks) {
     this.root = el(`<section class="fd-home" aria-label="Home" hidden>
@@ -118,7 +120,10 @@ export class Home {
     this.recentGridFull = this.root.querySelector('.fd-recent-full') as HTMLElement;
     this.trashList = this.root.querySelector('.fd-trash-list') as HTMLElement;
     this.confirmBar = this.root.querySelector('.fd-home-confirm') as HTMLElement;
-    this.menu = el('<div class="fd-menu fd-home-menu" role="menu" hidden></div>');
+    this.menu = el(MENU_CARD);
+    this.menu.classList.add('fd-home-menu');
+    this.menuList = q(this.menu, '.fd-menu-list');
+    this.menuList.addEventListener('scroll', () => moreHint(this.menu, this.menuList), { passive: true });
     document.getElementById('overlay-root')?.appendChild(this.menu);
     this.preview = new TemplatePreviewDialog(this.hooks);
     this.io = new IntersectionObserver((entries) => {
@@ -331,20 +336,23 @@ export class Home {
     rows.push([allPinned ? 'Unpin from list' : 'Pin to list', 'pin', () => this.setPinned(ids, !allPinned)]);
     rows.push(['Remove from list', 'hide', () => this.setHiddenRecent(ids, true)]);
     rows.push([many ? `Delete ${ids.length} decks` : 'Delete', 'del', () => this.requestDelete(ids)]);
-    this.menu.textContent = '';
+    this.menuList.textContent = '';
     for (const [label, key, run] of rows) {
       const b = el<HTMLButtonElement>(`<button class="fd-menu-item" role="menuitem" type="button" data-k="${key}"><span class="fd-menu-label"></span></button>`);
       setText(b.querySelector('.fd-menu-label'), label);
       b.addEventListener('click', () => { this.closeMenu(); run(); });
-      this.menu.appendChild(b);
+      this.menuList.appendChild(b);
     }
+    const floor = barFloor();
     this.menu.style.visibility = 'hidden';
+    this.menu.style.maxHeight = `${menuCap(floor)}px`;
     setHidden(this.menu, false);
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
     this.menu.style.left = `${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px`;
-    this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
+    moreHint(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
-    (this.menu.firstElementChild as HTMLElement | null)?.focus();
+    (this.menuList.firstElementChild as HTMLElement | null)?.focus();
   }
 
   private saveRecent(): void {
