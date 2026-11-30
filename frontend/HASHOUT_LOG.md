@@ -1412,3 +1412,18 @@ this.panel.style.maxHeight = below ? `${Math.max(MIN_DROP, window.innerHeight - 
 const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
 const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
 ```
+
+## 232. A cut-off menu shows that more rows are below · _v0.47.0 (ui/menu.ts MENU_CARD, moreHint, PopupMenu constructor, setItems, showSub, openAt, openBeside, showMore; ui/ribbon.ts ActionMenu; ui/home.ts card menu; styles/dialogs.css .fd-menu-list, .fd-menu-more)
+
+The person who reported the overlap asked for a sign that a menu scrolls. Menus are glass, so a gradient painted over the rows would show as a band and a mask on the scrolling panel would fade its glass, border and shadow too. Every `.fd-menu` is now a card (`MENU_CARD`) that does not scroll, holding `.fd-menu-list`, which does, and the `.fd-menu-more` pill. The mask sits on the list, so the bottom rows fade into the card's own glass: opaque to `100% - min(88px, 40%)`, clear from `100% - min(22px, 10%)` while `--fd-menu-more` is 1. The pill is 56 by 12, 6 px above the bottom, glass border and background, a currentColor chevron, `pointer-events: none`. `moreHint` sets `has-more` while rows remain below (more than 1 px), on open and on every list scroll; at the last row both fade out in 160 ms and come back in 490 ms (the transition of the state entered). On open it runs with `no-fade` and a forced style read, so the hint is in place on the first painted frame and never fades in. `has-more` adds `scroll-padding-block-end`, so a row focused with the arrow keys is never left inside the fade. `--fd-menu-more` is a registered `@property` so the mask can animate; reduced motion switches with no fade.
+
+Rows, separators, `subTop` and `scrollTop = 0` moved from the panel to the list; `has-checks`, `max-height`, position and visibility stay on the card. The ribbon's `ActionMenu` and Home's card menu share the class, so they take the same card and hint (their keyboard and focus code reads buttons by selector, which still finds them). Nothing outside these files reads a menu's children or `scrollTop`.
+
+Removed:
+
+```ts
+this.panel = el('<div class="fd-menu" role="menu" hidden></div>');
+this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.subTop) this.closeSub(); }, { passive: true });
+private readonly panel = el('<div class="fd-menu" role="menu" hidden></div>');
+this.menu = el('<div class="fd-menu fd-home-menu" role="menu" hidden></div>');
+```

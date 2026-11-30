@@ -1,7 +1,7 @@
 import type { Commands } from './commands';
-import { el, escapeHtml, setClass, setDisabled, setHidden, setStyleVar, setTitle } from './dom';
+import { el, escapeHtml, q, setClass, setDisabled, setHidden, setStyleVar, setTitle } from './dom';
 import { icon } from './icons';
-import { PopupMenu, type MenuItem } from './menu';
+import { MENU_CARD, moreHint, PopupMenu, type MenuItem } from './menu';
 import type { TipHost } from './key-tips';
 import { iconOf, plainLabel, type Qat } from './qat';
 
@@ -32,11 +32,13 @@ interface Meas { rev: number; steps: Step[]; w: number[] }
 export interface MenuRow { label: string; run?: () => void; checked?: boolean; disabled?: boolean; sep?: boolean }
 
 export class ActionMenu {
-  private readonly panel = el('<div class="fd-menu" role="menu" hidden></div>');
+  private readonly panel = el(MENU_CARD);
+  private readonly list = q(this.panel, '.fd-menu-list');
   private opener: HTMLElement | null = null;
 
   constructor() {
     document.getElementById('overlay-root')?.appendChild(this.panel);
+    this.list.addEventListener('scroll', () => moreHint(this.panel, this.list), { passive: true });
     this.panel.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerdown', (e) => { if (!this.panel.hidden && !this.panel.contains(e.target as Node)) this.close(false); }, true);
     window.addEventListener('blur', () => this.close(false));
@@ -52,15 +54,15 @@ export class ActionMenu {
 
   open(rows: MenuRow[], x: number, y: number, opener: HTMLElement | null = null): void {
     this.opener = opener;
-    this.panel.textContent = '';
+    this.list.textContent = '';
     this.panel.classList.toggle('has-checks', rows.some((r) => r.checked !== undefined));
     for (const r of rows) {
-      if (r.sep) { this.panel.appendChild(el('<div class="fd-menu-sep" role="separator"></div>')); continue; }
+      if (r.sep) { this.list.appendChild(el('<div class="fd-menu-sep" role="separator"></div>')); continue; }
       const b = el<HTMLButtonElement>(`<button class="fd-menu-item${r.checked ? ' is-checked' : ''}" role="menuitem" type="button"><span class="fd-menu-check">${icon('check', 14)}</span><span class="fd-menu-label"></span><span class="fd-menu-keys"></span></button>`);
       (b.querySelector('.fd-menu-label') as HTMLElement).textContent = r.label;
       b.disabled = !!r.disabled;
       b.addEventListener('click', () => { this.close(false); r.run?.(); });
-      this.panel.appendChild(b);
+      this.list.appendChild(b);
     }
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
@@ -69,6 +71,7 @@ export class ActionMenu {
     const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
+    moreHint(this.panel, this.list, true);
     this.panel.style.visibility = '';
     this.panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
