@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import notices_crates  # noqa: E402
+import notices_vendored  # noqa: E402
 from notices_format import Section, parse, render  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -182,6 +183,9 @@ def _python_source(dist: md.Distribution) -> str:
 def python_section(name: str, dist: md.Distribution, note: str = "") -> Section:
     carried, carried_note = CARRIED.get(name, ([], ""))
     files = _python_files(dist)
+    kept = None if files else notices_vendored.lookup("python", name, dist.version, "distribution")
+    if kept:
+        files, note = kept[0], note or kept[1]
     note = note or carried_note or ("" if files else "The distribution carries no licence file; its licence is given above.")
     files = [*files, *carried]
     return Section("python", name, dist.version, _python_licence(dist), _python_source(dist), files, note)
@@ -222,8 +226,11 @@ def crate_sections(offline: bool) -> List[Section]:
     sections = []
     for crate in notices_crates.locked_crates(tauri):
         info = notices_crates.describe(crate, metadata)
-        note = CRATE_NOTES.get(info["state"], "")
-        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], info["files"], note))
+        files, note = info["files"], CRATE_NOTES.get(info["state"], "")
+        kept = None if files else notices_vendored.lookup("crate", crate[0], crate[1], "published crate")
+        if kept:
+            files, note = kept
+        sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], files, note))
     return sections
 
 
@@ -329,6 +336,8 @@ def check() -> List[str]:
         problems.append("the Python runtime has no notice")
     problems += [f"{s.kind} {s.name} {s.version} carries no licence text" for s in sections
                  if not s.files and s.kind in ("runtime", "font", "data")]
+    problems += [f"{s.kind} {s.name} {s.version} has a licence text in setup/licence_texts the notices leave out"
+                 for s in sections if not s.files and os.path.isdir(notices_vendored.folder(s.kind, s.name, s.version))]
     return problems
 
 

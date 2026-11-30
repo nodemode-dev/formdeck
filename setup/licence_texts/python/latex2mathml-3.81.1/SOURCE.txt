@@ -1,0 +1,6 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/roniemartinez/latex2mathml
+Ref: 3.81.1
+Ref source: release tag 3.81.1
+Files:
+  LICENSE: https://github.com/roniemartinez/latex2mathml/blob/3.81.1/LICENSE

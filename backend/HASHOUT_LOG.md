@@ -923,3 +923,9 @@ Ran: tests/test_windows_start.py, tests/test_agent_manifest.py, tests/test_claud
 `--check` fails when a pinned Python requirement, an installed Python package the requirements reach, a production npm package, a locked crate, a font folder or the icon data is missing or at another version than the file lists, or when the runtime, a font or the icon data has no text; it runs in the CI test job. The frozen engine carries the file (`--add-data` in both freeze scripts) and serves it as plain text at `GET /api/notices` (404 when the build has none, capped at 16 MB); the installers carry it beside LICENSE and NOTICE.md. NOTICE.md stays the human list and now points to it.
 
 Ran: tests/test_notices.py; `python setup/notices.py --check`.
+
+## 154. Licence texts for the packages that publish none · (setup/notices_vendored.py new; setup/licence_texts/ new; setup/notices.py python_section, crate_sections, check; THIRD-PARTY-NOTICES.txt)
+
+41 entries (latex2mathml and 40 crates) published no licence file, so the notices gave only their SPDX id and repository. Their texts now live in `setup/licence_texts/<kind>/<name>-<version>/` under their upstream names, each with a SOURCE.txt naming the upstream file and the commit or tag it was read at, or, for sigchld and selectors, which have no file upstream, the SPDX standard text the licence was reconstructed from with the holders their metadata names. The generator uses that folder only when the package itself carries no licence file, prints SOURCE.txt with the texts and names the source in the entry's note. `--check` now also fails when an entry is bare while the folder holds its text.
+
+Ran: tests/test_notices.py; `python setup/notices.py --check`.
