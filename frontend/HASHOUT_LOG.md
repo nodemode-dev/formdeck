@@ -1399,3 +1399,16 @@ The case entry 228 left open (a window started before its engine) was the test's
 formdeck has no About page in Preferences; its About block is the top of the Help dialog, so the notices go there, below Learn more, as a closed "Third-party notices" disclosure. Opening it the first time asks `GET /api/notices` and writes the text into a monospace box (fixed 280 px height, its own scroll; `translate="no"`, so the licence texts are never machine-translated). On a failure a sentence names THIRD-PARTY-NOTICES.txt beside the app and the next opening asks again. Nothing is rebuilt: the box and the sentence exist from the start and are patched. Key part 47 carries the two sentences in all 25 tables; no native speaker has read them.
 
 Checked: i18n check passed; built window, Chromium, English, German and Japanese: the summary reads "Third-party notices", "Hinweise zu Drittanbietern", "サードパーティの通知", and opening it shows the whole file (1,490,149 characters) with the failure sentence hidden.
+
+## 231. Bar dropdowns and their submenus keep under the bar, three quarters tall at most · _v0.47.0 (ui/menu.ts MENU_SHARE, MENU_PAD, menuCap, PopupMenu.floor, PopupMenu.openAt below, PopupMenu.openBeside)
+
+FORM-MENU-OVERLAP-FIX 1.2.0 (group B). Entry 43 already kept a bar dropdown at `y`, but its cap was the room below `y` with a 160 px minimum, so in a short window the minimum pushed the menu past the window's bottom, and a submenu clamped its top to 4 px from the window top, over the bar. `openAt(x, y, true)` now records `floor = y` and caps the panel at `menuCap(y)`: at most 75% of `innerHeight` and never past `innerHeight - y - 4`, set inline before the panel is measured, while it is `visibility: hidden`. `openBeside` reads the root menu's floor, takes the same cap before measuring, and never places a submenu above that floor; it still opens beside its row. The ribbon's dropdowns and File menu use the same `below` path and get the same cap. The hover-aim code (`within`, `AIM_MS`) is unchanged; the bar already closes its menu on `resize`.
+
+Removed:
+
+```ts
+const MIN_DROP = 160;
+this.panel.style.maxHeight = below ? `${Math.max(MIN_DROP, window.innerHeight - y - 8)}px` : '';
+const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```

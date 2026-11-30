@@ -5,7 +5,8 @@ import type { Commands } from './commands';
 export type MenuItem = string | '-' | SubMenu;
 export interface SubMenu { label: string; items: MenuItem[] }
 const isSub = (i: MenuItem): i is SubMenu => typeof i === 'object';
-const MIN_DROP = 160;
+const MENU_SHARE = 0.75, MENU_PAD = 4;
+export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
 const AIM_MS = 260;
 let px = NaN, py = NaN, tracking = false;
 
@@ -41,6 +42,7 @@ export class PopupMenu {
   private subTop = 0;
   private aim = 0;
   private from: Pt | null = null;
+  private floor: number | null = null;
   onClose: (() => void) | null = null;
 
   constructor(private readonly commands: Commands, private readonly parent: PopupMenu | null = null, standalone = false) {
@@ -124,9 +126,10 @@ export class PopupMenu {
   }
 
   openAt(x: number, y: number, below = false): void {
+    this.floor = below ? y : null;
     this.refresh();
     this.panel.style.visibility = 'hidden';
-    this.panel.style.maxHeight = below ? `${Math.max(MIN_DROP, window.innerHeight - y - 8)}px` : '';
+    this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
     this.panel.hidden = false;
     this.panel.scrollTop = 0;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
@@ -142,11 +145,13 @@ export class PopupMenu {
     this.refresh();
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
+    const floor = this.root().floor, pad = MENU_PAD;
+    this.panel.style.maxHeight = floor === null ? '' : `${menuCap(floor)}px`;
     this.panel.scrollTop = 0;
-    const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+    const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
     const right = row.right - 2, left = row.left - w + 2;
     const x = right + w <= window.innerWidth - pad ? right : Math.max(pad, left);
-    const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+    const y = Math.max(floor ?? pad, Math.min(row.top - pad, window.innerHeight - h - pad));
     this.panel.style.left = `${Math.round(x)}px`;
     this.panel.style.top = `${Math.round(y)}px`;
     this.panel.style.visibility = '';
