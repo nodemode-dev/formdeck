@@ -292,13 +292,6 @@ def compose_bytes(deck_id: str, fmt: str, meta: dict, images: list[bytes], bares
 _KNOWN_EXT = {".fdec", ".fsld", ".pptx", ".potx", ".ppsx", ".pptm", ".odp", ".otp", ".pdf", ".png", ".jpg", ".jpeg", ".zip", ".gif", ".mp4", ".webm"}
 
 
-async def _write(path: Path, data: bytes) -> None:
-    try:
-        await asyncio.to_thread(files.write_whole, path, data)
-    except OSError as exc:
-        raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
-
-
 def _target(name: str, raw: str | None) -> tuple[Path, bool]:
     if raw and str(raw).strip():
         p = Path(str(raw).strip()).expanduser()
@@ -314,6 +307,18 @@ def _target(name: str, raw: str | None) -> tuple[Path, bool]:
             return p.with_suffix(want), False
         return p.with_name(p.name + want), False
     return config.exports_dir() / name, True
+
+
+async def deliver(name: str, raw: str | None, data: bytes) -> dict:
+    path, fresh = _target(name, raw)
+    try:
+        if fresh:
+            path = await asyncio.to_thread(files.write_new, path.parent, path.name, data)
+        else:
+            await asyncio.to_thread(files.write_whole, path, data)
+    except OSError as exc:
+        raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
+    return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if fresh else ""}
 
 
 @router.post("/decks/{deck_id}/compose")
@@ -368,9 +373,7 @@ async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"),
         data, name = await asyncio.to_thread(compose_bytes, deck_id, fmt, info, blobs, aligned)
     except Exception as exc:
         raise HTTPException(400, f"Could not compose the {fmt}: {exc}")
-    path, served = _target(name, info.get("path"))
-    await _write(path, data)
-    return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if served else ""}
+    return await deliver(name, info.get("path"), data)
 
 
 @router.get("/exports/{name}")
@@ -554,9 +557,7 @@ async def export_outline(deck_id: str, body: dict = Body(...)) -> dict:
     except KeyError:
         raise HTTPException(404, "no such deck")
     data, name = await asyncio.to_thread(outline_bytes, deck, fmt, bool(body.get("notes")), bool(body.get("hidden")))
-    path, served = _target(name, body.get("path"))
-    await _write(path, data)
-    return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if served else ""}
+    return await deliver(name, body.get("path"), data)
 
 
 @router.post("/decks/{deck_id}/gif")
@@ -574,9 +575,7 @@ async def export_gif(deck_id: str, meta: str = Form("{}"), images: list[UploadFi
         data = await asyncio.to_thread(gif_bytes, blobs, holds, fades, info.get("loop", True) is not False)
     except Exception as exc:
         raise HTTPException(400, f"Could not build the GIF: {exc}")
-    path, served = _target(f"{_title(deck_id)}.gif", info.get("path"))
-    await _write(path, data)
-    return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if served else ""}
+    return await deliver(f"{_title(deck_id)}.gif", info.get("path"), data)
 
 
 @router.post("/decks/{deck_id}/export-file")
@@ -587,6 +586,4 @@ async def export_file(deck_id: str, name: str = Form(...), path: str = Form(""),
     data = await file.read()
     if not data:
         raise HTTPException(400, "empty file")
-    target, served = _target(clean, path or None)
-    await _write(target, data)
-    return {"path": str(target), "bytes": len(data), "name": target.name, "url": f"/api/exports/{target.name}" if served else ""}
+    return await deliver(clean, path or None, data)

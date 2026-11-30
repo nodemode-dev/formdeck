@@ -206,7 +206,7 @@ TOOLS = [
     _tool("render_slides", "Contact-sheet images of slides, rendered by the formdeck window.", {"deck": _DECK, "slides": _SLIDES, "width": {"type": "integer", "description": "Cell width px (default 320)"}, "cols": _INT},
           ["deck"], read=True),
     _tool("export_deck", "Writes a deck as pptx, potx, fdec (formdeck's own file; fsld is accepted as an older name), odp (OpenDocument for LibreOffice Impress), pdf, png, gif (animated, one frame per slide, slide timings or 3 s each), txt or rtf (the outline: "
-          "titles and indented bullets, notes with notes=true) to an absolute path (default the Exports folder).",
+          "titles and indented bullets, notes with notes=true) to an absolute path (default the Exports folder, under a new name such as \"Title (2).pptx\" when the name is taken, with the served url in the result).",
           {"deck": _DECK, "format": {"type": "string", "enum": ["pptx", "potx", "fdec", "fsld", "odp", "pdf", "png", "gif", "txt", "rtf"]}, "path": _S, "slides": _SLIDES,
            "notes": {"type": "boolean"}, "width": _INT,
            "clean": {"type": "boolean", "description": "fdec only: a copy to share, without the path the deck was saved to, agent handoff notes, slide scripts that no longer match their slide, and media no slide, layout or master uses"},
@@ -1607,6 +1607,22 @@ async def t_render_slides(a: Agent, args: dict) -> dict:
     return res if res is not None else _fail("The formdeck window closed before rendering; ask the person to reopen it.")
 
 
+async def _export_write(raw, name: str, data: bytes) -> tuple[Path, bool]:
+    if not raw:
+        return await asyncio.to_thread(files.write_new, config.exports_dir(), name, data), True
+    p = _abs(raw, must_exist=False)
+    if p.is_dir():
+        p = p / name
+    elif not p.parent.is_dir():
+        raise ToolError(f"The folder {p.parent} does not exist.")
+    await asyncio.to_thread(files.write_whole, p, data)
+    return p, False
+
+
+def _written(p: Path, data: bytes, served: bool) -> dict:
+    return {"path": str(p), "bytes": len(data), **({"url": f"/api/exports/{p.name}"} if served else {})}
+
+
 async def t_export_deck(a: Agent, args: dict) -> dict:
     deck = _deck(args.get("deck"))
     fmt = str(args.get("format") or "pptx").lower()
@@ -1617,17 +1633,9 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         notes: list[str] = []
         clean = bool(args.get("clean")) and fmt in package.FORMATS
         data, name, _ = await asyncio.to_thread(export_bytes, package.clean_copy(deck) if clean else deck, fmt, None, embed, notes)
-        if args.get("path"):
-            p = _abs(args["path"], must_exist=False)
-            if p.is_dir():
-                p = p / name
-            elif not p.parent.is_dir():
-                raise ToolError(f"The folder {p.parent} does not exist.")
-        else:
-            p = config.exports_dir() / name
-        await asyncio.to_thread(files.write_whole, p, data)
+        p, served = await _export_write(args.get("path"), name, data)
         extra = [n for n in notes if "font" in n]
-        return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), {"path": str(p), "bytes": len(data)})
+        return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), _written(p, data, served))
     if fmt in ("pdf", "png", "jpeg", "jpg"):
         if not bridge.window_connected():
             return _fail(f"{fmt} export renders the slides in the formdeck window, and none is open. Ask the person to open formdeck (./formdeck), then retry; pptx and fdec export work without it.")
@@ -1648,13 +1656,8 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
             picked = {**deck, "slides": [deck["slides"][i] for i in _sel(deck, args["slides"])]} if args.get("slides") else deck
             data, name = await asyncio.to_thread(exports.outline_bytes, picked, fmt, bool(args.get("notes")), bool(args.get("slides")))
             n = len([s for s in picked["slides"] if args.get("slides") or not s.get("hidden")])
-        p = _abs(args["path"], must_exist=False) if args.get("path") else config.exports_dir() / name
-        if p.is_dir():
-            p = p / name
-        elif not p.parent.is_dir():
-            raise ToolError(f"The folder {p.parent} does not exist.")
-        await asyncio.to_thread(files.write_whole, p, data)
-        return _ok(f"Wrote {p} ({max(1, len(data) // 1024):,} KB, {n} slides).", {"path": str(p), "bytes": len(data)})
+        p, served = await _export_write(args.get("path"), name, data)
+        return _ok(f"Wrote {p} ({max(1, len(data) // 1024):,} KB, {n} slides).", _written(p, data, served))
     raise ToolError("format is pptx, potx, fdec, odp, pdf, png, gif, txt or rtf.")
 
 

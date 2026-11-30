@@ -12,7 +12,7 @@ from fastapi import APIRouter, Body, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from app.core import config, files, ids
-from app.routers.exports import _target
+from app.routers.exports import _target, deliver
 from app.services import compiler, model, package, templates
 from app.services import ops as opsmod
 from app.services.media import store as media_store
@@ -274,14 +274,7 @@ async def export(deck_id: str, body: dict = Body(default={})) -> dict:
     if body.get("clean") and fmt in package.FORMATS:
         deck = package.clean_copy(deck)
     data, name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"), notes)
-    path, _ = _target(name, body.get("path"))
-    if not path.parent.is_dir():
-        raise HTTPException(400, f"The folder {path.parent} does not exist.")
-    try:
-        await asyncio.to_thread(files.write_whole, path, data)
-    except OSError as exc:
-        raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
-    return {"path": str(path), "bytes": len(data), "warnings": notes}
+    return {**await deliver(name, body.get("path"), data), "warnings": notes}
 
 
 def import_bytes(data: bytes, name: str, as_template: bool = False) -> dict:
