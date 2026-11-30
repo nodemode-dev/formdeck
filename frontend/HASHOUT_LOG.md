@@ -1427,3 +1427,17 @@ this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.
 private readonly panel = el('<div class="fd-menu" role="menu" hidden></div>');
 this.menu = el('<div class="fd-menu fd-home-menu" role="menu" hidden></div>');
 ```
+
+## 233. Right-click menus keep under the bar and take the same cap · _v0.47.0 (ui/menu.ts barFloor, PopupMenu.openAt; ui/ribbon.ts ActionMenu.open; ui/home.ts openMenu)
+
+`openAt(x, y)` without `below` (the editor's canvas and thumbnail menus, deck tabs, rulers, points, the table menu, Present and Share) clamped its top to 4 px from the window top, with only the stylesheet's `calc(100vh - 8px)` as a cap, so a long menu opened low in a short window slid over the menu bar. It now takes `barFloor()` (the bottom of `.fd-menubar` plus 4, or 4 when the bar is not drawn: macOS system menus, view-only), caps the panel at `menuCap(floor)` before measuring, and clamps its top to that floor instead of 4. It still opens at the pointer, flipped above or left when there is no room. Its submenus read that floor through `root()`, so the `null` branch in `openBeside` is now only a guard. The ribbon's `ActionMenu` (ribbon and Quick Access right-click, the Quick Access dropdown) and Home's card menu had their own copy of the clamp and get the same floor and cap.
+
+Removed:
+
+```ts
+this.floor = below ? y : null;
+this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
+const top = below ? y : Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+```

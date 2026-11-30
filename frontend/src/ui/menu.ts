@@ -7,6 +7,7 @@ export interface SubMenu { label: string; items: MenuItem[] }
 const isSub = (i: MenuItem): i is SubMenu => typeof i === 'object';
 const MENU_SHARE = 0.75, MENU_PAD = 4;
 export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
+export const barFloor = (): number => { const r = document.querySelector('.fd-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
 export const MENU_CARD = '<div class="fd-menu" role="menu" hidden><div class="fd-menu-list" role="none"></div><div class="fd-menu-more" aria-hidden="true"><svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>';
 
 export function moreHint(panel: HTMLElement, list: HTMLElement, instant = false): void {
@@ -137,16 +138,17 @@ export class PopupMenu {
   }
 
   openAt(x: number, y: number, below = false): void {
-    this.floor = below ? y : null;
+    const floor = below ? y : barFloor();
+    this.floor = floor;
     this.refresh();
     this.panel.style.visibility = 'hidden';
-    this.panel.style.maxHeight = below ? `${menuCap(y)}px` : '';
+    this.panel.style.maxHeight = `${menuCap(floor)}px`;
     this.panel.hidden = false;
     this.list.scrollTop = 0;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
     const fitsRight = x + w <= window.innerWidth - 4, fitsBelow = y + h <= window.innerHeight - 4;
     const left = Math.max(4, Math.min(fitsRight ? x : x - w, window.innerWidth - w - 4));
-    const top = below ? y : Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+    const top = below ? y : Math.max(floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
     this.showMore(true);

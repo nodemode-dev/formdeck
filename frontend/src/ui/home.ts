@@ -7,7 +7,7 @@ import { DEMOS, type DemoId } from './demos';
 import { Dialog } from './dialogs';
 import { el, escapeHtml, patchList, q, setClass, setHidden, setText } from './dom';
 import { icon } from './icons';
-import { MENU_CARD, moreHint } from './menu';
+import { barFloor, MENU_CARD, menuCap, moreHint } from './menu';
 import { dismissToast, pushToast, toast } from './toast';
 
 export interface HomeHooks {
@@ -343,11 +343,13 @@ export class Home {
       b.addEventListener('click', () => { this.closeMenu(); run(); });
       this.menuList.appendChild(b);
     }
+    const floor = barFloor();
     this.menu.style.visibility = 'hidden';
+    this.menu.style.maxHeight = `${menuCap(floor)}px`;
     setHidden(this.menu, false);
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
     this.menu.style.left = `${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px`;
-    this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
     moreHint(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
     (this.menuList.firstElementChild as HTMLElement | null)?.focus();

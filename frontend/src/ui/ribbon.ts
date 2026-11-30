@@ -1,7 +1,7 @@
 import type { Commands } from './commands';
 import { el, escapeHtml, q, setClass, setDisabled, setHidden, setStyleVar, setTitle } from './dom';
 import { icon } from './icons';
-import { MENU_CARD, moreHint, PopupMenu, type MenuItem } from './menu';
+import { barFloor, MENU_CARD, menuCap, moreHint, PopupMenu, type MenuItem } from './menu';
 import type { TipHost } from './key-tips';
 import { iconOf, plainLabel, type Qat } from './qat';
 
@@ -64,11 +64,13 @@ export class ActionMenu {
       b.addEventListener('click', () => { this.close(false); r.run?.(); });
       this.list.appendChild(b);
     }
+    const floor = barFloor();
     this.panel.style.visibility = 'hidden';
+    this.panel.style.maxHeight = `${menuCap(floor)}px`;
     this.panel.hidden = false;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
     const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
-    const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+    const top = Math.max(floor, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
     moreHint(this.panel, this.list, true);
