@@ -186,7 +186,7 @@ Returns: `Undo Agent: theme (11 steps) · deck now 8 slides`. Refuses when the n
 
 ### export_deck
 - deck, format (required): pptx | potx | odp | fdec | pdf | png | gif | txt | rtf
-- path: absolute file or existing folder (default the Exports folder in the formdeck data folder)
+- path: absolute file or existing folder (default the Exports folder in the formdeck data folder; there an earlier export is never replaced, the new file takes the next free name such as `Title (2).pptx`, and the result carries its served `url`)
 - slides: array (pdf, png and gif)
 - notes: boolean, txt and rtf include the speaker notes
 - width: integer, gif frame width in pixels

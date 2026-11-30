@@ -929,3 +929,16 @@ Ran: tests/test_notices.py; `python setup/notices.py --check`.
 41 entries (latex2mathml and 40 crates) published no licence file, so the notices gave only their SPDX id and repository. Their texts now live in `setup/licence_texts/<kind>/<name>-<version>/` under their upstream names, each with a SOURCE.txt naming the upstream file and the commit or tag it was read at, or, for sigchld and selectors, which have no file upstream, the SPDX standard text the licence was reconstructed from with the holders their metadata names. The generator uses that folder only when the package itself carries no licence file, prints SOURCE.txt with the texts and names the source in the entry's note. `--check` now also fails when an entry is bare while the folder holds its text.
 
 Ran: tests/test_notices.py; `python setup/notices.py --check`.
+## 152. An export with no path never replaces an earlier export · (core/files.py write_new, new_names; routers/exports.py deliver; routers/decks.py export; routers/mcp.py export_deck; tests/test_export_writes.py)
+
+An export with no path went to the Exports folder under the deck's title, so a second export of the same deck in the same format replaced the first. Now every such write goes through `files.write_new`: the bytes go to a hidden `.part` file in the folder, fsynced, and that file is hard linked to the first free name of `Title.ext`, `Title (2).ext`, `Title (3).ext` and so on. A link fails when the name exists, so two exports at once can never take the same name or replace a file another wrote. Where the disk has no hard links, the name is claimed with an exclusive create and the `.part` file is moved over the empty claim. The `.part` file is always removed, and a failed write leaves nothing behind. A counter rather than a timestamp keeps names short and in order, and matches the folder naming of multi-picture exports in `compose`.
+
+`exports.deliver` holds the choice for every engine route (compose, outline, gif, export-file and the deck export): no path means a new name and a served `/api/exports/<name>` url in the answer; a path the person chose is replaced whole with `write_whole`, as before, and the url is empty. The deck export now answers with `name` and `url` too. The agent tool `export_deck` uses the same rule through `_export_write` and adds `url` to its result only for a file in the Exports folder. pdf and png from an agent are written by the window through compose, so they follow the same rule.
+
+Ran: tests/, 342 passed.
+
+## 153. A new export name is always one the engine serves · (core/files.py plain_name, _claim; tests/test_export_writes.py)
+
+The served url from entry 152 is only worth giving when `/api/exports/<name>` answers for it, and that route takes a name that starts with a letter or digit and holds no `..`. A deck titled `-Draft`, `...Draft`, `Draft..v2` or `Draft.` gave a file the route refused. `write_new` now passes the name through `plain_name` first: runs of dots become one, leading spaces, dots, dashes and brackets and trailing spaces and dots are dropped, and an empty stem becomes `slides`. Every caller of `write_new` gets this, so no export route can hand out a url that does not answer. On a disk without hard links, a failed move over the empty claim now removes the claim, so a failed write leaves nothing behind there too.
+
+Ran: tests/, 347 passed.
