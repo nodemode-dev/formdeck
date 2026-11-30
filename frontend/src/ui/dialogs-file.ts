@@ -17,6 +17,7 @@ import { Dialog } from './dialogs';
 import { delayedIndicator, el, escapeHtml, patchList, q, setChecked, setClass, setDisabled, setHidden, setHtml, setText, setValue, type Disposer } from './dom';
 import { mountDeckPreview, templatePreview } from './home';
 import { icon } from './icons';
+import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
 import { fidelityReport } from './report-dialog';
@@ -2284,7 +2285,7 @@ export function copyAgentPrompt(deck: Deck | null): void {
 class HelpDialog extends Dialog {
   constructor() {
     super('formdeck Help', 560);
-    this.body.appendChild(el(`<div class="fd-dlg-stack">
+    const stack = this.body.appendChild(el(`<div class="fd-dlg-stack">
 <div class="fd-dlg-about">${brandMark(36)}<div><div class="fd-dlg-about-name">formdeck</div><div class="fd-note">Version ${escapeHtml(VERSION)} · presentations and decks in the form family</div><div class="fd-note">Copyright 2026 NodeAgentc, Inc. · <a href="https://github.com/nodemode-dev/formdeck/blob/main/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a></div></div></div>
 <section class="fd-dlg-section"><div class="fd-dlg-section-title">Quick start</div><ol class="fd-dlg-steps">
 <li><strong>Start from your material.</strong> Drop notes, documents, pictures or an old deck (.pptx or .odp) on Home and formdeck drafts the slides in your template.</li>
@@ -2299,6 +2300,7 @@ class HelpDialog extends Dialog {
 <p class="fd-dlg-text">Press <kbd class="fd-key">${escapeHtml(formatKeys('Mod+/'))}</kbd> to see every keyboard shortcut, or open Help &gt; Keyboard Shortcuts.</p>
 </section>
 </div>`));
+    stack.appendChild(thirdPartyNotices());
     this.button('Close', 'primary', () => this.close());
   }
 }

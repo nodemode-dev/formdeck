@@ -94,6 +94,13 @@ def resource_dir() -> Path:
     return Path(getattr(sys, "_MEIPASS", BACKEND_DIR))
 
 
+NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
+
+
+def notices_path() -> Path:
+    return Path(sys._MEIPASS) / NOTICES_NAME if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS") else REPO_DIR / NOTICES_NAME
+
+
 def fonts_dir() -> Path:
     bundled = resource_dir() / "fonts"
     return bundled if bundled.is_dir() else BACKEND_DIR / "app" / "fonts"
