@@ -9,6 +9,8 @@ type Notice = (text: string, kind: 'info' | 'error') => void;
 
 export interface PresenceMessage { deck: string; client: string; name?: string; slide?: string; sel?: string[]; gone?: boolean }
 
+export interface AgentFocus { deck: string; slide: string | null; index: number | null; tool: string; at: number }
+
 interface Waiter { resolve: (doc: DeckDoc) => void; reject: (e: Error) => void }
 
 export class LiveClient {
@@ -29,6 +31,7 @@ export class LiveClient {
   onQuestion: ((q: { deck: string; id: string; name: string; text: string; at: number }) => void) | null = null;
   onConsentGone: ((request: string) => void) | null = null;
   onDeleted: ((deck: string) => void) | null = null;
+  onAgentFocus: ((f: AgentFocus) => void) | null = null;
   agents = false;
 
   lastPresence = 0;
@@ -236,6 +239,10 @@ export class LiveClient {
     }
     if (t === 'question') {
       this.onQuestion?.(m as unknown as { deck: string; id: string; name: string; text: string; at: number });
+      return;
+    }
+    if (t === 'agent.focus') {
+      if (typeof m.deck === 'string') this.onAgentFocus?.({ deck: m.deck, slide: typeof m.slide === 'string' && m.slide ? m.slide : null, index: typeof m.index === 'number' ? m.index : null, tool: typeof m.tool === 'string' ? m.tool : '', at: typeof m.at === 'number' ? m.at : Date.now() });
       return;
     }
     if (t === 'consentGone') {
