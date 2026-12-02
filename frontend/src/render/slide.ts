@@ -192,7 +192,7 @@ function mediaBlock(ctx: Ctx, el: MediaElement): string {
   const live = ctx.mode === 'show';
   const stage = live || ctx.mode === 'edit';
   const t0 = el.start ?? 0;
-  const still = el.poster ? mediaUrl(el.poster) : stage ? stillUrl(el.src, t0) : '';
+  const still = el.poster ? mediaUrl(el.poster) : stage || ctx.mode === 'print' ? stillUrl(el.src, t0) : '';
   const cover = el.poster && ctx.mode !== 'print' ? ' is-poster' : '';
   const controls = live ? !!ctx.deck.show?.mediaControls : stage && editorMediaControls;
   return `<video class="fd-video${stage ? ' is-auto' : ''}${cover}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : el.poster ? '' : `#t=${el.start ?? 0.1}`}"${still ? ` poster="${still}"` : ''}${stage ? ` data-still="${el.src}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
