@@ -27,7 +27,7 @@ import { toast } from './ui/toast';
 import { DeckTabs } from './ui/tabs';
 import { openWindow } from './ui/windows';
 import { announceEditor, Editor, PEER_COLORS, retireEditor } from './editor/editor';
-import { colorOps, layoutCommands, registerCommands, type AppHooks } from './editor/commands';
+import { colorOps, currentColor, layoutCommands, registerCommands, type AppHooks } from './editor/commands';
 import { Inspector } from './editor/inspector';
 import { Toolbar } from './editor/toolbar';
 import { ADDIN_MENU, attachAddins, registerAddins } from './editor/addins';
@@ -605,10 +605,10 @@ export async function startApp(): Promise<void> {
     const ed = editor;
     if (!ed) return;
     const a = anchor ?? q(root, '.fd-options');
-    const c = await pickColor(a, editorTheme(ed), { none: kind === 'fill' ? 'No fill' : kind === 'line' ? 'No outline' : kind === 'hl' ? 'No highlight' : undefined });
+    const c = await pickColor(a, editorTheme(ed), { none: kind === 'fill' ? 'No fill' : kind === 'line' ? 'No outline' : kind === 'hl' ? 'No highlight' : undefined, current: currentColor(ed, kind) });
     if (c === undefined) return;
     if (kind === 'hl' && c && ed.stage.editing && ed.stage.editFormat('hiliteColor', cssOf(ed, c))) return;
-    if (kind === 'text' && c && ed.stage.editing && ed.stage.editFormat('foreColor', typeof c === 'string' && c.startsWith('#') ? c : cssOf(ed, c))) return;
+    if (kind === 'text' && c && ed.stage.editing && ed.stage.editFormat('foreColor', cssOf(ed, c))) return;
     ed.apply(colorOps(ed, kind, c), kind === 'fill' ? 'Fill colour' : kind === 'line' ? 'Outline colour' : kind === 'hl' ? 'Highlight' : 'Text colour');
   }
   function cssOf(ed: Editor, c: Color): string {
