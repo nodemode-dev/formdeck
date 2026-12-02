@@ -163,11 +163,13 @@ const probe = typeof document === 'undefined' ? null : document.createElement('s
 
 function cssHex(v: string): string | undefined {
   const t = v.trim();
-  if (/^#[0-9a-f]{6}$/i.test(t)) return t.toUpperCase();
+  if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t)) return /ff$/i.test(t) && t.length === 9 ? t.slice(0, 7).toUpperCase() : t.toUpperCase();
   if (/^#[0-9a-f]{3}$/i.test(t)) return ('#' + t.slice(1).split('').map((c) => c + c).join('')).toUpperCase();
-  const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\s*\)$/.exec(t);
+  const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+)(%?))?\s*\)$/.exec(t);
   if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return undefined;
-  return '#' + [m[1], m[2], m[3]].map((n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const a = m[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(m[4]) / (m[5] ? 100 : 1)));
+  const hex = '#' + [m[1], m[2], m[3]].map((n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0')).join('').toUpperCase();
+  return a >= 0.999 ? hex : hex + Math.round(a * 255).toString(16).padStart(2, '0').toUpperCase();
 }
 
 type WrapKey = 'color' | 'hl' | 'b' | 'i' | 'u' | 's' | 'font' | 'sz';

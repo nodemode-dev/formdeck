@@ -5,7 +5,7 @@ import { parsePath } from '../engine/geometry/path';
 import { LINE_TOOLS, type LineTool } from '../editor/draw-commands';
 import { SLIDE_SIZES, type ChartAxis, type ChartData, type ChartElement, type ChartKind, type ChartSeries, type Color, type Comment, type Deck, type Fill, type Para, type PhType, type Placeholder, type Slide, type SlideElement, type TableData, type TableElement, type TableStyle, type Theme } from '../engine/model';
 import { elPath, slidePath, type Op, type PathKey } from '../engine/ops';
-import { backgroundOf, chain, colorCss, colorHex, fontStack, frameOf, layoutOf, plainText, themeFont, type Frame } from '../engine/resolve';
+import { backgroundOf, chain, colorCss, colorHex, colorRgba, fontStack, frameOf, layoutOf, plainText, themeFont, type Frame } from '../engine/resolve';
 import { api } from '../io/api';
 import { chartSvg, type ChartTheme } from '../render/chart';
 import type { Commands } from './commands';
@@ -1607,5 +1607,6 @@ export function findReplace(ed: Editor): void {
 }
 
 export function colorToHex(theme: Theme, c: Color): string {
-  return colorHex(c, theme);
+  const a = colorRgba(c, theme)[3];
+  return a >= 0.999 ? colorHex(c, theme) : `${colorHex(c, theme)}${Math.round(Math.max(0, a) * 255).toString(16).padStart(2, '0').toUpperCase()}`;
 }
