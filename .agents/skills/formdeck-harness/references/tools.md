@@ -1,6 +1,6 @@
 # formdeck MCP tools
 
-The 33 tools of the formdeck MCP server (the TOOLS list in `backend/app/routers/mcp.py`). The first 24 were taken from a live `tools/list` and checked call by call against a running engine and window (engine 0.2.0); handoff, chat_inbox, chat_reply, layout_ideas_reply, list_commands and run_command are written from the server's own tool descriptions and were not checked call by call. Names and arguments are case sensitive. "Returns" is what comes back: text first, then `structuredContent` where the tool sends it.
+The 34 tools of the formdeck MCP server (the TOOLS list in `backend/app/routers/mcp.py`). The first 24 were taken from a live `tools/list` and checked call by call against a running engine and window (engine 0.2.0); handoff, chat_inbox, chat_reply, layout_ideas_reply, list_commands, run_command and remove_background are written from the server's own tool descriptions and were not checked call by call. Names and arguments are case sensitive. "Returns" is what comes back: text first, then `structuredContent` where the tool sends it.
 
 ## Chat panel and layout requests
 
@@ -10,7 +10,7 @@ The 33 tools of the formdeck MCP server (the TOOLS list in `backend/app/routers/
 
 - Conventions
 - Look: get_context, list_templates, get_deck, lint_deck, render_slides
-- Material: ingest, get_source, add_media
+- Material: ingest, get_source, add_media, remove_background
 - Build: draft_spec, build_deck, add_slides
 - Fix: update_slide, set_text, edit_elements, apply_ops, slides, animate
 - Style: apply_template, set_theme, masters
@@ -74,6 +74,12 @@ Returns: markdown whose first line is a comment naming the source and range (`sr
 ### add_media
 - paths (required): absolute paths of pictures or videos
 Returns: one line per file `img_... · name · WxH · mime`; structured `{media: [ids]}`. Use the ids in scripts or edit_elements.
+
+### remove_background
+- media: media id of a PNG, JPEG, WebP, GIF, BMP or TIFF picture; or path: absolute path of a picture file
+- deck, slide, element: an image element (ids from get_deck detail text) whose picture is replaced by the cut-out in one undoable step
+- install: boolean, default false; download the model first when it is missing
+Cuts a picture's background out with the local U2-Net model (CPU; nothing leaves the computer) and stores a PNG with transparency, the same size as the source. Returns the new media id and the share of the picture kept; structured `{media, coverage}`. The model is a one-time 176 MB download (Apache-2.0): when it is missing the call says so and stops. Ask the person first, and pass `install: true` only with their yes. When the picture is a deck element it keeps its element id and gets the new `src`; `undo` puts the original back (the window's Restore Background only knows cut-outs made in the window).
 
 ## Build
 

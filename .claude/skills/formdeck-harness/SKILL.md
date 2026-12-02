@@ -28,7 +28,7 @@ PDF editing lives in formpdf (github.com/nodemode-dev/formpdf). In formdeck a PD
 ```
 formdeck-harness/
   SKILL.md                      this router and the doctrine
-  references/tools.md           all 33 MCP tools: arguments and what they return
+  references/tools.md           all 34 MCP tools: arguments and what they return
   EVALS.json                    evaluation prompts and trigger tests for this pack
   sub-skills/
     deck-director/              entry route: intake questions, the full loop, completion gate
