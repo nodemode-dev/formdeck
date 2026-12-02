@@ -38,7 +38,7 @@
     <td width="25%" valign="top"><h3>Start from material</h3>Drop notes, PDFs, spreadsheets and pictures, pick a template, and get a drafted deck in seconds.</td>
     <td width="25%" valign="top"><h3>Works with PowerPoint</h3>Open and save .pptx and .potx, and exchange OpenDocument .odp, with a report of what changed.</td>
     <td width="25%" valign="top"><h3>Present anywhere</h3>Presenter view with notes and timer, twelve transitions, pen and laser, and live sharing on your network.</td>
-    <td width="25%" valign="top"><h3>Agent-ready</h3>The same editor from the window, the command line and an MCP server with 33 tools.</td>
+    <td width="25%" valign="top"><h3>Agent-ready</h3>The same editor from the window, the command line and an MCP server with 34 tools.</td>
   </tr>
 </table>
 
@@ -87,7 +87,7 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 
 ## Built for agents
 
-33 MCP tools drive the same engine as the window: ingest, draft, build, render, lint and edit.
+34 MCP tools drive the same engine as the window: ingest, draft, build, render, lint and edit.
 
 ```sh
 ./formdeck agents install    # writes .mcp.json, .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
