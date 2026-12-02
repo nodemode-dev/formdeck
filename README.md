@@ -77,7 +77,7 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h4>Editing</h4>Slide Master with several masters · Text Art · equations in LaTeX · merge shapes · freeform drawing · connectors · tables · charts · video and audio · motion paths</td>
+    <td width="33%" valign="top"><h4>Editing</h4>Slide Master with several masters · Text Art · equations in LaTeX · merge shapes · freeform drawing · connectors · tables · charts · video and audio · motion paths · colour opacity · one-click slide backgrounds · Remove Background on pictures · Copy Slide as Picture · a reorderable side panel</td>
     <td width="33%" valign="top"><h4>Presenting and review</h4>Zoom Slider · Speech Rehearsal · custom shows · kiosk mode · comments with replies · review status · version compare · Check Deck</td>
     <td width="33%" valign="top"><h4>Formats</h4>Opens: .fdec · .pptx · .potx · .ppsx · .pptm · .odp · Saves: .pptx · .odp · PDF · PNG · MP4 · WebM · GIF · Native: <code>.fdec</code></td>
   </tr>
@@ -95,6 +95,8 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 ./formdeck cli list          # the editor's command catalogue; run needs the window open and counts as an outside agent (it asks there)
 ./formdeck mcp               # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
 ```
+
+The agent dock opens on Claude Code by default (Chat when Claude Code is not installed), and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
 
