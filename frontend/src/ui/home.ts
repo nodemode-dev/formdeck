@@ -76,6 +76,7 @@ export class Home {
   private readonly menuList: HTMLElement;
   private readonly backBtn: HTMLButtonElement;
   private openList: Array<{ id: string; title: string; active?: boolean }> = [];
+  private readonly consumed = new WeakSet<Event>();
 
   constructor(private readonly hooks: HomeHooks) {
     this.root = el(`<section class="fd-home" aria-label="Home" hidden>
@@ -239,13 +240,20 @@ export class Home {
       this.openMenu(card.dataset.deck, e.clientX, e.clientY);
     });
     this.root.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { if (!this.menu.hidden) { this.closeMenu(); return; } if (!this.confirmBar.hidden) { this.askClose(); return; } if (this.selected.size) this.clearSelection(); return; }
+      if (e.key === 'Escape') { if (!this.menu.hidden) { this.consumed.add(e); this.closeMenu(); return; } if (!this.confirmBar.hidden) { this.consumed.add(e); this.askClose(); return; } if (this.selected.size) { this.consumed.add(e); this.clearSelection(); } return; }
       if (e.key !== 'Delete') return;
       const card = (e.target as HTMLElement).closest('.fd-card') as HTMLElement | null;
       const id = card?.dataset.deck;
       if (!id) return;
       e.preventDefault();
       this.requestDelete(this.selected.has(id) ? [...this.selected] : [id]);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!this.isOpen || anyDialogOpen() || e.defaultPrevented || this.consumed.has(e) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable) return;
+      if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); this.goBack(); return; }
+      if (e.key === 'Escape' && !e.altKey && this.openList.length && this.menu.hidden && this.confirmBar.hidden) { e.preventDefault(); this.goBack(); }
     });
     this.menu.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerdown', (e) => { if (!this.menu.hidden && !this.menu.contains(e.target as Node)) this.closeMenu(); }, true);
