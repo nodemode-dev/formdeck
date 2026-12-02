@@ -19,6 +19,7 @@ import { Shape3dPanel } from './shape-3d';
 import { SHADOWS } from './shape-effects';
 import { MediaPanel } from './media-panel';
 import { SlideBgRow } from './slide-bg-row';
+import { openLayoutPop } from './layout-pop';
 import { attachMentions, findMentions, isAgentName, loadMe, mentionsMe, myName, people, renderMentions } from './mentions';
 
 const SLOT_NAMES: Record<SchemeName, string> = {
@@ -94,10 +95,15 @@ export class Inspector {
 <div class="fd-prop-row" data-ms="slide"><span class="fd-prop-label">Hidden</span><div class="fd-prop-ctl"><label class="fd-check"><input type="checkbox" data-f="hidden" aria-label="Hide slide"><span></span></label></div></div>
 <div class="fd-prop-row" data-ms="slide"><span class="fd-prop-label">Transition</span><div class="fd-prop-ctl"><select data-f="transition" aria-label="Transition"><option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option><option value="wipe">Wipe</option><option value="split">Split</option><option value="cover">Cover</option><option value="uncover">Uncover</option><option value="zoom">Zoom</option><option value="reveal">Reveal</option><option value="flip">Flip</option><option value="cube">Cube</option><option value="morph">Morpher</option></select></div></div>
 <div class="fd-prop-row" data-ms="slide"><span class="fd-prop-label">Duration</span><div class="fd-prop-ctl fd-pair">${num('tdur', 'S', 's')}<button class="fd-btn fd-btn-sm fd-btn-ghost" type="button" data-a="transition-all">Apply to all</button></div></div></div>
-<div class="fd-prop-section" data-ms="slide"><div class="fd-panel-head"><span class="fd-panel-title">Layout</span></div><div class="fd-layout-grid"></div></div>
+<div class="fd-prop-section" data-ms="slide"><div class="fd-prop-row fd-layout-row"><span class="fd-prop-label">Layout</span><div class="fd-prop-ctl"><button class="fd-btn fd-btn-sm fd-layout-more" type="button" aria-haspopup="dialog" aria-expanded="false" title="Show every layout to change this slide's layout">${icon('layout', 14)}<span class="fd-layout-current"></span>${icon('chevronDown', 10)}</button></div><div class="fd-layout-grid is-compact"></div></div></div>
 </div>`);
     this.layoutGrid = this.slidePage.querySelector('.fd-layout-grid') as HTMLElement;
     this.slidePage.querySelector('[data-bgrow="full"]')?.replaceWith(new SlideBgRow('full').el);
+    const more = this.slidePage.querySelector<HTMLElement>('.fd-layout-more');
+    more?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLayoutPop(more, this.layoutGrid, more.closest('.fd-layout-row') as HTMLElement, () => { for (const v of this.layoutViews.values()) if (v.el.isConnected) v.fitAll(); });
+    });
     this.format.querySelector('[data-bgrow="quick"]')?.replaceWith(new SlideBgRow('quick').el);
     this.format.appendChild(this.table.el);
     this.format.querySelector('[data-s="effects"]')?.before(this.textFx.el);
@@ -555,6 +561,7 @@ export class Inspector {
       }
       setClass(v.el.closest('.fd-layout-card') as HTMLElement, 'is-on', l.id === current);
     }
+    setText(this.slidePage.querySelector('.fd-layout-current'), deck.layouts.find((l) => l.id === current)?.name ?? 'Choose a layout');
     const order: Element[] = [];
     const grouped = deck.masters.length > 1;
     for (const m of deck.masters) {
