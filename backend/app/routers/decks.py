@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, Response
 
 from app.core import config, files, ids
 from app.routers.exports import _target, deliver
-from app.services import compiler, model, package, templates
+from app.services import compiler, follow, model, package, templates
 from app.services import ops as opsmod
 from app.services.media import store as media_store
 from app.services.store import STORE, VersionUnreadable, deck_dir
@@ -135,10 +135,19 @@ def duplicate(deck_id: str) -> dict:
 @router.post("/decks/{deck_id}/steps")
 async def steps(deck_id: str, body: dict = Body(...)) -> dict:
     _session_or_404(deck_id)
+    named = follow.begin("steps")
     try:
         return await STORE.step(deck_id, body.get("ops") or [], body.get("label") or "Edit", body.get("origin") or "user", body.get("client"))
     except opsmod.OpError as exc:
         raise HTTPException(409, str(exc))
+    finally:
+        follow.end(named)
+
+
+@router.get("/decks/{deck_id}/agent-focus")
+def agent_focus(deck_id: str) -> dict:
+    _session_or_404(deck_id)
+    return {"focus": follow.current(deck_id)}
 
 
 @router.post("/decks/{deck_id}/undo")
