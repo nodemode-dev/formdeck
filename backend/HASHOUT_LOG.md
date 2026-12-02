@@ -1050,3 +1050,7 @@ Import: `_stock_poster` compares the video's blip part with `pptx.media.SPEAKER_
 ```
 
 and `_media_source` now runs first so the check knows it is a video. Pictures that are not videos, audio icons and real posters from PowerPoint are read as before. Checked with python-pptx files: one with no poster reads back with no poster, one with a PNG poster reads back with it. backend/tests: 360 passed.
+
+## Intel Mac onnxruntime pin (0.49.0). requirements_macos.txt, NOTICE.md
+
+The 0.49.0 desktop build stopped on `macos-15-intel`: pip found no `onnxruntime==1.23.2` (from versions: 1.31.0). PyPI's Intel Mac wheels end at 1.23.2 and stop at cp313, and the runner's interpreter is newer than that, so only formcompiler's own x86_64 wheels (deps-macos-x64.json, put on `PIP_FIND_LINKS` for macos-x64 only, built from onnxruntime's source and checked by SHA-256) can serve it. That list holds 1.31.0 for cp312 and cp314, so the Intel line pins 1.31.0, which matches whichever of the two the runner uses; every other platform keeps 1.30.0. The Remove Background code uses only `InferenceSession`, `get_inputs` and `run` with the CPU provider, which are the same in both. FormVis's 1.23.2 line works only while its Intel build runs on cp313 or older.

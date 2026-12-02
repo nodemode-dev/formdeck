@@ -58,7 +58,7 @@ The 67 built-in templates, their layouts, motifs and sample text are original wo
 | pypdf | BSD-3-Clause | engine, tags exported PDFs for accessibility |
 | fontTools | MIT | engine, subsets and converts fonts embedded in .pptx |
 | Brotli | MIT | engine, lets fontTools read the bundled woff2 fonts |
-| onnxruntime 1.30.0 (1.23.2 on Intel Macs, its last release with an x86_64 build) | MIT; the components compiled into it are listed in its ThirdPartyNotices.txt, carried whole in `THIRD-PARTY-NOTICES.txt` | engine, runs the background model on the CPU for Remove Background |
+| onnxruntime 1.30.0 (1.31.0 on Intel Macs, from the family's own x86_64 build, since onnxruntime publishes none after 1.23.2) | MIT; the components compiled into it are listed in its ThirdPartyNotices.txt, carried whole in `THIRD-PARTY-NOTICES.txt` | engine, runs the background model on the CPU for Remove Background |
 | numpy 2.5.3 | BSD-3-Clause, with 0BSD, MIT, Zlib and CC0-1.0 parts (its licence files are in `THIRD-PARTY-NOTICES.txt`) | engine, the background model's input and output arrays |
 | protobuf, flatbuffers, packaging | BSD-3-Clause, Apache-2.0, Apache-2.0 OR BSD-2-Clause | engine, required by onnxruntime |
 
