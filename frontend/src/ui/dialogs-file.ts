@@ -1891,7 +1891,7 @@ class PreferencesDialog extends Dialog {
         + grp('Other Agent Programs', `<label class="fd-field"><span translate="no">Codex</span><input class="fd-input" type="text" spellcheck="false" data-p="codexBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Cursor</span><input class="fd-input" type="text" spellcheck="false" data-p="cursorBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>`),
-      Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+`')}.`)),
+      Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+\x60')}.`)),
     };
     const box = el('<div class="fd-prefs-pages"></div>');
     for (const name of PREF_ORDER) {
