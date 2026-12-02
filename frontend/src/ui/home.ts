@@ -74,6 +74,7 @@ export class Home {
   private onConfirm: (() => void) | null = null;
   private readonly menu: HTMLElement;
   private readonly menuList: HTMLElement;
+  private menuBack: HTMLElement | null = null;
   private readonly backBtn: HTMLButtonElement;
   private openList: Array<{ id: string; title: string; active?: boolean }> = [];
   private readonly consumed = new WeakSet<Event>();
@@ -256,6 +257,15 @@ export class Home {
       if (e.key === 'Escape' && !e.altKey && this.openList.length && this.menu.hidden && this.confirmBar.hidden) { e.preventDefault(); this.goBack(); }
     });
     this.menu.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.menu.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || this.menu.hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.consumed.add(e);
+      const back = this.menuBack;
+      this.closeMenu();
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    });
     document.addEventListener('pointerdown', (e) => { if (!this.menu.hidden && !this.menu.contains(e.target as Node)) this.closeMenu(); }, true);
     const hero = this.root.querySelector('.fd-home-hero') as HTMLElement;
     hero.addEventListener('dragover', (e) => { e.preventDefault(); setClass(hero, 'is-drag-over', true); });
@@ -366,6 +376,8 @@ export class Home {
     this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
     moreHint(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
+    const had = document.activeElement;
+    this.menuBack = had instanceof HTMLElement && had !== document.body && !this.menu.contains(had) ? had : null;
     (this.menuList.firstElementChild as HTMLElement | null)?.focus();
   }
 
