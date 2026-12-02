@@ -192,9 +192,10 @@ function mediaBlock(ctx: Ctx, el: MediaElement): string {
   const live = ctx.mode === 'show';
   const stage = live || ctx.mode === 'edit';
   const t0 = el.start ?? 0;
-  const still = stage ? stillUrl(el.src, t0) : el.poster ? mediaUrl(el.poster) : '';
+  const still = el.poster ? mediaUrl(el.poster) : stage ? stillUrl(el.src, t0) : '';
+  const cover = el.poster && ctx.mode !== 'print' ? ' is-poster' : '';
   const controls = live ? !!ctx.deck.show?.mediaControls : stage && editorMediaControls;
-  return `<video class="fd-video${stage ? ' is-auto' : ''}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : still ? '' : `#t=${el.start ?? 0.1}`}"${still ? ` poster="${still}"` : ''}${stage ? ` data-still="${el.src}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
+  return `<video class="fd-video${stage ? ' is-auto' : ''}${cover}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : el.poster ? '' : `#t=${el.start ?? 0.1}`}"${still ? ` poster="${still}"` : ''}${stage ? ` data-still="${el.src}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
 }
 
 export function elementHtml(ctx: Ctx, el: SlideElement): { box: string; inner: string; kind: string } {
@@ -219,7 +220,8 @@ export function elementHtml(ctx: Ctx, el: SlideElement): { box: string; inner: s
   const lineLike = el.type === 'shape' && !el.path && (isLineGeom(geomOf(c)) || geomOf(c) === 'line');
   if (el.type === 'shape' && kind === 'shape' && (lineLike || openPath(el))) kind = 'line';
   const t3 = el.type === 'shape' && !lineLike ? cssTransform3d(fx3Of(el.sp3d, el.scene3d, ctx.deck.theme), f.w, f.h) : '';
-  const still = el.type === 'media' && el.kind === 'video' && (ctx.mode === 'edit' || ctx.mode === 'show') ? `background:url('${stillUrl(el.src, el.start ?? 0)}') center / contain no-repeat;` : '';
+  const under = el.type === 'media' && el.kind === 'video' && ctx.mode !== 'print' ? (el.poster ? mediaUrl(el.poster) : ctx.mode === 'thumb' ? '' : stillUrl(el.src, el.start ?? 0)) : '';
+  const still = under ? `background:url('${under}') center / contain no-repeat;` : '';
   return { box: boxStyle(f, el, (lineLike ? 'overflow:visible;' : '') + still, t3), inner, kind };
 }
 
@@ -494,6 +496,7 @@ export class SlideView {
     node.classList.toggle('is-ph', !!el.ph);
     const framed = v.classList.contains('is-frame');
     if (framed) next.classList.add('is-frame');
+    if (v.classList.contains('is-played') && v.getAttribute('poster') === next.getAttribute('poster')) next.classList.add('is-played');
     const own = (n: string): boolean => n === 'src' || n === 'style' || n.startsWith('data-');
     for (const a of Array.from(v.attributes)) if (!own(a.name) && !next.hasAttribute(a.name)) v.removeAttribute(a.name);
     for (const a of Array.from(next.attributes)) if (!own(a.name) && v.getAttribute(a.name) !== a.value && !(a.name === 'poster' && (v.getAttribute('poster') ?? '').startsWith(`${a.value}&r=`))) v.setAttribute(a.name, a.value);
