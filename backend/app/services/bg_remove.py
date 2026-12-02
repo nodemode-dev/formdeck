@@ -45,7 +45,7 @@ def session():
     if not bg_model.runtime():
         raise Unavailable("This engine cannot run the background model: ONNX Runtime is not installed. Reinstall the engine (./formdeck install) to add it.")
     if not bg_model.installed():
-        raise Missing(f"{bg_model.NAME} is not installed yet ({bg_model.SIZE // 1_000_000} MB, {bg_model.LICENSE}). Install it once to remove backgrounds.")
+        raise Missing(f"{bg_model.NAME} is not installed yet ({round(bg_model.SIZE / 1_000_000)} MB, {bg_model.LICENSE}). Install it once to remove backgrounds.")
     with _lock:
         if not _session:
             import onnxruntime as ort
