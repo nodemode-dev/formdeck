@@ -42,8 +42,28 @@ class LayoutPop extends Pop {
     grid.classList.remove('is-compact');
     this.show(opener, opener);
     refit();
-    this.place(opener);
+    this.fit(opener);
     grid.querySelector<HTMLElement>('.fd-layout-card.is-on')?.focus({ preventScroll: false });
+  }
+
+  private fit(anchor: HTMLElement): void {
+    const gap = 4;
+    const ribbon = document.querySelector<HTMLElement>('.fd-rb')?.getBoundingClientRect();
+    const floor = Math.max(gap, ribbon && ribbon.height ? ribbon.bottom + gap : gap);
+    const ceil = window.innerHeight - gap;
+    const r = anchor.getBoundingClientRect();
+    this.root.style.maxHeight = '';
+    const h = this.root.offsetHeight;
+    const below = ceil - (r.bottom + gap);
+    const above = r.top - gap - floor;
+    const down = h <= below || (h > above && below >= above);
+    const room = Math.max(0, down ? below : above);
+    const shown = Math.min(h, room);
+    if (h > room) this.root.style.maxHeight = `${Math.round(room)}px`;
+    const w = this.root.offsetWidth;
+    const top = down ? r.bottom + gap : r.top - gap - shown;
+    this.root.style.left = `${Math.round(Math.max(gap, Math.min(r.left, window.innerWidth - w - gap)))}px`;
+    this.root.style.top = `${Math.round(Math.max(floor, Math.min(top, ceil - shown)))}px`;
   }
 
   close(refocus: boolean): void {
