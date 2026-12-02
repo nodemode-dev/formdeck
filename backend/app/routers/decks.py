@@ -347,17 +347,33 @@ async def save(deck_id: str, body: dict = Body(default={})) -> dict:
     fmt = body.get("format") or path.suffix.lower().lstrip(".") or package.EXT
     if fmt not in (*package.FORMATS, "pptx", "potx", "odp", "otp"):
         fmt = package.EXT
+    into_folder = path.is_dir()
+    path, _ = _target(f"{_safe_name(s.deck.get('title', ''))}.{package.EXT if fmt in package.FORMATS else fmt}", str(path))
+    renamed = _name_from_file(path) if body.get("path") and not into_folder and str(path) != str(linked.get("path") or "") else ""
     async with s.lock:
         deck = copy.deepcopy(s.deck)
-    data, name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
-    path, _ = _target(name, str(path))
+    if renamed and renamed != deck.get("title"):
+        deck["title"] = renamed
+    else:
+        renamed = ""
+    data, _name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
     try:
         await asyncio.to_thread(files.write_whole, path, data)
     except OSError as exc:
         raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
+    title = s.deck.get("title", "")
     if body.get("path"):
-        await STORE.step(deck_id, [{"op": "set", "path": ["meta", "file"], "value": {"path": str(path), "format": fmt}}], "Save As", "user")
-    return {"saved": str(path), "bytes": len(data)}
+        ops = [{"op": "set", "path": ["meta", "file"], "value": {"path": str(path), "format": fmt}}]
+        if renamed:
+            ops.append({"op": "set", "path": ["title"], "value": renamed})
+            title = renamed
+        await STORE.step(deck_id, ops, "Save As", "user")
+        STORE.save_now(deck_id)
+    return {"saved": str(path), "bytes": len(data), "title": title}
+
+
+def _name_from_file(path: Path) -> str:
+    return re.sub(r"\s+", " ", path.stem).strip()
 
 
 def save_as_template(deck: dict, name: str) -> dict:
