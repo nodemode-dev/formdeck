@@ -81,7 +81,7 @@ export function paintRecent(host: HTMLElement, theme: Theme): void {
 
 export const recentHtml = (n = 8): string => Array.from({ length: n }, () => '<button type="button" class="fd-swatch fd-bg-recent" data-recent disabled></button>').join('');
 
-abstract class Pop {
+export abstract class Pop {
   readonly root: HTMLElement;
   protected opener: HTMLElement | null = null;
 
@@ -377,6 +377,28 @@ function visibleOpener(): HTMLElement | null {
   return all.find((n) => n.offsetParent !== null && !n.closest('[hidden]')) ?? null;
 }
 
+let lastMenuAt = { x: 0, y: 0, t: 0 };
+document.addEventListener('contextmenu', (e) => { lastMenuAt = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+let pointAnchor: HTMLElement | null = null;
+
+function anchorAt(x: number, y: number): HTMLElement {
+  pointAnchor ??= el('<span class="fd-bgpop-point" aria-hidden="true"></span>');
+  if (!pointAnchor.isConnected) document.getElementById('overlay-root')?.appendChild(pointAnchor);
+  pointAnchor.style.left = `${Math.round(x)}px`;
+  pointAnchor.style.top = `${Math.round(y)}px`;
+  return pointAnchor;
+}
+
+function menuAnchor(): { anchor: HTMLElement; opener: HTMLElement } {
+  const focus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  if (Date.now() - lastMenuAt.t < 6000) { const a = anchorAt(lastMenuAt.x, lastMenuAt.y); return { anchor: a, opener: focus ?? a }; }
+  const at = visibleOpener();
+  if (at) return { anchor: at, opener: at };
+  const r = document.querySelector('.fd-stage')?.getBoundingClientRect();
+  const a = anchorAt(r ? r.left + r.width / 2 - 134 : 80, r ? r.top + 12 : 80);
+  return { anchor: a, opener: focus ?? a };
+}
+
 export function registerBgCommands(cmds: Commands, E: () => Editor | null): void {
   const has = (): boolean => !!E()?.slide;
   const inSlides = (): boolean => { const ed = E(); return !!ed?.slide && ed.holderKind === 'slide'; };
@@ -394,8 +416,8 @@ export function registerBgCommands(cmds: Commands, E: () => Editor | null): void
         const ed = E();
         if (!ed?.slide) throw new Error('Open a slide first.');
         if (!p) {
-          const at = visibleOpener();
-          if (at) openBgPop(at, at, ed); else ed.run('format-background');
+          const { anchor, opener } = menuAnchor();
+          requestAnimationFrame(() => openBgPop(anchor, opener, ed));
           return undefined;
         }
         const color = p.color as Color;
