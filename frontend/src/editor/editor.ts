@@ -12,7 +12,8 @@ import { setText } from '../ui/dom';
 import { collab } from './collab-state';
 import { addElementOps, clone, deleteElementOps, deleteSlideOps, dirtyOp, duplicateLayoutOps, duplicateSlideOps, newLayoutOps, newSlideOps, placeholderElement, PLACEHOLDERS, refitGroupOps, reid, resolvedFrame, setFrameOps } from './actions';
 import { carryOf, carryOps, clipMayBeStale, getClip, pasteSlidesOps, relink, scaleCarry, scaleElement, setClip, sizeXf, slideClip, type Clip } from './clipboard';
-import { pictureClip, pixelSize, renderSlides, systemPicture, writeSystemPng } from './slide-picture';
+import { pictureClip, pixelSize, renderSlides, writeSystemPng } from './slide-picture';
+import { clipboardSource, hostOf, NotAPicture, webMedia, webSource } from './web-picture';
 import { ensureFonts, fontsOfDeck } from '../render/fonts';
 import { diagramSync } from './diagram-sync';
 import { Filmstrip } from './filmstrip';
@@ -558,15 +559,42 @@ export class Editor {
   }
 
   private async pasteSystem(): Promise<void> {
-    const file = await systemPicture();
+    const src = await clipboardSource();
     if (this.bye.signal.aborted) return;
+    if (!src) { this.pasteHeld(); return; }
+    if (!('file' in src)) { if (!(await this.insertWebPicture(src))) this.pasteHeld(); return; }
     const c = getClip();
-    if (!file) { this.pasteHeld(); return; }
     if (c?.kind === 'elements' && c.picture) {
-      const px = await pixelSize(file);
+      const px = await pixelSize(src.file);
       if (px && px.w === c.picture.w && px.h === c.picture.h) { this.pasteHeld(); return; }
     }
-    await this.insertFiles([file]);
+    await this.insertFiles([src.file]);
+  }
+
+  async insertWebPicture(src: { url: string; sure: boolean }, at?: { x: number; y: number }): Promise<boolean> {
+    if (!this.slide) return false;
+    let metas: Awaited<ReturnType<typeof api.upload>>;
+    try { metas = await webMedia(src.url); } catch (e) {
+      if (!src.sure && e instanceof NotAPicture) return false;
+      toast(`Could not paste the picture from ${hostOf(src.url)}: ${e instanceof Error ? e.message : e}`, 'error');
+      return true;
+    }
+    if (this.bye.signal.aborted) return true;
+    this.placeMedia(metas, metas.map(() => null), at);
+    return true;
+  }
+
+  pasteTransfer(dt: DataTransfer, at?: { x: number; y: number }, dropped = false): boolean {
+    if (this.holderKind !== 'slide' || !this.slide) return false;
+    const src = webSource(dt);
+    if (!src) return false;
+    if ('file' in src) void this.insertFiles([src.file], at);
+    else void this.insertWebPicture(src, at).then((ok) => {
+      if (ok || this.bye.signal.aborted) return;
+      if (dropped) toast(`${hostOf(src.url)} did not send a picture for that link.`, 'error');
+      else this.pasteHeld();
+    });
+    return true;
   }
 
   private pasteHeld(): void {
