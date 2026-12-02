@@ -895,7 +895,17 @@ export async function startApp(): Promise<void> {
   });
 
   const drop = q(root, '.fd-drop');
-  root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setHidden(drop, false); } });
+  const editableTarget = (t: EventTarget | null): boolean => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
+  const stageAt = (ed: Editor, e: DragEvent): { x: number; y: number } | undefined => {
+    const r = ed.stage.root.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    return inside ? { x: (e.clientX - r.left - ed.stage.ox) / ed.stage.k, y: (e.clientY - r.top - ed.stage.oy) / ed.stage.k } : undefined;
+  };
+  root.addEventListener('dragover', (e) => {
+    const types = e.dataTransfer?.types ?? [];
+    if (types.includes('Files')) { e.preventDefault(); setHidden(drop, false); }
+    else if (editor && (types.includes('text/uri-list') || types.includes('text/html')) && !editableTarget(e.target)) e.preventDefault();
+  });
   root.addEventListener('dragleave', (e) => { if (e.relatedTarget === null || !root.contains(e.relatedTarget as Node)) setHidden(drop, true); });
   const isZip = (f: File): boolean => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed';
   const isMedia = (f: File): boolean => /^(image|video|audio)\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg|bmp|tiff?|mp4|mov|m4v|webm|mp3|wav|m4a)$/i.test(f.name);
@@ -921,12 +931,7 @@ export async function startApp(): Promise<void> {
     if (!files.length) return;
     const ed = editor;
     const media = ed ? files.filter(isMedia) : [];
-    if (ed && media.length) {
-      const r = ed.stage.root.getBoundingClientRect();
-      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      const at = inside ? { x: (e.clientX - r.left - ed.stage.ox) / ed.stage.k, y: (e.clientY - r.top - ed.stage.oy) / ed.stage.k } : undefined;
-      await ed.insertFiles(media, at);
-    }
+    if (ed && media.length) await ed.insertFiles(media, stageAt(ed, e));
     const rest = files.filter((f) => !media.includes(f));
     if (rest.length) await openFiles(rest);
   }
@@ -935,6 +940,7 @@ export async function startApp(): Promise<void> {
     setHidden(drop, true);
     const files = Array.from(e.dataTransfer?.files ?? []);
     if (files.length) void dropFiles(files, e);
+    else if (editor && e.dataTransfer && !editableTarget(e.target)) editor.pasteTransfer(e.dataTransfer, stageAt(editor, e), true);
   };
   root.addEventListener('drop', onDrop);
   home.root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -945,6 +951,7 @@ export async function startApp(): Promise<void> {
     if (!ed || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t.isContentEditable) return;
     const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
     if (files.length) { e.preventDefault(); void ed.insertFiles(files); }
+    else if (e.clipboardData && ed.pasteTransfer(e.clipboardData)) e.preventDefault();
   });
 
   async function openFiles(files: File[]): Promise<void> {
