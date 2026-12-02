@@ -2302,7 +2302,7 @@ class HelpDialog extends Dialog {
 <li><strong>Start from your material.</strong> Drop notes, documents, pictures or an old deck (.pptx or .odp) on Home and formdeck drafts the slides in your template.</li>
 <li><strong>Pick a template.</strong> Change it any time with Slide &gt; Apply Template. Your content follows.</li>
 <li><strong>Edit on the slide.</strong> Double-click to type, drop pictures anywhere, and use the panel on the right for layout, colours and review status.</li>
-<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor or Antigravity from Review &gt; Agents. It edits the same deck live and every turn undoes as one step.</li>
+<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor or Antigravity from Review &gt; Agents. It edits the same deck live and every turn undoes as one step. The terminal dock opens on Claude Code, and the Follow agent switch in the status bar takes the window to the slide the agent is working on.</li>
 <li><strong>Present and share.</strong> Present from the title bar, export .pptx for PowerPoint, Keynote and Google Slides, .odp for LibreOffice Impress, or PDF and pictures.</li>
 </ol></section>
 <section class="fd-dlg-section"><div class="fd-dlg-section-title">Learn more</div>
