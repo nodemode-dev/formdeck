@@ -1,7 +1,7 @@
 import type { Deck } from '../engine/model';
 import { guest } from './guest';
 
-export interface DeckSummary { id: string; title: string; slides: number; size: { w: number; h: number }; template?: string; modified?: string; review?: Record<string, number>; reviewOn?: boolean; warnings?: string[]; thumb?: boolean }
+export interface DeckSummary { id: string; title: string; slides: number; size: { w: number; h: number }; template?: string; modified?: string; file?: string | null; review?: Record<string, number>; reviewOn?: boolean; warnings?: string[]; thumb?: boolean }
 export interface TrashedDeck { entry: string; id: string; title: string; slides: number | null; deletedAt: number; thumb: boolean }
 export interface PdfPages { name: string; pages: number; truncated: boolean; slides: Array<{ page: number; w: number; h: number; text: string; media: { id: string; name: string; mime: string; w?: number; h?: number; bytes: number } }> }
 export interface ActivityEntry { id: string; at: string; who: string; origin: string; label: string; slides: string[] }
@@ -65,7 +65,7 @@ export const api = {
   applyTemplate: (deckId: string, template: string, client: string) => post<{ rev: number }>(`/api/decks/${deckId}/apply-template`, { template, client }),
   build: (body: { markdown?: string; spec?: unknown; template?: string; intake?: string; title?: string; size?: string }) => post<DeckSummary>('/api/build', body),
   export: (deckId: string, format: string, path?: string, fontScales?: unknown, embedFonts?: string, clean?: boolean) => post<{ path: string; bytes: number; name: string; url: string; warnings?: string[] }>(`/api/decks/${deckId}/export`, { format, path, fontScales, embedFonts, clean }),
-  save: (deckId: string, body: { path?: string; format?: string; fontScales?: unknown } = {}) => post<{ saved: string; bytes?: number }>(`/api/decks/${deckId}/save`, body),
+  save: (deckId: string, body: { path?: string; format?: string; fontScales?: unknown } = {}) => post<{ saved: string; bytes?: number; title?: string }>(`/api/decks/${deckId}/save`, body),
   saveTemplate: (deckId: string, name: string) => post<{ template: string }>(`/api/decks/${deckId}/save-template`, { name }),
   versions: (deckId: string) => get<{ versions: Array<{ n: number; name: string; at: string; slides: number }> }>(`/api/decks/${deckId}/versions`),
   saveVersion: (deckId: string, name: string) => post<{ n: number }>(`/api/decks/${deckId}/versions`, { name }),
