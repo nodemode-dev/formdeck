@@ -181,7 +181,7 @@ class FirstUse {
     this.off = null;
     const r = this.resolve;
     this.resolve = null;
-    if (!ok && this.started && r) void bgrModel.status().then((s) => { if (s.downloading) void removeModel(); }).catch(() => undefined);
+    if (!ok && this.started && r && !this.line.classList.contains('is-error')) void removeModel();
     r?.(ok);
   }
 }
