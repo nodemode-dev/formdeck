@@ -498,7 +498,7 @@ export class Home {
     document.body.classList.add('nm-home');
     document.title = 'formdeck';
     void this.load();
-    if (!was) this.hooks.onVisible?.(true);
+    if (!was) { this.syncBack(); this.backBtn.focus({ preventScroll: true }); this.hooks.onVisible?.(true); }
   }
 
   close(): void {
