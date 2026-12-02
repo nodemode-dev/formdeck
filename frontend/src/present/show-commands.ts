@@ -7,6 +7,7 @@ import type { Commands } from '../ui/commands';
 import { exportDialog } from '../ui/dialogs-file';
 import { toast } from '../ui/toast';
 import { setUsePresenterView, usePresenterView } from './presenter-prefs';
+import { registerAutoAdvance } from './auto-advance';
 
 const timed = (s: Slide): boolean => s.transition?.advanceAfter !== undefined && s.transition?.advanceAfter !== null;
 const narrated = (s: Slide): boolean => s.elements.some((e) => e.type === 'media' && !!e.narration);
@@ -54,4 +55,5 @@ export function registerShowCommands(cmds: Commands, E: () => Editor | null, liv
     { id: 'rehearse-timings', label: 'Rehearse Timings', icon: 'record', enabled: inSlides, run: () => start('start', { rehearse: true }) },
     { id: 'rehearse-coach', label: 'Speech Rehearsal', icon: 'captions', enabled: inSlides, run: () => start('start', { rehearse: true, coach: true }) },
   );
+  registerAutoAdvance(cmds);
 }
