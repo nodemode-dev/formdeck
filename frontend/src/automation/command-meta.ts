@@ -29,6 +29,7 @@ const ROWS: Record<string, Row> = {
   'undo-agent': ['Use when an agent\'s whole last turn should be reversed in one step.'],
   'cut': ['Use when the selection should move to the clipboard and leave the slide.'],
   'copy': ['Use when the selection should go to the clipboard and stay.', 'v'],
+  'copy-slide-picture': ['Use when the current slide, or the slides selected in the slide panel or sorter, should go to the clipboard as pictures (PNG at twice the slide size) to paste as pictures on another slide or into another app.', 'v'],
   'paste': ['Use when the clipboard should be placed on the current slide.'],
   'paste-source': ['Use when slides copied from another open deck should keep that deck\'s master, layouts, colours and fonts instead of taking this deck\'s look; the slides are scaled if the slide sizes differ.'],
   'duplicate': ['Use when you want a copy of the selection next to it.'],
