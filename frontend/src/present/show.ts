@@ -17,6 +17,7 @@ import { prepareStills } from '../render/video-still';
 import { Recorder } from './recorder';
 import { buildState, buildSteps, displaced, type Item, type Step, type Unit } from './steps';
 import { usePresenterView } from './presenter-prefs';
+import { ShowAutoAdvance } from './auto-advance';
 import { horizontalSwipe, installInputKind, isTouchInput } from '../ui/touch';
 
 export interface ShowOptions { doc: DeckDoc; start: number; presenter: boolean; live: LiveClient; onEnd?: (slideId: string) => void; from?: 'start' | 'current'; custom?: string; record?: boolean; rehearse?: boolean; coach?: boolean; remote?: boolean }
@@ -69,7 +70,7 @@ const KEYS: Record<string, string> = {
   ArrowRight: 'next', ArrowDown: 'next', ' ': 'next', Enter: 'next', PageDown: 'next', n: 'next', N: 'next',
   ArrowLeft: 'prev', ArrowUp: 'prev', Backspace: 'prev', PageUp: 'prev', p: 'prev', P: 'prev', Home: 'first', End: 'last',
   b: 'black', B: 'black', '.': 'black', w: 'white', W: 'white', ',': 'white', Escape: 'escape', '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', h: 'next-hidden', H: 'next-hidden', F1: 'help',
-  g: 'grid', G: 'grid', l: 'laser', L: 'laser', e: 'clear', E: 'clear', s: 'auto', S: 'auto', f: 'fullscreen', F: 'fullscreen', j: 'captions', J: 'captions',
+  g: 'grid', G: 'grid', l: 'laser', L: 'laser', e: 'clear', E: 'clear', s: 'auto', S: 'auto', f: 'fullscreen', F: 'fullscreen', j: 'captions', J: 'captions', a: 'auto-advance', A: 'auto-advance',
 };
 const NAV = new Set(['next', 'prev', 'first', 'last', 'grid', 'auto']);
 const svg = (body: string, size: number): string => `<span class="icon" style="width:${size}px;height:${size}px" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${body}</svg></span>`;
@@ -327,6 +328,7 @@ class Show {
   private ccOn = false;
   private ccLines: CapLine[] = [];
   private ccPrefs: CaptionPrefs = Captions.prefs();
+  private readonly aa: ShowAutoAdvance;
 
   constructor(private readonly opts: ShowOptions, private readonly audienceMode: boolean) {
     this.doc = opts.doc;
@@ -376,6 +378,17 @@ class Show {
     }
     this.wireCaptions();
     this.syncTimerButton();
+    this.aa = new ShowAutoAdvance({
+      root: r, bar: this.bar, tools: q(r, '.fd-show-ptools'), audience: audienceMode,
+      blocked: () => this.mode !== 'pointer' || this.zoomPick || !!this.zoomed || this.popOpen() || !this.gridEl.hidden || !!(this.helpEl && !this.helpEl.hidden) || !!(this.allsEl && !this.allsEl.hidden),
+      playing: () => {
+        const s = this.doc.slide(this.cur), v = this.views.get(this.cur);
+        return !!s && mediaOf(s.elements).some((m) => { const a = m.kind === 'audio' ? this.audio.get(`${this.cur}:${m.id}`) : v ? this.nodeOf(v, m.id)?.querySelector('video') : null; return !!a && !a.paused && !a.ended; });
+      },
+      rearm: () => this.armAuto(),
+      advance: () => this.next(),
+      flash: (text) => this.flash(text),
+    });
   }
 
   focus(): void {
@@ -927,6 +940,7 @@ class Show {
       case 'pointer': this.setMode('pointer'); this.closePops(); break;
       case 'more': if (anchor) this.togglePop(this.more, anchor); break;
       case 'auto': this.toggleAuto(); this.closePops(); break;
+      case 'auto-advance': this.aa.toggle(); break;
       case 'bar': this.root.classList.toggle('is-bar-off'); this.closePops(); break;
       case 'touch-bar': this.touchBar(); break;
       case 'fullscreen': void this.fullscreen(!(document.fullscreenElement || this.full === 'tauri')); this.closePops(); break;
@@ -1294,16 +1308,19 @@ class Show {
   private armAuto(): void {
     this.clearAuto();
     const t = this.doc.slide(this.cur)?.transition?.advanceAfter;
-    if (t === undefined || t === null || t < 0 || this.autoPaused || this.atEnd || this.audienceMode || this.rehearsal || this.rec || this.busy || this.closed) return;
-    if (this.set.useTimings === false && !this.set.kiosk) return;
+    const timed = typeof t === 'number' && t >= 0 && (this.set.useTimings !== false || !!this.set.kiosk);
+    if ((!timed && !this.aa.on) || this.autoPaused || this.atEnd || this.audienceMode || this.rehearsal || this.rec || this.busy || this.closed) return;
     const left = Math.max(1, this.steps.length - this.step);
     const spent = (performance.now() - this.enteredAt) / 1000;
-    this.autoTimer = window.setTimeout(() => { this.autoTimer = 0; this.next(); }, Math.max(0, (t - spent) / left) * 1000);
+    const wait = timed ? Math.max(0, (t - spent) / left) * 1000 : this.aa.ms();
+    if (this.aa.on) { this.aa.arm(wait); return; }
+    this.autoTimer = window.setTimeout(() => { this.autoTimer = 0; this.next(); }, wait);
   }
 
   private clearAuto(): void {
     window.clearTimeout(this.autoTimer);
     this.autoTimer = 0;
+    this.aa.stop();
   }
 
   private toggleAuto(): void {
@@ -1749,7 +1766,7 @@ class Show {
     if (!this.helpEl) {
       const rows: Array<[string, string]> = [
         ['N, Enter, Space, Right, Down, Page Down', 'Next slide or animation'], ['P, Backspace, Left, Up, Page Up', 'Previous slide or animation'], ['Number then Enter', 'Go to that slide'],
-        ['B or .', 'Black screen'], ['W or ,', 'White screen'], ['S', 'Stop or restart automatic show'], ['Esc', 'End show or leave zoom'],
+        ['B or .', 'Black screen'], ['W or ,', 'White screen'], ['S', 'Stop or restart automatic show'], ['A', 'Auto-advance on or off'], ['Esc', 'End show or leave zoom'],
         ['Ctrl+P', 'Pen'], ['Ctrl+I', 'Highlighter'], ['Ctrl+E', 'Eraser'], ['E', 'Erase all ink on slide'], ['Ctrl+M', 'Show or hide ink markup'],
         ['Ctrl+L', 'Laser pointer'], ['Ctrl+H', 'Hide pointer and buttons'], ['Ctrl+A', 'Show pointer and buttons'], ['+ or =', 'Zoom in'], ['-', 'Zoom out'],
         ['G', 'See all slides'], ['Ctrl+S', 'All Slides list'], ['H', 'Go to next hidden slide'], ['Tab, Shift+Tab', 'Next or previous link'], ['Home, End', 'First or last slide'], ['F1', 'Show this help'],
@@ -2055,6 +2072,7 @@ class Show {
     for (const off of this.offs.splice(0)) off();
     window.clearInterval(this.tick);
     for (const t of [this.autoTimer, this.idleTimer, this.chipTimer]) window.clearTimeout(t);
+    this.aa.dispose();
     cancelAnimationFrame(this.inkPost);
     cancelAnimationFrame(this.laserPost);
     for (const a of this.running) a.cancel();
