@@ -38,7 +38,7 @@
 "Download the background model now",
 "Remove Background on the Picture Format tab runs this model on this computer; pictures never leave it. Remove deletes the file, and the next Remove Background offers the download again.",
 "{0} is not installed yet ({1} MB, {2}). Install it once to remove backgrounds.",
-"This engine cannot run the background model: ONNX Runtime is not installed. Reinstall the engine (./formdeck install) to add it.",
+"This engine cannot run the background model: the model runtime is not installed. Reinstall the engine (./formdeck install) to add it.",
 "That file is not a picture the background can be removed from (PNG, JPEG, WebP, GIF, BMP or TIFF).",
 "The picture could not be read.",
 "The picture is {0} by {1} pixels, over the {2}-megapixel limit for removing its background.",
