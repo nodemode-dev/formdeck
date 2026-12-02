@@ -92,7 +92,7 @@ export class Home {
 <button class="fd-home-nav-item" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity</span></button>
 <div class="fd-home-nav-foot">
 <button class="fd-home-nav-item" type="button" data-a="local" title="Your decks stay on this computer">${icon('cloudOff', 16)}<span>Local only</span></button>
-<button class="fd-home-nav-item" type="button" data-a="prefs">${icon('settings', 16)}<span>Preferences</span></button>
+<button class="fd-home-nav-item" type="button" data-a="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button>
 </div></nav>
 <div class="fd-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
 <button class="fd-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>

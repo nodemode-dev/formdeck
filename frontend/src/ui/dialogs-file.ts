@@ -1817,8 +1817,8 @@ export async function saveTemplateDialog(ed: Editor): Promise<void> {
 }
 
 interface AgentHooks { agentsAllowed: () => boolean; setAgents: (on: boolean) => void; commands?: Commands }
-const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins'];
-const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins' };
+const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins', 'Agents'];
+const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins', Agents: 'agentDock' };
 const RAIL_KEY = 'formdeck.prefsRailCollapsed';
 const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
 
@@ -1891,6 +1891,7 @@ class PreferencesDialog extends Dialog {
         + grp('Other Agent Programs', `<label class="fd-field"><span translate="no">Codex</span><input class="fd-input" type="text" spellcheck="false" data-p="codexBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Cursor</span><input class="fd-input" type="text" spellcheck="false" data-p="cursorBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>`),
+      Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+`')}.`)),
     };
     const box = el('<div class="fd-prefs-pages"></div>');
     for (const name of PREF_ORDER) {
@@ -1965,6 +1966,7 @@ class PreferencesDialog extends Dialog {
     this.agents = q<HTMLInputElement>(box, '[data-f="agents"]');
     for (const b of Array.from(this.themes.querySelectorAll<HTMLElement>('[data-theme-id]'))) { b.setAttribute('type', 'button'); b.setAttribute('aria-label', b.title); }
     this.button('Done', 'primary', () => this.close());
+    this.onClose = () => this.expandGears(false);
     this.themes.addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-theme-id]')?.dataset.themeId;
       if (id && THEMES[id]) { setTheme(id); this.syncLook(); }
@@ -2000,6 +2002,10 @@ class PreferencesDialog extends Dialog {
 
   private persist(patch: Settings): void {
     void api.setSettings(patch).catch((e) => toast(`Could not save the preference: ${errText(e)}`, 'error'));
+  }
+
+  private expandGears(on: boolean): void {
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-prefs-open]'))) setAttr(b, 'aria-expanded', String(on));
   }
 
   private claudeStatus!: HTMLElement;
@@ -2136,6 +2142,7 @@ class PreferencesDialog extends Dialog {
     this.showSection(section && this.sections.has(section) ? section : this.current || PREF_ORDER[0]);
     syncModelRow(this.pagesEl.querySelector<HTMLElement>('.fd-rbg-host'));
     this.open(this.themes.querySelector<HTMLElement>('.is-active'));
+    this.expandGears(true);
     if (section) this.scrollToSection(section, 'auto');
     this.queueWire();
     void Promise.all([settings(), catalog().catch((): Catalog => ({ categories: [], templates: [], default: '' }))]).then(([s, c]) => {
