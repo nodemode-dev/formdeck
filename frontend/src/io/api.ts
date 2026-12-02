@@ -87,6 +87,14 @@ export const api = {
     return (await json<{ media: Array<{ id: string; name: string; mime: string; w?: number; h?: number; bytes: number; frames?: number; duration?: number }> }>(res)).media;
   },
   mediaFromPaths: async (paths: string[]) => (await post<{ media: Array<{ id: string; name: string; mime: string; w?: number; h?: number; bytes: number; frames?: number; duration?: number }> }>('/api/media/from-path', { paths })).media,
+  async mediaFromUrl(url: string): Promise<Array<{ id: string; name: string; mime: string; w?: number; h?: number; bytes: number }>> {
+    const res = await fetch('/api/media/from-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({})) as { detail?: string };
+      throw Object.assign(new Error(body.detail || res.statusText), { status: res.status });
+    }
+    return ((await res.json()) as { media: Array<{ id: string; name: string; mime: string; w?: number; h?: number; bytes: number }> }).media;
+  },
   async pdfPages(file: File): Promise<PdfPages> {
     const fd = new FormData();
     fd.append('file', file, file.name);
