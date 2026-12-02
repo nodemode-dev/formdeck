@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request, Response
 
 from app.core import config, files
 from app.routers.live import local_origin
-from app.services import bridge, claude_code, compiler, model, templates
+from app.services import bridge, claude_code, compiler, follow, model, templates
 from app.services import equations
 from app.services import text_effects
 from app.services import intake as intake_mod
@@ -1954,6 +1954,7 @@ HANDLERS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t
 
 
 POSTER_TOOLS = {"build_deck", "add_slides", "update_slide", "edit_elements", "apply_ops", "open_file"}
+FOCUS_NEW = {"build_deck", "open_file"}
 
 
 def _bare_videos(deck: dict) -> list[tuple[dict, list]]:
@@ -2006,15 +2007,42 @@ async def _posters(a: Agent, deck_id: str) -> str:
     return note
 
 
+def _follow_target(name: str, args: dict, out: dict) -> tuple[str, str] | None:
+    if name in FOCUS_NEW:
+        did = (out.get("structuredContent") or {}).get("deck")
+        slides = STORE.session(did).deck.get("slides") if did and STORE.exists(did) else None
+        return (did, slides[0]["id"]) if slides else None
+    if not args.get("deck") or not STORE.exists(str(args["deck"])):
+        return None
+    ref = args.get("slide") if args.get("slide") not in (None, "") else args.get("slides")
+    if ref in (None, "", []):
+        return None
+    deck = _deck(args["deck"])
+    try:
+        idxs = _sel(deck, ref)
+    except ToolError:
+        return None
+    return (deck["id"], deck["slides"][idxs[0]]["id"]) if len(idxs) == 1 else None
+
+
 async def call_tool(a: Agent, name: str, args: dict) -> dict:
     if _mutating(name, args):
         refused = await _consent(a, name, args)
         if refused:
             return _fail(refused)
+    named = follow.begin(name)
     try:
         out = await HANDLERS[name](a, args)
+        if not out.get("isError") and not follow.noted():
+            try:
+                target = _follow_target(name, args, out)
+            except Exception:
+                target = None
+            if target:
+                follow.note(*target, name, a.name)
         if name in POSTER_TOOLS and not out.get("isError"):
             did = args.get("deck") or (out.get("structuredContent") or {}).get("deck")
+            follow.quiet(True)
             note = await _posters(a, str(did)) if did else ""
             if note and out.get("content"):
                 out["content"][0]["text"] += note
@@ -2025,6 +2053,8 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
         return _fail(f"{name}: bad arguments ({type(exc).__name__}: {_clip(str(exc), 200)}).")
     except Exception as exc:
         return _fail(f"{name} failed: {type(exc).__name__}: {_clip(str(exc), 300)}")
+    finally:
+        follow.end(named)
 
 
 def prompt_text(args: dict) -> str:
