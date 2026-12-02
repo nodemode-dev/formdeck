@@ -103,7 +103,7 @@ The window has a title bar (menus, the deck title, undo and redo, panel toggles,
 | --- | --- |
 | File | Home, New Deck, Open, New Window, Move Deck to New Window, Close Tab, Close Other Tabs, Save, Save As, Save a Copy in Library, Save Version, Save as Template, Export (PowerPoint, PowerPoint Template, OpenDocument Presentation, PDF, Pictures, formdeck file, Publish as Web Page, Video, Animated GIF, Outline as Text, Outline as Rich Text), Share Deck, Print or Save as PDF, Options (Preferences, Customize the Ribbon, Customize Quick Access Toolbar), Delete Deck |
 | Edit | Undo, Redo, Undo Agent Turn, Cut, Copy, Paste, Paste with Source Formatting, Duplicate, Delete, Select All, Find and Replace |
-| View | Normal, Slide Sorter, Outline, Slide Master, zoom, Ruler, Gridlines, Guides, Grid and Guides, show or hide the slides panel, properties panel and speaker notes, Next Tab, Previous Tab, Terminal, Claude Code, Chat with Claude, Find a Command, Player in Editor, Macros, Ribbon Options, Follow Agent, Reset Panel Layout |
+| View | Normal, Slide Sorter, Outline, Slide Master, zoom, Ruler, Gridlines, Guides, Grid and Guides, show or hide the slides panel, properties panel and speaker notes, Next Tab, Previous Tab, Agent Dock, Claude Code, Chat with Claude, Find a Command, Player in Editor, Macros, Ribbon Options, Follow Agent, Reset Panel Layout |
 | Insert | New Slide, Duplicate Slide, Text Box, Picture, Video or Audio, Shapes, Line, Arrow, Connector, Freeform and Scribble, Table, Table (rows, columns, merge, split, distribute, header and banded rows), Chart, Text Art, Equation, Icons, Slides from PDF Pages, Link, New Comment |
 | Format | Bold, Italic, Underline, Strikethrough, Superscript, Subscript, All Caps, Small Caps, font size up and down, Clear Formatting, alignment, bullets, numbering, list levels, vertical alignment, Fill Colour, Outline Colour, Text Effects, Transform Text, Clear Text Effects, Alt Text, Edit Points, Merge Shapes (Union, Combine, Fragment, Intersect, Subtract), media Playback (Trim, Poster Frame), Table Style, Table Borders |
 | Slide | New, Duplicate, Delete, Hide Slide, Layout (grouped by master), Reset Slide, Format Background (also Slide Background, Apply Background to All Slides and Reset Background in Find a Command), Change Template, Slide Size, Add Section, Rename Section; in Master view also Insert Slide Master, Insert Slide Master from Template, Duplicate, Delete and Preserve Master |
@@ -112,7 +112,7 @@ The window has a title bar (menus, the deck title, undo and redo, panel toggles,
 | Present | From Beginning, From Current Slide, Presenter View, Custom Shows, Set Up Show, Record, Clear timings and narration |
 | Help | formdeck Help, Keyboard Shortcuts, Show Key Tips, Demos (three finished decks that open in the app: Worlds Beyond, Why We Keep Going Back and Mill Street Roastery), Preferences |
 
-Right-click a slide thumbnail, an object or the empty slide for the matching short menu. The thumbnail menu also holds Copy, Paste, Paste with Source Formatting and Copy Slides To (see Copying and pasting between decks).
+Right-click a slide thumbnail, an object or the empty slide for the matching short menu. The thumbnail menu also holds Copy, Paste, Paste with Source Formatting and Copy Slides To (see Copying and pasting between decks). Esc closes any right-click menu (a submenu first) and puts the keyboard focus back where it was, so after a thumbnail's menu the arrow keys carry on from that slide.
 
 ### Deck tabs and windows
 
@@ -235,7 +235,7 @@ Insert > Diagram (or the toolbar button) opens a gallery of list, process, cycle
 
 Insert > Video or Audio places an MP4, WebM or audio file. Select it and open the Playback section on the Format tab. Trim opens the trim dialog: drag the start and end handles or type the times, click or drag on the timeline to move the playhead, use the frame buttons or the arrow keys to step one frame (Shift steps one second), and press play to check the result; Add bookmark marks the current time. Back in the panel, set Fade in and Fade out in seconds and pick a volume (Low, Medium, High or Mute). Under Start, choose whether the clip plays in the click sequence, automatically when the slide appears, or when it is clicked, then tick Play full screen, Hide while not playing, Loop until stopped or Rewind after playing as needed. In the show, Alt+End and Alt+Home jump between bookmarks.
 
-**Poster frame**: with a video selected, choose Current frame... under Poster frame, find the frame you want and choose Use this frame; Picture... uses an image file instead, and Reset goes back to the first frame. The poster shows on the slide, in thumbnails and exports, and in the show until the video plays. A video you add gets its second frame as its poster, so a black or faded first frame does not jump at the start (Preferences > Video and Audio turns this off).
+**Poster frame**: with a video selected, choose Current frame... under Poster frame, find the frame you want and choose Use this frame; Picture... uses an image file instead, and Reset goes back to the first frame. The poster shows on the slide in the editor, in thumbnails, in the slide show and in Presenter View until the video plays. After a video ends, the poster comes back if Rewind after Playing is on, and otherwise the last frame stays; the poster is back whenever a slide is shown again. A video with no poster shows its first frame, and PNG, PDF, Copy Slide as Picture and .pptx export use that first frame for it; a poster you chose is what .pptx keeps as the video's picture and what opens again from a .pptx. A video you add gets its second frame as its poster, so a black or faded first frame does not jump at the start (Preferences > Video and Audio turns this off).
 
 **Video player in the editor**: Video Playback > Video Player > In Editor (also in the View menu) shows each video's own play, pause and seek controls on the slide, so you can watch a clip while editing. While it is on, videos cannot be moved or edited, the In Editor button turns the warning colour and a warning sits right of the Video Playback tab, which stays open; click the warning, or double-click a video, to turn the player off. With the player off, Shift and double-click a video turns it on.
 
@@ -549,7 +549,7 @@ Some of what an agent does needs a window: running an editor command, measuring 
 
 ### The agent dock
 
-The dock holds the terminal tabs, Claude Code and Chat. View > Terminal (Mod+` or Mod+J) opens it, and Hide Terminal closes it again; programs in its tabs keep running while it is hidden.
+The dock holds the terminal tabs, Claude Code and Chat. View > Agent Dock (Mod+` or Mod+J) opens it and closes it again, and a check mark shows while it is open; programs in its tabs keep running while it is hidden. The agent button at the right end of the title bar, just left of the gear, does the same and shows pressed while the dock is open (the Chat button in the bar is pressed only while the dock is on Chat). Help > Preferences > Agents has a Show the agent dock switch for it too; the menu, the button and the switch always agree.
 
 - **It opens on Claude Code.** With nothing remembered, the first time you open the dock it lands on a Claude Code tab, not on Chat. If Claude Code is not installed on this computer, the dock opens a shell tab instead and shows the install command with a Copy button; sign in once by running `claude` in that tab.
 - **Your own choice sticks.** Once you pick another tab (Chat, a shell, Codex, Cursor or Antigravity), the dock opens on that one next time, in this window and after a restart. New Terminal always opens a shell.
@@ -631,6 +631,7 @@ Help > Preferences (Mod+,), also the gear in the title bar. The sections sit in 
 - **Editing**: units (points, inches, centimetres or pixels) and what a drag box selects.
 - **Video and Audio**: use the second frame as the poster of an added video (on by default; off keeps the first frame), and the video player in the editor.
 - **Plugins**: let Claude Code, Codex and Cursor read and edit decks, and where Claude Code is found and starts.
+- **Agents**: Show the agent dock, the same switch as View > Agent Dock and the agent button in the title bar.
 
 ## The data folder
 
