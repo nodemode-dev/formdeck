@@ -526,6 +526,7 @@ The dock holds the terminal tabs, Claude Code and Chat. View > Terminal (Mod+` o
 
 - **It opens on Claude Code.** With nothing remembered, the first time you open the dock it lands on a Claude Code tab, not on Chat. If Claude Code is not installed on this computer, the dock opens a shell tab instead and shows the install command with a Copy button; sign in once by running `claude` in that tab.
 - **Your own choice sticks.** Once you pick another tab (Chat, a shell, Codex, Cursor or Antigravity), the dock opens on that one next time, in this window and after a restart. New Terminal always opens a shell.
+- **Coming from an earlier version.** Before 0.49.0 the dock's first-run guide opened Chat and remembered it, so most profiles hold Chat without the person having picked it. Once, the first time 0.49.0 starts, a remembered Chat is cleared so the dock lands on Claude Code. A Chat you pick after that is kept.
 
 ### Following the agent
 
@@ -533,8 +534,9 @@ The dock holds the terminal tabs, Claude Code and Chat. View > Terminal (Mod+` o
 
 - **Normal view:** as the agent edits, the window goes to the slide it is working on and selects it in the slides panel, scrolling the panel if the slide is out of sight.
 - **Slide Sorter:** the slide the agent is working on is highlighted and scrolled into view; nothing is selected for you.
-- **It does not take over.** While you are typing in a text box, holding the mouse down or have a dialog open, the window waits, then moves once you pause. Your own edits never move it. If the agent works in another open deck, a note offers to go there; it does not switch decks on its own while you are busy.
-- Turning it on goes to the slide the agent touched last, if there is one. The moves are not undo steps.
+- **It does not take over.** While you are typing in a text box (including the speaker notes), holding the mouse down or have a dialog open, or just after a key press, the window waits and then moves once you pause; the agent's slide still gets its ring in the slides panel meanwhile, and the caret and the text you are typing stay where they are. Your own edits never move it.
+- **Another deck.** If the agent works in another open deck, Follow agent switches to that deck's tab when you are idle. When you are busy, a small note at the bottom right says where the agent is working, with Go there and Dismiss; it does not move anything on the page.
+- Turning it on goes to the slide the agent touched last, if there is one. The moves are not undo steps. Follow agent is off for people who join a shared deck through a link.
 
 How the engine reports the slide to the window is described in [`docs/AGENT_FOCUS.md`](AGENT_FOCUS.md).
 
