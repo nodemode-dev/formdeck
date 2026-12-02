@@ -290,7 +290,11 @@ def _mutating(name: str, args: dict) -> bool:
     if name == "export_deck":
         return bool(str(args.get("path") or "").strip())
     if name == "remove_background":
-        return bool(str(args.get("element") or "").strip())
+        if str(args.get("element") or "").strip():
+            return True
+        from app.services import bg_model
+
+        return args.get("install") is True and not bg_model.installed()
     return False
 
 
