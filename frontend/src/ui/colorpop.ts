@@ -104,7 +104,7 @@ export class ColorPop {
     const paint = (): void => {
       if (!preview) return;
       setStyleVar(preview, '--sw', base === null ? 'transparent' : colorCss(withAlpha(base, this.alpha), theme));
-      preview.disabled = base === null;
+      preview.disabled = current === null;
     };
     const setPct = (p: number, from?: HTMLInputElement): void => {
       const v = Math.max(0, Math.min(100, Math.round(Number.isFinite(p) ? p : 100)));
@@ -124,10 +124,10 @@ export class ColorPop {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         setPct(Number(field.value));
-        if (base !== null) this.close(this.out(base));
+        if (current !== null) this.close(this.out(current));
       }
     });
-    preview?.addEventListener('click', () => { if (base !== null) this.close(this.out(base)); });
+    preview?.addEventListener('click', () => { if (current !== null) this.close(this.out(current)); });
     paint();
     this.pop.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => {
       const c = JSON.parse(b.dataset.c ?? 'null') as Color;
