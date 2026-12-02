@@ -103,7 +103,7 @@ export const api = {
     await fetch(`/api/decks/${deckId}/thumb`, { method: 'PUT', body: blob });
   },
   mediaUrl: (id: string) => `/api/media/${id}`,
-  downloadUrl: (deckId: string, format: string, embedFonts?: string, clean?: boolean) => `/api/decks/${deckId}/download?format=${format}${embedFonts ? `&embedFonts=${embedFonts}` : ''}${clean ? '&clean=1' : ''}`,
+  downloadUrl: (deckId: string, format: string, embedFonts?: string, clean?: boolean, title?: string) => `/api/decks/${deckId}/download?format=${format}${embedFonts ? `&embedFonts=${embedFonts}` : ''}${clean ? '&clean=1' : ''}${title ? `&title=${encodeURIComponent(title)}` : ''}`,
   templateDownloadUrl: (id: string, format = 'pptx') => `/api/templates/${encodeURIComponent(id)}/download?format=${format}`,
   post,
   get,

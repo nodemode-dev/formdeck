@@ -254,10 +254,12 @@ def export_bytes(deck: dict, fmt: str, font_scales: dict | None = None, embed_fo
 
 
 @router.get("/decks/{deck_id}/download")
-async def download(deck_id: str, format: str = "fdec", embedFonts: str | None = None, clean: bool = False):
+async def download(deck_id: str, format: str = "fdec", embedFonts: str | None = None, clean: bool = False, title: str | None = None):
     s = _session_or_404(deck_id)
     async with s.lock:
         deck = copy.deepcopy(s.deck)
+    if title and title.strip():
+        deck["title"] = title.strip()[:200]
     if clean and format in package.FORMATS:
         deck = package.clean_copy(deck)
     data, name, mime = await asyncio.to_thread(export_bytes, deck, format, None, embedFonts)
