@@ -1002,7 +1002,7 @@ ${colorBtn('fg', 'Foreground')}${colorBtn('bg', 'Background')}
     for (const b of Array.from(this.root.querySelectorAll<HTMLElement>('[data-color]'))) {
       const c = colors[b.dataset.color ?? ''];
       if (c === undefined) continue;
-      setStyleVar(q(b, '.fd-swatch'), '--swatch', colorCss(c, theme));
+      paintSwatch(q(b, '.fd-swatch'), colorCss(c, theme));
       setText(q(b, '.fd-ins-color-name'), colorName(c, theme));
     }
     setHidden(q(this.root, '[data-f="oprow"]'), this.kind === 'image');
