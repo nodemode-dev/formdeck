@@ -12,11 +12,27 @@ export function savedDockTab(store: Pick<Storage, 'getItem'> = localStorage): st
 
 export function opensOnDefault(saved: string): boolean { return saved === '' || saved === 'claude'; }
 
+export const DOCK_MOVED_KEY = 'formdeck.dockDefault049';
+
+export function migrateDockDefault(store: Pick<Storage, 'getItem' | 'setItem'> = localStorage): void {
+  try {
+    if (store.getItem(DOCK_MOVED_KEY) !== null) return;
+    store.setItem(DOCK_MOVED_KEY, '1');
+    const raw: unknown = JSON.parse(store.getItem(DOCK_KEY) ?? 'null');
+    if (raw && typeof raw === 'object' && (raw as { tab?: unknown }).tab === 'chat') store.setItem(DOCK_KEY, JSON.stringify({ ...raw, tab: '' }));
+  } catch { return; }
+}
+
+function migrated(engine: DockAdapter<OwnKind>): DockAdapter<OwnKind> {
+  migrateDockDefault();
+  return engine;
+}
+
 export class FormdeckDock extends Dock<OwnKind> {
   private installed: boolean | null = null;
   private plain = false;
 
-  constructor(private readonly engine: DockAdapter<OwnKind>) { super(engine); }
+  constructor(private readonly engine: DockAdapter<OwnKind>) { super(migrated(engine)); }
 
   private async probe(): Promise<boolean | null> {
     const said = await this.engine.agentStatus().catch(() => null);
