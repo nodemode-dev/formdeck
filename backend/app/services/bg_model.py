@@ -103,6 +103,8 @@ def _run() -> None:
         _job["error"] = f"The download of {NAME} stopped ({type(exc).__name__}). Install again to resume it."
     except (OSError, ValueError) as exc:
         _job["error"] = str(exc)
+    except Exception as exc:
+        _job["error"] = f"The download of {NAME} failed ({type(exc).__name__}: {str(exc).strip()[:160]}). Install again to retry it."
 
 
 def _hash_of(part: Path):
