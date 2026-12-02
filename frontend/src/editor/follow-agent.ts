@@ -76,7 +76,9 @@ export class FollowAgent {
     window.addEventListener('blur', lift);
     window.addEventListener('keydown', (e) => { if (!this.outside(e.target)) this.lastKey = performance.now(); }, { capture: true });
     window.addEventListener('input', (e) => { if (!this.outside(e.target)) this.lastKey = performance.now(); }, { capture: true });
-    new MutationObserver(() => this.remark()).observe(this.altView, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    const watch = new MutationObserver(() => this.remark());
+    watch.observe(this.altView, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    watch.observe(q(h.root, '.fd-strip-scroll'), { subtree: true, childList: true });
   }
 
   toggle(): void {
@@ -158,6 +160,8 @@ export class FollowAgent {
     const id = f ? this.slideOf(ed, f) : null;
     const want = id && ed.view === 'sorter' ? this.find(`.fd-altview .fd-sort-card[data-key="${CSS.escape(id)}"]`) : null;
     if (want !== this.sortMark) this.sortMark = this.swap(this.sortMark, want);
+    const thumb = id ? this.find(`.fd-strip-scroll .fd-thumb[data-key="${CSS.escape(id)}"]:not([data-holder])`) : null;
+    if (thumb !== this.stripMark) this.stripMark = this.swap(this.stripMark, thumb);
   }
 
   private find(sel: string): HTMLElement | null {
