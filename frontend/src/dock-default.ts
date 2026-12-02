@@ -10,6 +10,10 @@ export function savedDockTab(store: Pick<Storage, 'getItem'> = localStorage): st
   } catch { return ''; }
 }
 
+function guideSeen(): boolean {
+  try { return (JSON.parse(localStorage.getItem(DOCK_KEY) ?? 'null') as { seen?: unknown } | null)?.seen === true; } catch { return false; }
+}
+
 export const DOCK_FALLBACK_KEY = 'formdeck.dockFallback';
 
 export function opensOnDefault(saved: string, fellBack = false): boolean { return saved === '' || saved === 'claude' || (fellBack && saved === 'shell'); }
@@ -64,10 +68,14 @@ export class FormdeckDock extends Dock<OwnKind> {
   override mount(host: HTMLElement, before: Node | null = null): void {
     const saved = savedDockTab();
     const lands = opensOnDefault(saved, fellBack());
+    const html = document.documentElement;
+    const reopen = lands && guideSeen() && this.isOpen();
+    if (reopen) html.setAttribute('data-ft-dock', 'closed');
     super.mount(host, before);
     window.addEventListener('focus', () => void this.probe());
     this.root.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('.ft-dock-tab, .ft-dock-new')) markFallback(false); });
-    if (this.isOpen() && lands) void this.land();
+    if (reopen) this.toggle(true);
+    else if (this.isOpen() && lands) void this.land();
     else void this.probe();
   }
 
