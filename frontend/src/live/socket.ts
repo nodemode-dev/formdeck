@@ -9,7 +9,7 @@ type Notice = (text: string, kind: 'info' | 'error') => void;
 
 export interface PresenceMessage { deck: string; client: string; name?: string; slide?: string; sel?: string[]; gone?: boolean }
 
-export interface AgentFocus { deck: string; slide: string | null; index: number | null; tool: string; at: number }
+export interface AgentFocus { deck: string; slide: string | null; index: number | null; tool: string; agent: string; at: number }
 
 interface Waiter { resolve: (doc: DeckDoc) => void; reject: (e: Error) => void }
 
@@ -242,7 +242,7 @@ export class LiveClient {
       return;
     }
     if (t === 'agent.focus') {
-      if (typeof m.deck === 'string') this.onAgentFocus?.({ deck: m.deck, slide: typeof m.slide === 'string' && m.slide ? m.slide : null, index: typeof m.index === 'number' ? m.index : null, tool: typeof m.tool === 'string' ? m.tool : '', at: typeof m.at === 'number' ? m.at : Date.now() });
+      if (typeof m.deck === 'string') this.onAgentFocus?.({ deck: m.deck, slide: typeof m.slide === 'string' && m.slide ? m.slide : null, index: typeof m.index === 'number' ? m.index : null, tool: typeof m.tool === 'string' ? m.tool : '', agent: typeof m.agent === 'string' ? m.agent : '', at: typeof m.at === 'number' ? m.at : Date.now() });
       return;
     }
     if (t === 'consentGone') {
