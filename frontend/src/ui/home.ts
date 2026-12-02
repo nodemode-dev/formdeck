@@ -94,6 +94,7 @@ export class Home {
 <button class="fd-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
 <button class="fd-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
 <div class="fd-home-main">
+<div class="fd-home-backrow"><button class="fd-btn fd-btn-ghost fd-btn-sm fd-home-back" type="button" data-a="back-to-decks" aria-disabled="true" aria-label="Back to decks" title="Nothing to go back to yet">${icon('chevronLeft', 14)}<span>Back to decks</span></button></div>
 <div class="fd-home-narrow"><button class="fd-home-nav-item" type="button" data-v="start">${icon('presentation', 16)}<span>Start</span></button><button class="fd-home-nav-item" type="button" data-v="recent">${icon('slides', 16)}<span>Recent</span></button><button class="fd-home-nav-item" type="button" data-v="templates">${icon('template', 16)}<span>Templates</span></button><button class="fd-home-nav-item" type="button" data-v="trash">${icon('delete', 16)}<span>Trash</span></button></div>
 <div class="fd-home-confirm" role="alertdialog" aria-live="assertive" hidden><span class="fd-home-confirm-text"></span><button class="fd-btn fd-btn-sm" type="button" data-a="confirm-no">Cancel</button><button class="fd-btn fd-btn-sm fd-btn-danger" type="button" data-a="confirm-yes"></button></div>
 <div data-page="start">
