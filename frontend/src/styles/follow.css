@@ -4,6 +4,9 @@
 .fd-st-follow.is-on { border-color: var(--accent-line); background: var(--accent-wash); color: var(--accent-color); }
 .fd-st-follow.is-on:hover { background: var(--accent-soft); }
 .fd-st-follow:disabled { opacity: 0.5; cursor: default; }
+.fd-app.is-phone .fd-st-follow { padding: 0 6px; }
+.fd-app.is-phone .fd-st-follow > span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fd-app.is-view-only .fd-follow-note { display: none; }
 
 .fd-thumb.is-followed:not(.is-current) .fd-thumb-frame { box-shadow: 0 0 0 2px var(--accent-color), 0 0 0 5px var(--accent-wash); }
 .fd-thumb.is-followed:not(.is-current) .fd-thumb-num { color: var(--accent-color); }
