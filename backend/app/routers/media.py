@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from app.core import config
 from app.routers.terminal import require_local
 from app.services import media as mediamod
-from app.services import pdf_pages
+from app.services import pdf_pages, web_image
 
 router = APIRouter()
 MEDIA_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox"}
@@ -76,6 +76,17 @@ async def upload_from_path(request: Request, body: dict = Body(...)) -> dict:
         mime = mediamod.sniff_mime(data, path.name)
         out.append(mediamod.store().put(data, path.name, mime))
     return {"media": out}
+
+
+@router.post("/media/from-url")
+async def upload_from_url(body: dict = Body(...)) -> dict:
+    url = body.get("url")
+    if not isinstance(url, str) or not url.strip():
+        raise HTTPException(400, "Give the picture's web address as url.")
+    try:
+        return {"media": [await web_image.import_url(url)]}
+    except web_image.WebImageError as e:
+        raise HTTPException(e.status, e.message) from None
 
 
 @router.get("/media/{media_id}")
