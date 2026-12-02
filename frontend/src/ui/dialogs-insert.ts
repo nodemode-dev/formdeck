@@ -1064,7 +1064,8 @@ ${colorBtn('fg', 'Foreground')}${colorBtn('bg', 'Background')}
 
   private async pick(b: HTMLButtonElement): Promise<void> {
     const k = b.dataset.color;
-    const c = await pickColor(b, editorTheme(this.ed));
+    const now: Record<string, Color> = { solid: this.solid, c1: this.grad.c1, c2: this.grad.c2, fg: this.pat.fg, bg: this.pat.bg };
+    const c = await pickColor(b, editorTheme(this.ed), { current: now[k ?? ''] ?? null });
     if (c === undefined || c === null) return;
     if (k === 'solid') this.solid = c;
     else if (k === 'c1') this.grad.c1 = c;
