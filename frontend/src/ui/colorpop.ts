@@ -36,6 +36,27 @@ export function withAlpha(c: Color, a: number): Color {
   return Object.keys(rest).length > 1 ? rest : rest.scheme;
 }
 
+const RECENT_KEY = 'formdeck.recentColours';
+const RECENT_MAX = 10;
+const SCHEME_WORDS = new Set<string>([...SLOTS, 'hlink', 'folHlink', 'tx1', 'tx2', 'bg1', 'bg2']);
+function readRecent(): Color[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(v)) return [];
+    return v.filter((c): c is Color => typeof c === 'string' ? /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c) || SCHEME_WORDS.has(c) : !!c && typeof c === 'object' && SCHEME_WORDS.has(String((c as SchemeColor).scheme))).slice(0, RECENT_MAX);
+  } catch { return []; }
+}
+function rememberRecent(c: Color): void {
+  const key = JSON.stringify(c);
+  const next = [c, ...readRecent().filter((x) => JSON.stringify(x) !== key)].slice(0, RECENT_MAX);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { return; }
+}
+function recentTitle(c: Color): string {
+  const a = Math.round(alphaOf(c) * 100);
+  const name = typeof c === 'string' ? (c.startsWith('#') ? c.slice(0, 7) : NAMES[c] ?? c) : NAMES[c.scheme] ?? c.scheme;
+  return a < 100 ? `${name}, ${a}% opacity` : name;
+}
+
 export class ColorPop {
   private readonly pop: HTMLElement;
   private resolve: ((c: Color | null | undefined) => void) | null = null;
@@ -64,6 +85,8 @@ export class ColorPop {
     }
     html += `</div><div class="fd-pop-head">Tint or shade</div><div class="fd-colorpop-row fd-colorpop-tint"><select class="fd-input" data-tint-slot aria-label="Theme colour">${SLOTS.map((s) => `<option value="${s}"${s === 'accent1' ? ' selected' : ''}>${NAMES[s]}</option>`).join('')}</select><input class="fd-input" type="number" min="-100" max="100" step="5" value="40" data-tint-pct aria-label="Lighter (positive) or darker (negative), percent" title="Lighter (positive) or darker (negative), percent"><span class="fd-colorpop-tint-sw" data-tint-sw></span><button type="button" class="fd-btn fd-btn-sm" data-tint-apply>Apply</button></div>`;
     html += `<div class="fd-pop-head">Standard</div><div class="fd-colorpop-grid">${STANDARD.map((h) => `<button type="button" class="fd-swatch" data-c='"${h}"' title="${h}" style="background:${h}"></button>`).join('')}</div>`;
+    const recent = readRecent();
+    if (recent.length) html += `<div class="fd-pop-head">Recent</div><div class="fd-colorpop-grid">${recent.map((c, i) => `<button type="button" class="fd-swatch fd-colorpop-recent" data-recent="${i}" title="${recentTitle(c)}" style="--rc:${colorCss(c, theme)}"></button>`).join('')}</div>`;
     if (this.useAlpha) {
       const pctNow = Math.round(this.alpha * 100);
       html += `<div class="fd-pop-head">Opacity</div><div class="fd-colorpop-row fd-colorpop-alpha"><button type="button" class="fd-colorpop-alpha-sw" data-alpha-use title="Use this colour at this opacity" aria-label="Use this colour at this opacity"></button><input class="fd-slider" type="range" min="0" max="100" step="1" value="${pctNow}" data-alpha-range aria-label="Opacity" title="Opacity"><span class="fd-colorpop-num"><input class="fd-input" type="number" min="0" max="100" step="1" value="${pctNow}" data-alpha-pct aria-label="Opacity, percent" title="Opacity, percent: arrows step 1, Shift with arrows 10"><span aria-hidden="true">%</span></span></div>`;
@@ -112,6 +135,10 @@ export class ColorPop {
       b.addEventListener('pointerenter', () => { base = c; paint(); });
       b.addEventListener('pointerleave', () => { base = current; paint(); });
     });
+    this.pop.querySelectorAll<HTMLButtonElement>('[data-recent]').forEach((b) => {
+      const c = recent[Number(b.dataset.recent)];
+      if (c !== undefined) b.addEventListener('click', () => this.close(this.useAlpha ? c : withAlpha(c, 1)));
+    });
     this.pop.querySelector('[data-none]')?.addEventListener('click', () => this.close(null));
     const slot = this.pop.querySelector<HTMLSelectElement>('[data-tint-slot]');
     const pct = this.pop.querySelector<HTMLInputElement>('[data-tint-pct]');
@@ -147,6 +174,7 @@ export class ColorPop {
     setHidden(this.pop, true);
     const r = this.resolve;
     this.resolve = null;
+    if (v !== null && v !== undefined && r) rememberRecent(v);
     r?.(v);
   }
 }

@@ -111,6 +111,7 @@ textarea.fd-input { height: auto; min-height: 88px; padding: 8px 10px; line-heig
 .fd-colorpop-tint > select.fd-input { flex: 1 1 auto; min-width: 0; font-family: inherit; }
 .fd-colorpop-tint > input.fd-input { flex: 0 0 54px; }
 .fd-colorpop-tint-sw { flex: none; width: 22px; height: 22px; border: 1px solid var(--line-2); border-radius: var(--radius-xs); }
+.fd-colorpop-grid > .fd-colorpop-recent { background: linear-gradient(var(--rc), var(--rc)), repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 6px 6px; }
 .fd-colorpop-alpha { margin-top: 4px; }
 .fd-colorpop-alpha-sw { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-xs); background: linear-gradient(var(--sw, transparent), var(--sw, transparent)), repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 8px 8px; cursor: pointer; }
 .fd-colorpop-alpha-sw:hover:not(:disabled) { outline: 1px solid var(--cta-bg); outline-offset: 1px; }
