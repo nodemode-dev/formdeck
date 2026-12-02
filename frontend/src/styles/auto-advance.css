@@ -1,0 +1,14 @@
+.fd-rb-btn.fd-aa-rb.is-on, body.theme-light .fd-rb-btn.fd-aa-rb.is-on { background: var(--accent-wash); color: var(--accent-color); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.fd-rb-btn.fd-aa-rb.is-on:hover { background: var(--accent-soft); }
+.fd-aa-secs { width: 56px; }
+
+.fd-show-aa { display: inline-flex; flex: none; align-items: center; gap: 3px; }
+.fd-show-aa[hidden] { display: none; }
+.fd-show .fd-show-aa .fd-show-aa-btn.is-aa-on { background: var(--accent-wash); color: var(--accent-color); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.fd-show .fd-show-aa .fd-show-aa-btn.is-aa-on:hover { background: var(--accent-soft); color: var(--accent-color); }
+.fd-show-aa-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.fd-show-aa-track { display: block; flex: none; width: 28px; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--text-primary) 16%, transparent); visibility: hidden; }
+.fd-show-ptools .fd-show-aa-track { width: 36px; }
+.fd-show-aa-track.is-running { visibility: visible; }
+.fd-show-aa-fill { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--accent-color); transform-origin: left center; }
+.fd-show-aa-track.is-held .fd-show-aa-fill { opacity: 0.5; }

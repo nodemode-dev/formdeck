@@ -104,7 +104,8 @@ html[data-input="touch"] .fd-handle::after { content: ''; position: absolute; le
 .fd-app.is-view-only .fd-pager-btn[data-pager="notes"] { order: 5; }
 .fd-app.is-view-only .fd-pager-btn[data-pager="comments"] { order: 6; }
 .fd-app.is-view-only .fd-notes-text { color: var(--text-primary); }
-.fd-app.is-view-only .fd-props-col > .fd-group:not([data-group="review"]) { display: none; }
+.fd-app.is-view-only .fd-props-col > .fd-group:not(:has(> .fd-group-body > [data-page="review"])) { display: none; }
+.fd-app.is-view-only .fd-props-col .fd-group-split { display: none; }
 .fd-app.is-view-only .fd-props-col .fd-group-grip, .fd-app.is-view-only .fd-props-col .fd-group-min, .fd-app.is-view-only .fd-props-col .fd-group-more, .fd-app.is-view-only .fd-props-col .fd-group-tab[data-tab="agent"] { display: none; }
 .fd-app.is-view-only .fd-props-col .fd-comment-new, .fd-app.is-view-only .fd-props-col .fd-comment-reply, .fd-app.is-view-only .fd-props-col [data-resolve] { display: none; }
 .fd-app.is-view-only .fd-props-col [data-seg="review"] { pointer-events: none; }

@@ -53,7 +53,8 @@ export class ActionMenu {
   get isOpen(): boolean { return !this.panel.hidden; }
 
   open(rows: MenuRow[], x: number, y: number, opener: HTMLElement | null = null): void {
-    this.opener = opener;
+    const had = document.activeElement;
+    this.opener = opener ?? (had instanceof HTMLElement && had !== document.body && !this.panel.contains(had) ? had : null);
     this.list.textContent = '';
     this.panel.classList.toggle('has-checks', rows.some((r) => r.checked !== undefined));
     for (const r of rows) {

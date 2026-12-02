@@ -5,11 +5,11 @@ import { parsePath } from '../engine/geometry/path';
 import { LINE_TOOLS, type LineTool } from '../editor/draw-commands';
 import { SLIDE_SIZES, type ChartAxis, type ChartData, type ChartElement, type ChartKind, type ChartSeries, type Color, type Comment, type Deck, type Fill, type Para, type PhType, type Placeholder, type Slide, type SlideElement, type TableData, type TableElement, type TableStyle, type Theme } from '../engine/model';
 import { elPath, slidePath, type Op, type PathKey } from '../engine/ops';
-import { backgroundOf, chain, colorCss, colorHex, fontStack, frameOf, layoutOf, plainText, themeFont, type Frame } from '../engine/resolve';
+import { backgroundOf, chain, colorCss, colorHex, colorRgba, fontStack, frameOf, layoutOf, plainText, themeFont, type Frame } from '../engine/resolve';
 import { api } from '../io/api';
 import { chartSvg, type ChartTheme } from '../render/chart';
 import type { Commands } from './commands';
-import { pickColor } from './colorpop';
+import { alphaOf, paintSwatch, pickColor, withAlpha } from './colorpop';
 import { Dialog } from './dialogs';
 import { delayedIndicator, el, escapeHtml, isMac, q, reserve, setChecked, setClass, setDisabled, setHidden, setHtml, setStyleVar, setText, setValue } from './dom';
 import { icon } from './icons';
@@ -492,7 +492,7 @@ ${axisBlock('x', 'Category axis (X)')}${axisBlock('y', 'Value axis (Y)')}
       setChecked(line, a.line);
       setChecked(labels, a.labels);
       setValue(width, a.width === null ? '' : String(a.width));
-      setStyleVar(q(cb, '.fd-swatch'), '--swatch', colorCss(a.color ?? 'tx1', theme));
+      paintSwatch(q(cb, '.fd-swatch'), colorCss(a.color ?? 'tx1', theme));
       setText(q(cb, '.fd-ins-color-name'), a.color === undefined ? 'Automatic' : colorName(a.color, theme));
       setDisabled(line, round);
       setDisabled(labels, round);
@@ -891,6 +891,7 @@ class BgDlg extends Modal {
     const colorBtn = (k: string, label: string): string => `<div class="fd-field"><span>${label}</span><button class="fd-btn fd-ins-color" type="button" data-color="${k}"><span class="fd-swatch"></span><span class="fd-ins-color-name"></span>${icon('chevronDown', 12)}</button></div>`;
     this.root = el(`<div class="fd-bgdlg">
 <div class="fd-seg" data-f="kind" role="group" aria-label="Fill"><button type="button" data-k="solid">Solid</button><button type="button" data-k="gradient">Gradient</button><button type="button" data-k="image">Picture</button><button type="button" data-k="pattern">Pattern</button></div>
+<div class="fd-field" data-f="oprow"><span>Opacity</span><div class="fd-ins-row"><input class="fd-slider" type="range" min="0" max="100" step="1" data-f="op" aria-label="Opacity"><span class="fd-ins-val" data-f="opval"></span></div></div>
 <div class="fd-bgdlg-pane" data-pane="solid">${colorBtn('solid', 'Colour')}</div>
 <div class="fd-bgdlg-pane" data-pane="gradient" hidden>
 <div class="fd-field"><span>Type</span><div class="fd-seg" data-f="gkind"><button type="button" data-g="linear">Linear</button><button type="button" data-g="radial">Radial</button></div></div>
@@ -933,6 +934,17 @@ ${colorBtn('fg', 'Foreground')}${colorBtn('bg', 'Background')}
     });
     const angle = q<HTMLInputElement>(this.root, '[data-f="angle"]');
     angle.addEventListener('input', () => { this.grad.angle = Number(angle.value); this.sync(); this.queue(); });
+    const op = q<HTMLInputElement>(this.root, '[data-f="op"]');
+    op.addEventListener('input', () => {
+      const a = Number(op.value) / 100;
+      this.solid = withAlpha(this.solid, a);
+      this.grad.c1 = withAlpha(this.grad.c1, a);
+      this.grad.c2 = withAlpha(this.grad.c2, a);
+      this.pat.fg = withAlpha(this.pat.fg, a);
+      this.pat.bg = withAlpha(this.pat.bg, a);
+      this.sync();
+      this.queue();
+    });
     const alpha = q<HTMLInputElement>(this.root, '[data-f="alpha"]');
     alpha.addEventListener('input', () => { if (this.img) { this.img.alpha = r2(1 - Number(alpha.value) / 100); this.sync(); this.queue(); } });
     const mode = q<HTMLSelectElement>(this.root, '[data-f="mode"]');
@@ -990,9 +1002,13 @@ ${colorBtn('fg', 'Foreground')}${colorBtn('bg', 'Background')}
     for (const b of Array.from(this.root.querySelectorAll<HTMLElement>('[data-color]'))) {
       const c = colors[b.dataset.color ?? ''];
       if (c === undefined) continue;
-      setStyleVar(q(b, '.fd-swatch'), '--swatch', colorCss(c, theme));
+      paintSwatch(q(b, '.fd-swatch'), colorCss(c, theme));
       setText(q(b, '.fd-ins-color-name'), colorName(c, theme));
     }
+    setHidden(q(this.root, '[data-f="oprow"]'), this.kind === 'image');
+    const op = Math.round(alphaOf(this.kind === 'gradient' ? this.grad.c1 : this.kind === 'pattern' ? this.pat.bg : this.solid) * 100);
+    setValue(q<HTMLInputElement>(this.root, '[data-f="op"]'), String(op));
+    setText(q(this.root, '[data-f="opval"]'), `${op}%`);
     setHidden(q(this.root, '[data-f="anglerow"]'), this.grad.kind === 'radial');
     setValue(q<HTMLInputElement>(this.root, '[data-f="angle"]'), String(this.grad.angle));
     setText(q(this.root, '[data-f="angleval"]'), `${this.grad.angle}°`);
@@ -1064,7 +1080,8 @@ ${colorBtn('fg', 'Foreground')}${colorBtn('bg', 'Background')}
 
   private async pick(b: HTMLButtonElement): Promise<void> {
     const k = b.dataset.color;
-    const c = await pickColor(b, editorTheme(this.ed));
+    const now: Record<string, Color> = { solid: this.solid, c1: this.grad.c1, c2: this.grad.c2, fg: this.pat.fg, bg: this.pat.bg };
+    const c = await pickColor(b, editorTheme(this.ed), { current: now[k ?? ''] ?? null });
     if (c === undefined || c === null) return;
     if (k === 'solid') this.solid = c;
     else if (k === 'c1') this.grad.c1 = c;
@@ -1607,5 +1624,6 @@ export function findReplace(ed: Editor): void {
 }
 
 export function colorToHex(theme: Theme, c: Color): string {
-  return colorHex(c, theme);
+  const a = colorRgba(c, theme)[3];
+  return a >= 0.999 ? colorHex(c, theme) : `${colorHex(c, theme)}${Math.round(Math.max(0, a) * 255).toString(16).padStart(2, '0').toUpperCase()}`;
 }

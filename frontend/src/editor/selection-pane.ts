@@ -75,7 +75,7 @@ export class SelectionPane {
     this.group = new PanelGroup(host, 'objects', [{ id: 'selection', label: 'Selection', body: this.el }], 'Selection');
     host.prepend(this.group.root);
     try { this.open = localStorage.getItem(KEY) === '1'; } catch { this.open = false; }
-    setHidden(this.group.root, !this.open);
+    PanelGroup.setTabHidden('selection', !this.open);
     this.el.addEventListener('click', (e) => this.click(e));
     this.list.addEventListener('pointerdown', (e) => this.down(e));
     this.list.addEventListener('dblclick', (e) => this.rename(e));
@@ -95,11 +95,11 @@ export class SelectionPane {
 
   toggle(): void {
     this.open = !this.open;
-    setHidden(this.group.root, !this.open);
+    if (!this.open) PanelGroup.setTabHidden('selection', true);
     if (this.open) {
       const app = this.host.closest('.fd-app');
       if (app?.classList.contains('is-props-hidden')) { app.classList.remove('is-props-hidden'); const ed = this.ed; if (ed) requestAnimationFrame(() => ed.stage.layout()); }
-      this.group.setMinimised(false);
+      PanelGroup.reveal('selection');
       this.sync();
     }
     try { localStorage.setItem(KEY, this.open ? '1' : '0'); } catch { return; }

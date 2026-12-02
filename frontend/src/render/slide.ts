@@ -192,9 +192,10 @@ function mediaBlock(ctx: Ctx, el: MediaElement): string {
   const live = ctx.mode === 'show';
   const stage = live || ctx.mode === 'edit';
   const t0 = el.start ?? 0;
-  const still = stage ? stillUrl(el.src, t0) : el.poster ? mediaUrl(el.poster) : '';
+  const still = el.poster ? mediaUrl(el.poster) : stage || ctx.mode === 'print' ? stillUrl(el.src, t0) : '';
+  const cover = el.poster && ctx.mode !== 'print' ? ' is-poster' : '';
   const controls = live ? !!ctx.deck.show?.mediaControls : stage && editorMediaControls;
-  return `<video class="fd-video${stage ? ' is-auto' : ''}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : still ? '' : `#t=${el.start ?? 0.1}`}"${still ? ` poster="${still}"` : ''}${stage ? ` data-still="${el.src}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
+  return `<video class="fd-video${stage ? ' is-auto' : ''}${cover}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : el.poster ? '' : `#t=${el.start ?? 0.1}`}"${still ? ` poster="${still}"` : ''}${stage ? ` data-still="${el.src}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
 }
 
 export function elementHtml(ctx: Ctx, el: SlideElement): { box: string; inner: string; kind: string } {
@@ -219,7 +220,8 @@ export function elementHtml(ctx: Ctx, el: SlideElement): { box: string; inner: s
   const lineLike = el.type === 'shape' && !el.path && (isLineGeom(geomOf(c)) || geomOf(c) === 'line');
   if (el.type === 'shape' && kind === 'shape' && (lineLike || openPath(el))) kind = 'line';
   const t3 = el.type === 'shape' && !lineLike ? cssTransform3d(fx3Of(el.sp3d, el.scene3d, ctx.deck.theme), f.w, f.h) : '';
-  const still = el.type === 'media' && el.kind === 'video' && (ctx.mode === 'edit' || ctx.mode === 'show') ? `background:url('${stillUrl(el.src, el.start ?? 0)}') center / contain no-repeat;` : '';
+  const under = el.type === 'media' && el.kind === 'video' && ctx.mode !== 'print' ? (el.poster ? mediaUrl(el.poster) : ctx.mode === 'thumb' ? '' : stillUrl(el.src, el.start ?? 0)) : '';
+  const still = under ? `background:url('${under}') center / contain no-repeat;` : '';
   return { box: boxStyle(f, el, (lineLike ? 'overflow:visible;' : '') + still, t3), inner, kind };
 }
 
@@ -242,6 +244,20 @@ function decorations(ctx: Ctx, list: SlideElement[], holder: 'layout' | 'master'
   return out;
 }
 
+function lineBoxes(root: HTMLElement, paras: HTMLElement[], designW: number): number[][] {
+  const r0 = root.getBoundingClientRect();
+  const s = r0.width > 0 ? designW / r0.width : 1;
+  const range = document.createRange();
+  return paras.map((p) => {
+    range.selectNodeContents(p);
+    const out: number[] = [];
+    for (const r of Array.from(range.getClientRects())) if (r.width > 0) out.push((r.left - r0.left) * s, r.width * s, (r.top - r0.top) * s);
+    return out;
+  });
+}
+
+const sameLines = (a: number[][], b: number[][]): boolean => a.length === b.length && a.every((row, i) => row.length === b[i].length && row.every((v, j) => Math.abs(v - b[i][j]) < (j % 3 === 2 ? 0.25 : 1)));
+
 export class SlideView {
   readonly el: HTMLDivElement;
   readonly inner: HTMLDivElement;
@@ -254,6 +270,8 @@ export class SlideView {
   private decoKey = '';
   private bgKey = '';
   private scale = 1;
+  private zoomAt = '';
+  private zoomOff = false;
   editingId: string | null = null;
   slideId: string;
 
@@ -284,9 +302,13 @@ export class SlideView {
     const w = Math.round(deck.size.w * k * 100) / 100, h = Math.round(deck.size.h * k * 100) / 100;
     if (this.el.style.width !== `${w}px`) this.el.style.width = `${w}px`;
     if (this.el.style.height !== `${h}px`) this.el.style.height = `${h}px`;
-    const inner = `scale(${k})`;
+    const zoom = this.mode === 'show' && !this.zoomOff ? String(k) : '';
+    const inner = zoom ? '' : `scale(${k})`;
     if (this.inner.style.transform !== inner) this.inner.style.transform = inner;
+    const rezoom = this.zoomAt !== zoom;
+    if (rezoom) { this.zoomAt = zoom; this.inner.style.zoom = zoom; }
     if (this.inner.style.width !== `${deck.size.w}px`) { this.inner.style.width = `${deck.size.w}px`; this.inner.style.height = `${deck.size.h}px`; }
+    if (rezoom && this.el.isConnected) this.refit();
   }
 
   get k(): number { return this.scale; }
@@ -427,10 +449,36 @@ export class SlideView {
   }
 
   fit(node: HTMLElement): void {
-    for (const tx of Array.from(node.querySelectorAll<HTMLElement>('.fd-tx'))) {
-      const flow = tx.firstElementChild as HTMLElement | null;
-      if (flow) fitText(tx, flow, (tx.dataset.autofit as 'none' | 'shrink' | 'grow') ?? 'none');
-      if (flow && tx.classList.contains('has-tfx')) drawTextFx(tx);
+    const paras = this.zoomAt ? Array.from(node.querySelectorAll<HTMLElement>('.fd-p')) : [];
+    const unzoom = this.zoomAt !== '' && (paras.length > 0 || !!node.querySelector('.fd-tx[data-autofit="shrink"], .fd-tx.has-tfx'));
+    const designW = this.getDeck().size.w;
+    const flows = unzoom ? Array.from(node.querySelectorAll<HTMLElement>('.fd-tx > .fd-flow')) : [];
+    for (const f of flows) f.style.removeProperty('translate');
+    let ref: number[][] = [];
+    if (unzoom) this.inner.style.zoom = '';
+    try {
+      for (const tx of Array.from(node.querySelectorAll<HTMLElement>('.fd-tx'))) {
+        const flow = tx.firstElementChild as HTMLElement | null;
+        if (flow) fitText(tx, flow, (tx.dataset.autofit as 'none' | 'shrink' | 'grow') ?? 'none');
+        if (flow && tx.classList.contains('has-tfx')) drawTextFx(tx);
+      }
+      if (unzoom) ref = lineBoxes(this.inner, paras, designW);
+    } finally {
+      if (unzoom) this.inner.style.zoom = this.zoomAt;
+    }
+    if (!unzoom) return;
+    let now = lineBoxes(this.inner, paras, designW);
+    let moved = false;
+    for (const f of flows) {
+      const i = paras.findIndex((p) => f.contains(p));
+      const d = i >= 0 && ref[i].length && now[i].length ? now[i][2] - ref[i][2] : 0;
+      if (Math.abs(d) > 0.005) { f.style.translate = `0 ${Math.round(-d * 1000) / 1000}px`; moved = true; }
+    }
+    if (moved) now = lineBoxes(this.inner, paras, designW);
+    if (!sameLines(ref, now)) {
+      for (const f of Array.from(this.inner.querySelectorAll<HTMLElement>('.fd-tx > .fd-flow'))) f.style.removeProperty('translate');
+      this.zoomOff = true;
+      this.setScale(this.scale);
     }
   }
 
@@ -462,6 +510,7 @@ export class SlideView {
     node.classList.toggle('is-ph', !!el.ph);
     const framed = v.classList.contains('is-frame');
     if (framed) next.classList.add('is-frame');
+    if (v.classList.contains('is-played') && v.getAttribute('poster') === next.getAttribute('poster')) next.classList.add('is-played');
     const own = (n: string): boolean => n === 'src' || n === 'style' || n.startsWith('data-');
     for (const a of Array.from(v.attributes)) if (!own(a.name) && !next.hasAttribute(a.name)) v.removeAttribute(a.name);
     for (const a of Array.from(next.attributes)) if (!own(a.name) && v.getAttribute(a.name) !== a.value && !(a.name === 'poster' && (v.getAttribute('poster') ?? '').startsWith(`${a.value}&r=`))) v.setAttribute(a.name, a.value);

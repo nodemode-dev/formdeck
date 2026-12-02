@@ -58,6 +58,18 @@ The 67 built-in templates, their layouts, motifs and sample text are original wo
 | pypdf | BSD-3-Clause | engine, tags exported PDFs for accessibility |
 | fontTools | MIT | engine, subsets and converts fonts embedded in .pptx |
 | Brotli | MIT | engine, lets fontTools read the bundled woff2 fonts |
+| onnxruntime 1.30.0 (1.23.2 on Intel Macs, its last release with an x86_64 build) | MIT; the components compiled into it are listed in its ThirdPartyNotices.txt, carried whole in `THIRD-PARTY-NOTICES.txt` | engine, runs the background model on the CPU for Remove Background |
+| numpy 2.5.3 | BSD-3-Clause, with 0BSD, MIT, Zlib and CC0-1.0 parts (its licence files are in `THIRD-PARTY-NOTICES.txt`) | engine, the background model's input and output arrays |
+| protobuf, flatbuffers, packaging | BSD-3-Clause, Apache-2.0, Apache-2.0 OR BSD-2-Clause | engine, required by onnxruntime |
+
+## Downloaded when the person asks
+
+Not in any installer. The engine fetches it once into the data folder (`Models/`), checks it against the pinned SHA-256 and refuses any file that does not match.
+
+| Model | License | Where |
+| --- | --- | --- |
+| U2-Net (Xuebin Qin et al., https://github.com/xuebinqin/U-2-Net), the ONNX file `u2net.onnx` from the rembg release v0.0.0 (https://github.com/danielgatis/rembg/releases/tag/v0.0.0), 175,997,641 bytes, SHA-256 8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491; the same file and pin FormVis and FormLit use | Apache-2.0 | Remove Background (Picture Format, the picture's right-click menu and the `remove_background` agent tool), run on the person's computer |
+| rembg (https://github.com/danielgatis/rembg), Copyright (c) 2020 Daniel Gatis: the project that converted U2-Net to ONNX and publishes `u2net.onnx` in its v0.0.0 release. formdeck downloads only that model file; no rembg code is used or shipped | MIT | credited as the publisher of the U2-Net file above |
 
 ## Desktop shell: crates under other licences
 

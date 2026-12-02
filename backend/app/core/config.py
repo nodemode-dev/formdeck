@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 from app import __version__
@@ -138,8 +139,16 @@ def read_settings() -> dict:
     return seal.effective(stored_settings())
 
 
+_SETTINGS_LOCK = threading.RLock()
+
+
 def write_settings(patch: dict) -> dict:
-    from app.core import seal
+    with _SETTINGS_LOCK:
+        return _write_settings(patch)
+
+
+def _write_settings(patch: dict) -> dict:
+    from app.core import files, seal
 
     stored = stored_settings()
     patch = {k: v for k, v in patch.items() if k not in ("seal", "sealBroken")}
@@ -152,7 +161,5 @@ def write_settings(patch: dict) -> dict:
         merged = seal.sign({**stored, **{k: current[k] for k in ("agentsAllowed", "claude") + seal.LATER if k in current}, **patch})
     else:
         merged = {**stored, **patch}
-    tmp = settings_path().with_suffix(".tmp")
-    tmp.write_text(json.dumps(merged, indent=2), encoding="utf-8")
-    tmp.replace(settings_path())
+    files.write_whole(settings_path(), json.dumps(merged, indent=2).encode("utf-8"))
     return read_settings()

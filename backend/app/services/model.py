@@ -289,6 +289,7 @@ def normalize(deck: dict) -> dict:
 def summary(deck: dict) -> dict:
     return {"id": deck["id"], "title": deck.get("title", ""), "slides": len(deck.get("slides", [])), "size": deck.get("size"),
             "template": (deck.get("meta") or {}).get("template"), "modified": (deck.get("meta") or {}).get("modified"),
+            "file": ((deck.get("meta") or {}).get("file") or {}).get("path"),
             "review": review_counts(deck), "reviewOn": bool((deck.get("review") or {}).get("enabled"))}
 
 

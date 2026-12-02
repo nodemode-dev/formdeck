@@ -381,6 +381,10 @@ class ElementWriter:
             if poster_loaded:
                 raw = poster_loaded[0]
                 poster = io.BytesIO(raw if poster_loaded[1].get("mime") in NATIVE_IMAGE_MIMES else (to_png(raw) or raw))
+        if poster is None and hasattr(self.ctx.media, "still_path"):
+            still = self.ctx.media.still_path(str(el.get("src") or ""), max(0, round(float(el.get("start") or 0) * 1000)), 2)
+            if still is not None and still.is_file():
+                poster = io.BytesIO(still.read_bytes())
         x, y, w, h = (pt_emu(v) for v in frame_of(el))
         shapes = self.ctx.part.slide.shapes
         movie = shapes.add_movie(io.BytesIO(data), x, y, max(w, 1), max(h, 1), poster_frame_image=poster, mime_type=mime)

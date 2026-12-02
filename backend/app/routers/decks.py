@@ -11,9 +11,9 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from app.core import config, files, ids
+from app.core import config, files, ids, window_key
 from app.routers.exports import _target, deliver
-from app.services import compiler, model, package, templates
+from app.services import compiler, follow, model, package, templates
 from app.services import ops as opsmod
 from app.services.media import store as media_store
 from app.services.store import STORE, VersionUnreadable, deck_dir
@@ -135,10 +135,20 @@ def duplicate(deck_id: str) -> dict:
 @router.post("/decks/{deck_id}/steps")
 async def steps(deck_id: str, body: dict = Body(...)) -> dict:
     _session_or_404(deck_id)
+    named = follow.begin("steps")
     try:
         return await STORE.step(deck_id, body.get("ops") or [], body.get("label") or "Edit", body.get("origin") or "user", body.get("client"))
     except opsmod.OpError as exc:
         raise HTTPException(409, str(exc))
+    finally:
+        follow.end(named)
+
+
+@router.get("/decks/{deck_id}/agent-focus")
+def agent_focus(deck_id: str, request: Request) -> dict:
+    window_key.require(request)
+    _session_or_404(deck_id)
+    return {"focus": follow.current(deck_id)}
 
 
 @router.post("/decks/{deck_id}/undo")
@@ -254,10 +264,12 @@ def export_bytes(deck: dict, fmt: str, font_scales: dict | None = None, embed_fo
 
 
 @router.get("/decks/{deck_id}/download")
-async def download(deck_id: str, format: str = "fdec", embedFonts: str | None = None, clean: bool = False):
+async def download(deck_id: str, format: str = "fdec", embedFonts: str | None = None, clean: bool = False, title: str | None = None):
     s = _session_or_404(deck_id)
     async with s.lock:
         deck = copy.deepcopy(s.deck)
+    if title and title.strip():
+        deck["title"] = title.strip()[:200]
     if clean and format in package.FORMATS:
         deck = package.clean_copy(deck)
     data, name, mime = await asyncio.to_thread(export_bytes, deck, format, None, embedFonts)
@@ -347,17 +359,33 @@ async def save(deck_id: str, body: dict = Body(default={})) -> dict:
     fmt = body.get("format") or path.suffix.lower().lstrip(".") or package.EXT
     if fmt not in (*package.FORMATS, "pptx", "potx", "odp", "otp"):
         fmt = package.EXT
+    into_folder = path.is_dir()
+    path, _ = _target(f"{_safe_name(s.deck.get('title', ''))}.{package.EXT if fmt in package.FORMATS else fmt}", str(path))
+    renamed = _name_from_file(path) if body.get("path") and not into_folder and str(path) != str(linked.get("path") or "") else ""
     async with s.lock:
         deck = copy.deepcopy(s.deck)
-    data, name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
-    path, _ = _target(name, str(path))
+    if renamed and renamed != deck.get("title"):
+        deck["title"] = renamed
+    else:
+        renamed = ""
+    data, _name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
     try:
         await asyncio.to_thread(files.write_whole, path, data)
     except OSError as exc:
         raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
+    title = s.deck.get("title", "")
     if body.get("path"):
-        await STORE.step(deck_id, [{"op": "set", "path": ["meta", "file"], "value": {"path": str(path), "format": fmt}}], "Save As", "user")
-    return {"saved": str(path), "bytes": len(data)}
+        ops = [{"op": "set", "path": ["meta", "file"], "value": {"path": str(path), "format": fmt}}]
+        if renamed:
+            ops.append({"op": "set", "path": ["title"], "value": renamed})
+            title = renamed
+        await STORE.step(deck_id, ops, "Save As", "user")
+        STORE.save_now(deck_id)
+    return {"saved": str(path), "bytes": len(data), "title": title}
+
+
+def _name_from_file(path: Path) -> str:
+    return re.sub(r"\s+", " ", path.stem).strip()
 
 
 def save_as_template(deck: dict, name: str) -> dict:

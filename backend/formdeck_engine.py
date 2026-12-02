@@ -11,7 +11,7 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-MODULES = ("PIL", "fastapi", "uvicorn", "pptx", "pypdfium2", "pdfplumber", "docx", "openpyxl", "reportlab", "pypdf", "fontTools", "brotli")
+MODULES = ("PIL", "fastapi", "uvicorn", "pptx", "pypdfium2", "pdfplumber", "docx", "openpyxl", "reportlab", "pypdf", "fontTools", "brotli", "numpy", "onnxruntime")
 
 
 def resource_dir() -> str:

@@ -28,6 +28,43 @@ NOT_TEXT = {
     "Antigravity", "Apache License 2.0", "Apache-2.0", "Copyright 2026 NodeAgentc, Inc. ·",
     "Copyright 2026 NodeAgentc, Inc. Apache-2.0", "by nodemode.ai",
     "Worlds Beyond", "Why We Keep Going Back", "Mill Street Roastery",
+    # 0.49.0: model and colour scheme names are product names, not sentences.
+    "U2-Net", "Form", "Harbor", "Meadow", "Kiln", "Orchid", "Tide", "Citrus", "Ink",
+    # 0.49.0: texts that only agents read (command descriptions, "when" hints, parameter notes
+    # and command results), which the person never sees, so they are not translated.
+    "Use when the current slide, or the slides selected in the slide panel or sorter, should go to the clipboard as pictures (PNG at twice the slide size) to paste as pictures on another slide or into another app.",
+    "Use when the focused or right-clicked panel group in the properties panel should sit one place higher.",
+    "Use when the focused or right-clicked panel group in the properties panel should sit one place lower.",
+    "Use when the properties panel's groups and tabs should go back to their first order and places.",
+    "Turns Follow agent on or off: when on, the editor goes to the slide the agent is working on as it moves.",
+    "Use when the person wants the window to keep up with an agent that is editing the deck.",
+    "Use when a picture's background should become transparent, keeping its subject; the picture keeps its place, size, crop and effects, and Restore Background brings the original back.",
+    "Use when a picture whose background was removed should show its original background again.",
+    "Use when a running Remove Background should stop and leave the picture as it was.",
+    "Set the background colour and its opacity for the selected slides, or for every slide.",
+    "Use when a slide, or every slide, needs a plain background colour, optionally see-through.",
+    "Use when every slide should share the current slide's background.",
+    "Use when the selected slides should go back to their layout's background.",
+    "Use when a picture from this computer should fill the slide background.",
+    "Use when the theme should take the {0} colour scheme on every slide of this master.",
+    "Use when you want to {0}{1}.",
+    "Turns Auto-advance on or off: when on, a slide show moves to the next animation or slide after the set number of seconds, unless the slide has its own timing.",
+    "Use when the show should move on by itself every few seconds, for example on an unattended screen or a timed talk.",
+    "true turns it on, false turns it off; left out, it toggles.",
+    "Seconds between steps, 1 to 600. Default 5.",
+    "Auto-advance is on, every {0} seconds.",
+    "Auto-advance is off.",
+    # 0.49.0: tooltips that carry a literal shortcut or Esc suffix; the runtime strips the suffix and
+    # translates the keyed text (parts 48, 51, 52, 59), as it does for every shortcut tooltip.
+    "Follow agent: go to the slide the agent is working on as it moves (Alt+Shift+F)",
+    "Follow agent is on: the editor goes to the slide the agent is working on (Alt+Shift+F)",
+    "Stop removing the background (Esc)", "Auto-advance (A)", "Back to {0} ({1})", "Show your decks ({0})",
+    # 0.49.0: text built from keyed pieces (parts 50, 52, 53, 54, 59) or not words at all.
+    "{0} for formdeck only; the system clipboard was not reachable", ", {0}% opacity", "{0}Apply to all slides",
+    "Seconds:", "Downloading{0} of {1}...", "Downloading {0}{1} of {2}...",
+    "Slide {0}.png", "(prefers-reduced-motion: reduce)", "translate3d({0}px, {1}px, 0)", "0 {0}px",
+    "repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 6px 6px",
+    ": el.poster ? '' :",
 }
 # Key chords (Shift+Mod+N), key codes (KeyJ), HTTP headers (X-Formdeck-Window-Key), font ranges (U+0-10FFFF).
 NOT_TEXT_RE = re.compile(r"((Shift|Mod|Alt|Ctrl|Cmd|Option)\+)+\S+|Key[A-Z]|X-[A-Za-z-]+|U\+[0-9A-Fa-f-]+")

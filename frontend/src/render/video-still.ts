@@ -64,7 +64,7 @@ async function store(src: string, t: number, blob: Blob): Promise<boolean> {
   hold(fresh);
   held.set(url, held.get(fresh) as HTMLImageElement);
   for (const v of Array.from(document.querySelectorAll<HTMLVideoElement>('video[data-still]'))) {
-    if (v.dataset.still === `${src}|${t}`) v.poster = fresh;
+    if (v.dataset.still === `${src}|${t}` && !v.classList.contains('is-poster')) v.poster = fresh;
   }
   return true;
 }
@@ -157,7 +157,10 @@ export function prepareStills(deck: Deck): void {
   const walk = (list: SlideElement[]): void => {
     for (const e of list) {
       if (e.type === 'group') walk(e.children);
-      else if (e.type === 'media' && e.kind === 'video') requestStill(`${e.src}|${e.start ?? 0}`);
+      else if (e.type === 'media' && e.kind === 'video') {
+        requestStill(`${e.src}|${e.start ?? 0}`);
+        if (e.poster) hold(`/api/media/${e.poster}`);
+      }
     }
   };
   for (const s of deck.slides) walk(s.elements);
@@ -192,6 +195,6 @@ export function watchStills(): void {
   }, true);
   document.addEventListener('playing', (e) => {
     const v = e.target;
-    if (v instanceof HTMLVideoElement && v.dataset.still) v.classList.add('is-frame');
+    if (v instanceof HTMLVideoElement && v.dataset.still) v.classList.add('is-frame', 'is-played');
   }, true);
 }

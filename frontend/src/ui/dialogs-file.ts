@@ -12,6 +12,7 @@ import { SlideView } from '../render/slide';
 import { VERSION } from '../version';
 import { LANGUAGES, setLanguage, storedLanguage } from '../i18n';
 import { brandMark } from './brand';
+import { syncModelRow } from './bgr-model';
 import { comboOf, formatKeys, type Command, type Commands } from './commands';
 import { Dialog } from './dialogs';
 import { delayedIndicator, el, escapeHtml, patchList, q, setChecked, setClass, setDisabled, setHidden, setHtml, setText, setValue, type Disposer } from './dom';
@@ -31,6 +32,7 @@ const errText = (e: unknown): string => (e instanceof Error ? e.message : String
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const safeName = (s: string): string => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'deck';
+const stemOf = (path: string): string => path.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/\s+/g, ' ').trim();
 const withExt = (path: string, ext: string): string => (/\.[a-z0-9]{2,5}$/i.test(path) ? path.replace(/\.[a-z0-9]{2,5}$/i, `.${ext}`) : `${path}.${ext}`);
 const settings = (): Promise<Settings> => api.settings().catch((): Settings => ({}));
 const setAttr = (node: Element, name: string, value: string): void => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
@@ -194,7 +196,10 @@ export async function saveAsFile(ed: Editor): Promise<void> {
       savedToast('Saved to', r.saved);
     } else if ('handle' in t) {
       const format = t.handle.name.toLowerCase().endsWith('.pptx') ? 'pptx' : 'fdec';
-      const name = await deliver(t, api.downloadUrl(deck.id, format));
+      const renamed = stemOf(t.handle.name);
+      const title = renamed && renamed !== deck.title ? renamed : undefined;
+      const name = await deliver(t, api.downloadUrl(deck.id, format, undefined, undefined, title));
+      if (title) ed.apply([{ op: 'set', path: ['title'], value: title }], 'Save As');
       toast(`Saved ${name}`);
     } else {
       saveAsDlg ??= new SaveAsDialog();
@@ -826,7 +831,11 @@ export function saveCopyDialog(ed: Editor): void {
 }
 
 export async function saveDialog(ed: Editor, saveAs: boolean): Promise<void> {
-  if (saveAs) {
+  const deck = ed.doc.deck;
+  const linked = (deck.meta.file as { path?: string } | undefined)?.path;
+  const unnamed = !deck.title.trim() || deck.title.trim() === 'Untitled deck';
+  const canName = isTauri() || typeof (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker === 'function';
+  if (saveAs || (!linked && unnamed && canName)) {
     await saveAsFile(ed);
     return;
   }
@@ -1808,8 +1817,8 @@ export async function saveTemplateDialog(ed: Editor): Promise<void> {
 }
 
 interface AgentHooks { agentsAllowed: () => boolean; setAgents: (on: boolean) => void; commands?: Commands }
-const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins'];
-const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins' };
+const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins', 'Agents'];
+const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins', Agents: 'agentDock' };
 const RAIL_KEY = 'formdeck.prefsRailCollapsed';
 const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
 
@@ -1865,7 +1874,8 @@ class PreferencesDialog extends Dialog {
         + grp('Fonts and Author', `<div class="fd-field"><span>Fonts</span><div class="fd-dlg-pref-fonts"><select class="fd-input" data-font="major" aria-label="Heading font" title="Heading font"><option value="">Template's heading font</option>${BUNDLED_FONTS.map((f) => `<option value="${f}">${f}</option>`).join('')}</select><select class="fd-input" data-font="minor" aria-label="Body font" title="Body font"><option value="">Template's body font</option>${BUNDLED_FONTS.map((f) => `<option value="${f}">${f}</option>`).join('')}</select></div></div>
 <label class="fd-field"><span>Author</span><input class="fd-input fd-dlg-pref-author" type="text" spellcheck="false" placeholder="Your name, written into exported files"></label>`),
       Editing: grp('Units and Selection', `<div class="fd-field"><span>Units</span><div class="fd-seg is-quiet" data-seg="units"><button type="button" data-v="pt">Points</button><button type="button" data-v="in">Inches</button><button type="button" data-v="cm">Centimetres</button><button type="button" data-v="px">Pixels</button></div></div>
-<div class="fd-field"><span>Drag box</span><div class="fd-seg is-quiet" data-seg="marquee"><button type="button" data-v="touch">Selects what it touches</button><button type="button" data-v="enclose">Selects what it encloses</button></div></div>`),
+<div class="fd-field"><span>Drag box</span><div class="fd-seg is-quiet" data-seg="marquee"><button type="button" data-v="touch">Selects what it touches</button><button type="button" data-v="enclose">Selects what it encloses</button></div></div>`)
+        + grp('Pictures', '<div class="fd-rbg-host"></div>' + nt('Remove Background on the Picture Format tab runs this model on this computer; pictures never leave it. Remove deletes the file, and the next Remove Background offers the download again.')),
       'Video and Audio': grp('Poster Frames', check('data-f="posterSecondFrame"', 'Use the second frame as the poster of an added video')
         + nt('On, every video added to a slide gets its second frame as its poster frame, so the picture does not jump when it starts to play (a clip\'s first frame is often black or a fade). Off, added videos keep the first frame. Poster Frame on the Video Playback tab still sets any frame.'))
         + grp('Video Player', check('data-cmdtoggle="media-controls-editor"', 'Video player in the editor')
@@ -1881,6 +1891,7 @@ class PreferencesDialog extends Dialog {
         + grp('Other Agent Programs', `<label class="fd-field"><span translate="no">Codex</span><input class="fd-input" type="text" spellcheck="false" data-p="codexBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Cursor</span><input class="fd-input" type="text" spellcheck="false" data-p="cursorBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>`),
+      Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+\x60')}.`)),
     };
     const box = el('<div class="fd-prefs-pages"></div>');
     for (const name of PREF_ORDER) {
@@ -1955,6 +1966,7 @@ class PreferencesDialog extends Dialog {
     this.agents = q<HTMLInputElement>(box, '[data-f="agents"]');
     for (const b of Array.from(this.themes.querySelectorAll<HTMLElement>('[data-theme-id]'))) { b.setAttribute('type', 'button'); b.setAttribute('aria-label', b.title); }
     this.button('Done', 'primary', () => this.close());
+    this.onClose = () => this.expandGears(false);
     this.themes.addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-theme-id]')?.dataset.themeId;
       if (id && THEMES[id]) { setTheme(id); this.syncLook(); }
@@ -1990,6 +2002,10 @@ class PreferencesDialog extends Dialog {
 
   private persist(patch: Settings): void {
     void api.setSettings(patch).catch((e) => toast(`Could not save the preference: ${errText(e)}`, 'error'));
+  }
+
+  private expandGears(on: boolean): void {
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-prefs-open]'))) setAttr(b, 'aria-expanded', String(on));
   }
 
   private claudeStatus!: HTMLElement;
@@ -2124,7 +2140,9 @@ class PreferencesDialog extends Dialog {
     this.syncTools();
     setChecked(this.agents, h.agentsAllowed());
     this.showSection(section && this.sections.has(section) ? section : this.current || PREF_ORDER[0]);
+    syncModelRow(this.pagesEl.querySelector<HTMLElement>('.fd-rbg-host'));
     this.open(this.themes.querySelector<HTMLElement>('.is-active'));
+    this.expandGears(true);
     if (section) this.scrollToSection(section, 'auto');
     this.queueWire();
     void Promise.all([settings(), catalog().catch((): Catalog => ({ categories: [], templates: [], default: '' }))]).then(([s, c]) => {
@@ -2291,7 +2309,7 @@ class HelpDialog extends Dialog {
 <li><strong>Start from your material.</strong> Drop notes, documents, pictures or an old deck (.pptx or .odp) on Home and formdeck drafts the slides in your template.</li>
 <li><strong>Pick a template.</strong> Change it any time with Slide &gt; Apply Template. Your content follows.</li>
 <li><strong>Edit on the slide.</strong> Double-click to type, drop pictures anywhere, and use the panel on the right for layout, colours and review status.</li>
-<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor or Antigravity from Review &gt; Agents. It edits the same deck live and every turn undoes as one step.</li>
+<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor or Antigravity from Review &gt; Agents. It edits the same deck live and every turn undoes as one step. The terminal dock opens on Claude Code, and the Follow agent switch in the status bar takes the window to the slide the agent is working on.</li>
 <li><strong>Present and share.</strong> Present from the title bar, export .pptx for PowerPoint, Keynote and Google Slides, .odp for LibreOffice Impress, or PDF and pictures.</li>
 </ol></section>
 <section class="fd-dlg-section"><div class="fd-dlg-section-title">Learn more</div>

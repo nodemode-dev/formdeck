@@ -18,6 +18,8 @@ import { TextFxPanel } from './text-effects';
 import { Shape3dPanel } from './shape-3d';
 import { SHADOWS } from './shape-effects';
 import { MediaPanel } from './media-panel';
+import { SlideBgRow } from './slide-bg-row';
+import { openLayoutPop } from './layout-pop';
 import { attachMentions, findMentions, isAgentName, loadMe, mentionsMe, myName, people, renderMentions } from './mentions';
 
 const SLOT_NAMES: Record<SchemeName, string> = {
@@ -51,7 +53,7 @@ export class Inspector {
 
   constructor(host: HTMLElement) {
     this.format = el(`<div class="fd-insp">
-<div class="fd-prop-section" data-s="none"><div class="fd-empty"><span class="fd-empty-icon">${icon('cursor', 22)}</span><div class="fd-empty-title">Nothing selected</div><div class="fd-empty-note">Select an object on the slide to format it. Click text to type.</div></div></div>
+<div class="fd-prop-section" data-s="none"><div class="fd-empty"><span class="fd-empty-icon">${icon('cursor', 22)}</span><div class="fd-empty-title">Nothing selected</div><div class="fd-empty-note">Select an object on the slide to format it. Click text to type.</div></div><div data-bgrow="quick"></div></div>
 <div class="fd-prop-section" data-s="frame"><div class="fd-panel-head"><span class="fd-panel-title">Position and size</span></div>
 <div class="fd-prop-row"><span class="fd-prop-label">Position</span><div class="fd-prop-ctl fd-pair">${num('x', 'X')}${num('y', 'Y')}</div></div>
 <div class="fd-prop-row"><span class="fd-prop-label">Size</span><div class="fd-prop-ctl fd-pair">${num('w', 'W')}${num('h', 'H')}</div></div>
@@ -83,19 +85,26 @@ export class Inspector {
 <div class="fd-prop-row is-stack"><span class="fd-prop-label">Alt text</span><textarea class="fd-input" rows="2" data-f="alt" placeholder="Describe the picture for screen readers"></textarea></div></div>
 </div>`);
     this.slidePage = el(`<div class="fd-insp">
-<div class="fd-prop-section" data-ms="slide"><div class="fd-panel-head"><span class="fd-panel-title">Layout</span></div><div class="fd-layout-grid"></div></div>
 <div class="fd-prop-section" data-ms="master"><div class="fd-panel-head"><span class="fd-panel-title fd-holder-kind">Layout</span></div>
 <div class="fd-prop-row"><span class="fd-prop-label">Name</span><div class="fd-prop-ctl"><input class="fd-input" type="text" data-f="holder-name" aria-label="Name" spellcheck="false"></div></div>
 <div class="fd-prop-row" data-mk="layout"><span class="fd-prop-label">Graphics</span><div class="fd-prop-ctl"><label class="fd-check"><input type="checkbox" data-f="holder-hide" aria-label="Hide background graphics"><span></span></label><span class="fd-note">Hide the master's background graphics</span></div></div>
 <div class="fd-prop-row" data-mk="master"><span class="fd-prop-label">Preserve</span><div class="fd-prop-ctl"><label class="fd-check"><input type="checkbox" data-f="holder-preserve" aria-label="Preserve master"><span></span></label><span class="fd-note">Keep this master when no slide uses it</span></div></div>
 <div class="fd-note fd-holder-usage"></div></div>
 <div class="fd-prop-section"><div class="fd-panel-head" data-ms="slide"><span class="fd-panel-title">Slide</span></div>
-<div class="fd-prop-row"><span class="fd-prop-label">Background</span><div class="fd-prop-ctl"><button class="fd-btn fd-btn-sm" type="button" data-a="background">${icon('background', 14)}Format...</button></div></div>
+<div data-bgrow="full"></div>
 <div class="fd-prop-row" data-ms="slide"><span class="fd-prop-label">Hidden</span><div class="fd-prop-ctl"><label class="fd-check"><input type="checkbox" data-f="hidden" aria-label="Hide slide"><span></span></label></div></div>
 <div class="fd-prop-row" data-ms="slide"><span class="fd-prop-label">Transition</span><div class="fd-prop-ctl"><select data-f="transition" aria-label="Transition"><option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option><option value="wipe">Wipe</option><option value="split">Split</option><option value="cover">Cover</option><option value="uncover">Uncover</option><option value="zoom">Zoom</option><option value="reveal">Reveal</option><option value="flip">Flip</option><option value="cube">Cube</option><option value="morph">Morpher</option></select></div></div>
 <div class="fd-prop-row" data-ms="slide"><span class="fd-prop-label">Duration</span><div class="fd-prop-ctl fd-pair">${num('tdur', 'S', 's')}<button class="fd-btn fd-btn-sm fd-btn-ghost" type="button" data-a="transition-all">Apply to all</button></div></div></div>
+<div class="fd-prop-section" data-ms="slide"><div class="fd-prop-row fd-layout-row"><span class="fd-prop-label">Layout</span><div class="fd-prop-ctl"><button class="fd-btn fd-btn-sm fd-layout-more" type="button" aria-haspopup="dialog" aria-expanded="false" title="Show every layout to change this slide's layout">${icon('layout', 14)}<span class="fd-layout-current"></span>${icon('chevronDown', 10)}</button></div><div class="fd-layout-grid is-compact"></div></div></div>
 </div>`);
     this.layoutGrid = this.slidePage.querySelector('.fd-layout-grid') as HTMLElement;
+    this.slidePage.querySelector('[data-bgrow="full"]')?.replaceWith(new SlideBgRow('full').el);
+    const more = this.slidePage.querySelector<HTMLElement>('.fd-layout-more');
+    more?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLayoutPop(more, this.layoutGrid, more.closest('.fd-layout-row') as HTMLElement, () => { for (const v of this.layoutViews.values()) if (v.el.isConnected) v.fitAll(); });
+    });
+    this.format.querySelector('[data-bgrow="quick"]')?.replaceWith(new SlideBgRow('quick').el);
     this.format.appendChild(this.table.el);
     this.format.querySelector('[data-s="effects"]')?.before(this.textFx.el);
     this.format.querySelector('[data-s="effects"]')?.after(this.shape3d.el);
@@ -356,7 +365,7 @@ export class Inspector {
     const slot = anchor.dataset.slot;
     if (!ed || !slot) return;
     const theme = editorTheme(ed);
-    const c = await pickColor(anchor, theme, {});
+    const c = await pickColor(anchor, theme, { current: theme.colors[slot] ?? null, opacity: false });
     if (!c) return;
     const hex = typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : colorHex(c, theme);
     if (hex.toUpperCase() === (theme.colors[slot] ?? '').toUpperCase()) return;
@@ -552,6 +561,7 @@ export class Inspector {
       }
       setClass(v.el.closest('.fd-layout-card') as HTMLElement, 'is-on', l.id === current);
     }
+    setText(this.slidePage.querySelector('.fd-layout-current'), deck.layouts.find((l) => l.id === current)?.name ?? 'Choose a layout');
     const order: Element[] = [];
     const grouped = deck.masters.length > 1;
     for (const m of deck.masters) {

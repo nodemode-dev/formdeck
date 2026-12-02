@@ -48,6 +48,7 @@ function finish(a: HTMLMediaElement, st: PlayState, natural: boolean): void {
   if (st.m.rewind) {
     a.currentTime = s;
     a.style.opacity = '';
+    a.classList.remove('is-played');
   }
 }
 
@@ -70,7 +71,7 @@ export function preparePlayback(a: HTMLMediaElement, m: MediaElement, node: HTML
   a.muted = showMuted || !!m.muted;
   if (a.paused && (reset || !prev) && a.readyState > 0 && Math.abs(a.currentTime - (m.start ?? 0)) > 0.05) a.currentTime = m.start ?? 0;
   a.ontimeupdate = null;
-  if (a.paused && (reset || !prev)) a.style.opacity = '';
+  if (a.paused && (reset || !prev)) { a.style.opacity = ''; a.classList.remove('is-played'); }
   paint(a, st);
   visibility(a, st);
   if (prev) return;

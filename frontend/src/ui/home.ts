@@ -4,8 +4,9 @@ import { ensureFonts, fontsOfDeck } from '../render/fonts';
 import { SlideView } from '../render/slide';
 import { brandMark } from './brand';
 import { DEMOS, type DemoId } from './demos';
-import { Dialog } from './dialogs';
-import { el, escapeHtml, patchList, q, setClass, setHidden, setText } from './dom';
+import { formatKeys } from './commands';
+import { anyDialogOpen, Dialog } from './dialogs';
+import { el, escapeHtml, patchList, q, setClass, setHidden, setText, setTitle } from './dom';
 import { icon } from './icons';
 import { barFloor, MENU_CARD, menuCap, moreHint } from './menu';
 import { dismissToast, pushToast, toast } from './toast';
@@ -73,6 +74,10 @@ export class Home {
   private onConfirm: (() => void) | null = null;
   private readonly menu: HTMLElement;
   private readonly menuList: HTMLElement;
+  private menuBack: HTMLElement | null = null;
+  private readonly backBtn: HTMLButtonElement;
+  private openList: Array<{ id: string; title: string; active?: boolean }> = [];
+  private readonly consumed = new WeakSet<Event>();
 
   constructor(private readonly hooks: HomeHooks) {
     this.root = el(`<section class="fd-home" aria-label="Home" hidden>
@@ -88,12 +93,13 @@ export class Home {
 <button class="fd-home-nav-item" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity</span></button>
 <div class="fd-home-nav-foot">
 <button class="fd-home-nav-item" type="button" data-a="local" title="Your decks stay on this computer">${icon('cloudOff', 16)}<span>Local only</span></button>
-<button class="fd-home-nav-item" type="button" data-a="prefs">${icon('settings', 16)}<span>Preferences</span></button>
+<button class="fd-home-nav-item" type="button" data-a="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button>
 </div></nav>
 <div class="fd-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
 <button class="fd-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
 <button class="fd-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
 <div class="fd-home-main">
+<div class="fd-home-backrow"><button class="fd-btn fd-btn-ghost fd-btn-sm fd-home-back" type="button" data-a="back-to-decks" aria-disabled="true" aria-label="Back to decks" title="Nothing to go back to: no deck is open and your library is empty">${icon('chevronLeft', 14)}<span>Back to decks</span></button></div>
 <div class="fd-home-narrow"><button class="fd-home-nav-item" type="button" data-v="start">${icon('presentation', 16)}<span>Start</span></button><button class="fd-home-nav-item" type="button" data-v="recent">${icon('slides', 16)}<span>Recent</span></button><button class="fd-home-nav-item" type="button" data-v="templates">${icon('template', 16)}<span>Templates</span></button><button class="fd-home-nav-item" type="button" data-v="trash">${icon('delete', 16)}<span>Trash</span></button></div>
 <div class="fd-home-confirm" role="alertdialog" aria-live="assertive" hidden><span class="fd-home-confirm-text"></span><button class="fd-btn fd-btn-sm" type="button" data-a="confirm-no">Cancel</button><button class="fd-btn fd-btn-sm fd-btn-danger" type="button" data-a="confirm-yes"></button></div>
 <div data-page="start">
@@ -120,6 +126,7 @@ export class Home {
     this.recentGridFull = this.root.querySelector('.fd-recent-full') as HTMLElement;
     this.trashList = this.root.querySelector('.fd-trash-list') as HTMLElement;
     this.confirmBar = this.root.querySelector('.fd-home-confirm') as HTMLElement;
+    this.backBtn = this.root.querySelector('.fd-home-back') as HTMLButtonElement;
     this.menu = el(MENU_CARD);
     this.menu.classList.add('fd-home-menu');
     this.menuList = q(this.menu, '.fd-menu-list');
@@ -191,6 +198,7 @@ export class Home {
       if (back) { this.hooks.openDeck(back); return; }
       const a = (t.closest('[data-a]') as HTMLElement | null)?.dataset.a;
       const row = (t.closest('[data-entry]') as HTMLElement | null)?.dataset.entry;
+      if (a === 'back-to-decks') { this.goBack(); return; }
       if (a === 'confirm-yes') { const go = this.onConfirm; this.askClose(); go?.(); return; }
       if (a === 'confirm-no') { this.askClose(); return; }
       if (a === 'empty-trash') { this.ask(`Permanently delete ${this.trashed.length} deck${this.trashed.length === 1 ? '' : 's'} in the Trash? This cannot be undone.`, 'Empty Trash', () => void this.purge(null)); return; }
@@ -233,7 +241,7 @@ export class Home {
       this.openMenu(card.dataset.deck, e.clientX, e.clientY);
     });
     this.root.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { if (!this.menu.hidden) { this.closeMenu(); return; } if (!this.confirmBar.hidden) { this.askClose(); return; } if (this.selected.size) this.clearSelection(); return; }
+      if (e.key === 'Escape') { if (!this.menu.hidden) { this.consumed.add(e); this.closeMenu(); return; } if (!this.confirmBar.hidden) { this.consumed.add(e); this.askClose(); return; } if (this.selected.size) { this.consumed.add(e); this.clearSelection(); } return; }
       if (e.key !== 'Delete') return;
       const card = (e.target as HTMLElement).closest('.fd-card') as HTMLElement | null;
       const id = card?.dataset.deck;
@@ -241,7 +249,23 @@ export class Home {
       e.preventDefault();
       this.requestDelete(this.selected.has(id) ? [...this.selected] : [id]);
     });
+    document.addEventListener('keydown', (e) => {
+      if (!this.isOpen || anyDialogOpen() || e.defaultPrevented || this.consumed.has(e) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable) return;
+      if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); this.goBack(); return; }
+      if (e.key === 'Escape' && !e.altKey && this.openList.length && this.menu.hidden && this.confirmBar.hidden) { e.preventDefault(); this.goBack(); }
+    });
     this.menu.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.menu.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || this.menu.hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.consumed.add(e);
+      const back = this.menuBack;
+      this.closeMenu();
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    });
     document.addEventListener('pointerdown', (e) => { if (!this.menu.hidden && !this.menu.contains(e.target as Node)) this.closeMenu(); }, true);
     const hero = this.root.querySelector('.fd-home-hero') as HTMLElement;
     hero.addEventListener('dragover', (e) => { e.preventDefault(); setClass(hero, 'is-drag-over', true); });
@@ -352,6 +376,8 @@ export class Home {
     this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
     moreHint(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
+    const had = document.activeElement;
+    this.menuBack = had instanceof HTMLElement && had !== document.body && !this.menu.contains(had) ? had : null;
     (this.menuList.firstElementChild as HTMLElement | null)?.focus();
   }
 
@@ -475,15 +501,17 @@ export class Home {
     this.view = v;
     for (const page of Array.from(this.root.querySelectorAll<HTMLElement>('[data-page]'))) setHidden(page, page.dataset.page !== v);
     for (const b of Array.from(this.root.querySelectorAll<HTMLElement>('.fd-home-nav-item[data-v]'))) setClass(b, 'is-active', b.dataset.v === v);
+    this.syncBack();
   }
 
   open(): void {
     const was = this.isOpen;
     setHidden(this.root, false);
+    document.querySelector('#app > .fd-app')?.setAttribute('inert', '');
     document.body.classList.add('nm-home');
     document.title = 'formdeck';
     void this.load();
-    if (!was) this.hooks.onVisible?.(true);
+    if (!was) { this.syncBack(); this.backBtn.focus({ preventScroll: true }); this.hooks.onVisible?.(true); }
   }
 
   close(): void {
@@ -492,13 +520,35 @@ export class Home {
     this.closeMenu();
     this.askClose();
     this.clearSelection();
+    document.querySelector('#app > .fd-app')?.removeAttribute('inert');
     document.body.classList.remove('nm-home');
     if (was) this.hooks.onVisible?.(false);
   }
 
   get isOpen(): boolean { return !this.root.hidden; }
 
-  setOpenDecks(list: Array<{ id: string; title: string }>): void {
+  private backPlan(): { run: (() => void) | null; title: string } {
+    const deck = this.openList.find((d) => d.active) ?? this.openList[this.openList.length - 1];
+    const keys = formatKeys('Alt+Left');
+    if (deck) return { run: () => this.hooks.openDeck(deck.id), title: `Back to ${deck.title.trim() || 'Untitled deck'} (${keys})` };
+    if (!this.decks.length) return { run: null, title: 'Nothing to go back to: no deck is open and your library is empty' };
+    if (this.view === 'recent') return { run: null, title: 'Nothing to go back to: no deck is open and you are already looking at your decks' };
+    return { run: () => this.show('recent'), title: `Show your decks (${keys})` };
+  }
+
+  private syncBack(): void {
+    const plan = this.backPlan();
+    setTitle(this.backBtn, plan.title);
+    const off = String(!plan.run);
+    if (this.backBtn.getAttribute('aria-disabled') !== off) this.backBtn.setAttribute('aria-disabled', off);
+  }
+
+  private goBack(): void { this.backPlan().run?.(); }
+
+  setOpenDecks(list: Array<{ id: string; title: string; file?: string; active?: boolean }>): void {
+    this.openList = list;
+    this.syncBack();
+    this.adopt(list);
     const group = this.root.querySelector('.fd-home-open') as HTMLElement;
     setHidden(group, !list.length);
     patchList(group.querySelector('.fd-home-open-list') as HTMLElement, list, {
@@ -511,6 +561,24 @@ export class Home {
       },
       update: (node, d) => setText(node.querySelector('.fd-home-open-name'), d.title.trim() || 'Untitled deck'),
     });
+  }
+
+  private adopt(list: Array<{ id: string; title: string; file?: string }>): void {
+    for (const d of list) {
+      const known = this.decks.find((x) => x.id === d.id);
+      if (!known) continue;
+      const title = d.title.trim() || 'Untitled deck';
+      const file = d.file ?? known.file ?? '';
+      if (known.title === title && (known.file ?? '') === file) continue;
+      known.title = title;
+      known.file = file || null;
+      for (const grid of [this.recentGrid, this.recentGridFull]) {
+        const card = grid.querySelector<HTMLElement>(`[data-deck="${CSS.escape(d.id)}"]`);
+        if (!card) continue;
+        setText(card.querySelector('.fd-card-name'), title);
+        setTitle(card, file ? `${title}\n${file}` : title);
+      }
+    }
   }
 
   private renderTemplates(): void {
@@ -549,6 +617,7 @@ export class Home {
     };
     const update = (n: HTMLElement, d: DeckSummary): void => {
       setText(n.querySelector('.fd-card-name'), d.title);
+      setTitle(n, d.file ? `${d.title}\n${d.file}` : d.title);
       const r = d.review ?? {};
       const total = d.slides;
       const status = !d.reviewOn ? '' : total && r.approved === total ? 'Approved' : r.changes ? 'Changes' : r.review ? 'In review' : '';
@@ -562,6 +631,7 @@ export class Home {
     patchList(this.recentGridFull, pinnedFirst(this.decks), { key: (d) => d.id, create: make, update });
     const none = this.recentGrid.querySelector<HTMLElement>('.fd-card.is-empty');
     if (none) setHidden(none, recent.length > 0);
+    this.syncBack();
   }
 }
 

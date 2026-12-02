@@ -54,6 +54,7 @@ export class PopupMenu {
   private aim = 0;
   private from: Pt | null = null;
   private floor: number | null = null;
+  private back: HTMLElement | null = null;
   onClose: (() => void) | null = null;
 
   constructor(private readonly commands: Commands, private readonly parent: PopupMenu | null = null, standalone = false) {
@@ -64,6 +65,17 @@ export class PopupMenu {
     this.panel.addEventListener('contextmenu', (e) => e.preventDefault());
     this.list.addEventListener('scroll', () => { if (this.list.scrollTop !== this.subTop) this.closeSub(); this.showMore(); }, { passive: true });
     if (standalone) document.addEventListener('pointerdown', (e) => { if (this.isOpen && !this.contains(e.target as Node)) this.close(); }, true);
+    if (standalone) window.addEventListener('keydown', (e) => this.escape(e), true);
+  }
+
+  private escape(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || !this.isOpen) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (this.openSub?.isOpen) { this.closeSub(); return; }
+    const back = this.back;
+    this.close();
+    if (back?.isConnected) back.focus({ preventScroll: true });
   }
 
   get isOpen(): boolean { return !this.panel.hidden; }
@@ -138,6 +150,7 @@ export class PopupMenu {
   }
 
   openAt(x: number, y: number, below = false): void {
+    if (this.panel.hidden) { const a = document.activeElement; this.back = a instanceof HTMLElement && a !== document.body && !this.panel.contains(a) ? a : null; }
     const floor = below ? y : barFloor();
     this.floor = floor;
     this.refresh();

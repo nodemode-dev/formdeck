@@ -6,7 +6,7 @@ import { clone, layoutKeeps, pairIds, reid, resolvedFrame, uniqueLayoutId } from
 import { remapCopies } from './connectors';
 
 export interface Carry { media: Record<string, MediaInfo>; components: Record<string, Component>; namedStyles: Record<string, NamedTextStyle>; namedColors: Record<string, NamedColor> }
-export interface ElementsClip { kind: 'elements'; deck: string; items: SlideElement[]; carry: Carry; size?: { w: number; h: number } }
+export interface ElementsClip { kind: 'elements'; deck: string; items: SlideElement[]; carry: Carry; size?: { w: number; h: number }; picture?: { w: number; h: number } }
 export interface SourceClip { theme: Theme; masters: Record<string, Master>; layouts: Record<string, Layout>; carry: Carry }
 export interface SlidesClip { kind: 'slides'; deck: string; items: Slide[]; carry: Carry; layouts: Record<string, { name: string; semantic?: string | null }>; frames: Record<string, Record<string, Frame>>; size?: { w: number; h: number }; source?: SourceClip }
 
@@ -174,6 +174,14 @@ export function getClip(): Clip | null {
   } catch { shared = null; }
   if (shared && typeof shared.at === 'number' && (!held || shared.at > held.at)) held = shared.clip ? shared : null;
   return held?.clip ?? null;
+}
+
+let leftAt = 0;
+if (typeof window !== 'undefined') window.addEventListener('blur', () => { leftAt = Date.now(); });
+
+export function clipMayBeStale(): boolean {
+  getClip();
+  return !held || leftAt >= held.at;
 }
 
 export function carryOf(deck: Deck, items: unknown): Carry {

@@ -3,7 +3,8 @@ import { chain, colorCss, levelStyle, masterOf } from '../engine/resolve';
 import { BUNDLED_FONTS, SIZE_PRESETS, ensureFont, loadSystemFonts } from '../render/fonts';
 import { fitScaleOf } from '../render/text';
 import type { Commands } from '../ui/commands';
-import { el, setClass, setDisabled, setHidden, setText, setValue, setStyleVar } from '../ui/dom';
+import { el, setClass, setDisabled, setHidden, setText, setValue } from '../ui/dom';
+import { paintSwatch } from '../ui/colorpop';
 import { enhanceSelect } from '../ui/dropdown';
 import { KeyTips } from '../ui/key-tips';
 import { icon } from '../ui/icons';
@@ -27,6 +28,9 @@ import { registerHeaderFooter } from './header-footer';
 import { RibbonGalleries } from './ribbon-galleries';
 import { CROP_SHAPES, CropTool, registerCropCommands } from './crop-tool';
 import { PICTURE_EFFECTS_MENU, SHAPE_EFFECTS_MENU, registerEffectCommands } from './shape-effects';
+import { registerRemoveBgCommands } from './remove-bg';
+import { bgSplit, registerBgCommands, schemesButton, variantsGallery } from './slide-bg-menu';
+import { autoAdvanceSecondsSlot, autoAdvanceToggleSlot } from '../present/auto-advance';
 
 type Ctx = 'slide' | 'text' | 'shape' | 'image' | 'table' | 'chart' | 'multi' | 'none';
 
@@ -77,8 +81,8 @@ function ribbonTabs(): TabDef[] {
       G('media', 'Media', L('insert-media', 'Video or Audio'), L('insert-camera', 'Camera')),
     ] },
     { id: 'design', label: 'Design', groups: [
-      G('themes', 'Themes', L('apply-template', 'Template')),
-      G('customize', 'Customize', L('slide-size', 'Slide Size'), L('format-background', 'Format Background')),
+      G('themes', 'Themes', L('apply-template', 'Template'), S('design-variants'), S('design-colours')),
+      G('customize', 'Customize', S('slide-bg'), L('slide-size', 'Slide Size'), L('format-background', 'Format Background')),
       G('master', 'Master', L('view-master', 'Slide Master')),
       G('designer', 'Crafter', L('design-ideas', 'Crafter Ideas')),
     ] },
@@ -95,7 +99,7 @@ function ribbonTabs(): TabDef[] {
       G('narration', 'Narration', R([T('clear-narration-current', 'Clear Narration on Slide')], [T('clear-narration-all', 'Clear Narration on All')])),
     ] },
     { id: 'slideshow', label: 'Slide Show', groups: [
-      G('start', 'Start Slide Show', L('present-start', 'From Beginning'), L('present-current', 'From Current Slide'), L('presenter-view', 'Presenter View'), L('custom-shows', 'Custom Slide Show')),
+      G('start', 'Start Slide Show', L('present-start', 'From Beginning'), L('present-current', 'From Current Slide'), L('presenter-view', 'Presenter View'), L('custom-shows', 'Custom Slide Show'), R([S('aa-toggle')], [S('aa-secs')])),
       G('setup', 'Set Up', L('show-setup', 'Set Up Slide Show'), L('hide-slide', 'Hide Slide'), L('rehearse-timings', 'Rehearse Timings', { icon: 'record' }), L('rehearse-coach', 'Speech Rehearsal', { icon: 'captions' }),L('subtitle-settings', 'Subtitle Settings', { icon: 'captions' })),
       G('monitors', 'Monitors', R([T('use-presenter-view', 'Use Presenter View')])),
       G('record', 'Record', L('record-start', 'Record from Beginning', { icon: 'record' }), L('record-current', 'Record from Current', { icon: 'record' }), M('clear-rec', 'delete', 'Clear', ['clear-timing-current', 'clear-timing-all', '-', 'clear-narration-current', 'clear-narration-all'])),
@@ -136,6 +140,7 @@ function ribbonTabs(): TabDef[] {
       arrangeGroup(),
     ] },
     { id: 'picfmt', label: 'Picture Format', ctx: true, groups: [
+      G('background', 'Background', L('remove-background', 'Remove Background'), R([T('restore-background', 'Restore Background')])),
       G('adjust', 'Adjust', L('replace-image', 'Change Picture'), L('edit-image-ai', 'Edit with AI', { icon: 'ai' }), R([T('compress-pictures', 'Compress Pictures')], [T('picture-reset', 'Reset Picture')], [T('picture-reset-size', 'Reset Picture & Size')])),
       G('styles', 'Picture Styles', A('line', 'pen', 'Picture Border', { swatch: true }), M('picfx', 'effects', 'Picture Effects', PICTURE_EFFECTS_MENU)),
       G('size', 'Size', L('crop', 'Crop'), M('cropto', 'shapes', 'Crop to Shape', CROP_SHAPES.map(([g]) => `crop-shape-${g}`)), M('cropratio', 'shapes', 'Aspect Ratio', ['crop-aspect-1-1', '-', 'crop-aspect-2-3', 'crop-aspect-3-4', 'crop-aspect-4-5', 'crop-aspect-9-16', '-', 'crop-aspect-3-2', 'crop-aspect-4-3', 'crop-aspect-5-4', 'crop-aspect-16-9', 'crop-aspect-16-10']), R([T('crop-fill', 'Fill')], [T('crop-fit', 'Fit')])),
@@ -269,6 +274,8 @@ export class Toolbar {
     registerCropCommands(commands, E, this.crop);
     registerEffectCommands(commands, E);
     registerHeaderFooter(commands, E);
+    registerRemoveBgCommands(commands, E);
+    registerBgCommands(commands, E);
   }
 
   hooks: { color: (kind: 'text' | 'hl' | 'fill' | 'line', anchor: HTMLElement) => void; shapes: (anchor: HTMLElement) => void } | null = null;
@@ -308,6 +315,8 @@ export class Toolbar {
         'tr-duration': () => this.galleries.transitionDuration(), 'tr-after': () => this.galleries.transitionAfter(),
         'an-duration': () => this.galleries.animationDuration(), 'an-delay': () => this.galleries.animationDelay(),
         'addins-bar': () => addinBar(),
+        'aa-toggle': () => autoAdvanceToggleSlot(), 'aa-secs': () => autoAdvanceSecondsSlot(),
+        'slide-bg': () => bgSplit(() => this.ed), 'design-colours': () => schemesButton(() => this.ed), 'design-variants': () => variantsGallery(() => this.ed),
       },
       act: (a, anchor) => this.act(a, anchor),
       after: () => this.sync(),
@@ -575,7 +584,7 @@ export class Toolbar {
   }
 
   private paint(name: string, css: string, scope?: string): void {
-    for (const root of this.roots()) for (const n of Array.from(root.querySelectorAll<HTMLElement>(`${scope ?? ''}[data-act="${name}"]`))) setStyleVar(n, '--swatch', css);
+    for (const root of this.roots()) for (const n of Array.from(root.querySelectorAll<HTMLElement>(`${scope ?? ''}[data-act="${name}"]`))) paintSwatch(n, css);
   }
 
   private roots(): HTMLElement[] {

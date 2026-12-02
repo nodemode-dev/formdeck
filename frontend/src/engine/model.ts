@@ -66,7 +66,7 @@ export interface ShapeElement extends ElementBase {
 }
 export interface Model3d { src: string; rot?: [number, number, number]; zoom?: number; pan?: [number, number] }
 export interface ImageElement extends ElementBase {
-  type: 'image'; src: string; model?: Model3d; crop?: { l: number; t: number; r: number; b: number }; fit?: 'cover' | 'contain' | 'stretch';
+  type: 'image'; src: string; bgRemoved?: { orig: string; cut: string }; model?: Model3d; crop?: { l: number; t: number; r: number; b: number }; fit?: 'cover' | 'contain' | 'stretch';
   focus?: [number, number]; mask?: string; adj?: Record<string, number>; line?: Line | null; effects?: Effects;
   adjust?: { brightness?: number; contrast?: number; saturation?: number; grayscale?: boolean; blur?: number };
 }

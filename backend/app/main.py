@@ -14,6 +14,7 @@ from app.core import config
 from app.core.local_guard import LocalGuard
 from app.core.window_key import WindowKeyGuard
 from app.routers import addins, ai_images, captions, chat, commands, decks, exports, extensions, intake, live, mcp, media, share, stock, system, terminal, workbooks
+from app.routers import background
 from app.services import claude_code, relay
 from app.services import share as sharing
 from app.services import terminal as terminals
@@ -68,6 +69,7 @@ app.include_router(share.router)
 app.include_router(system.router, prefix="/api")
 app.include_router(decks.router, prefix="/api")
 app.include_router(media.router, prefix="/api")
+app.include_router(background.router, prefix="/api")
 app.include_router(intake.router, prefix="/api")
 app.include_router(exports.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")

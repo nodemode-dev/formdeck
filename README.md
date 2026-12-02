@@ -8,7 +8,7 @@
   with an MCP server so an agent can draft a deck from your material. Local-first, no account.</p>
 
 <p align="center">
-  <img alt="version 0.47.0" src="https://img.shields.io/badge/version-0.47.0-eef0f4?style=flat-square">
+  <img alt="version 0.49.0" src="https://img.shields.io/badge/version-0.49.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
@@ -38,7 +38,7 @@
     <td width="25%" valign="top"><h3>Start from material</h3>Drop notes, PDFs, spreadsheets and pictures, pick a template, and get a drafted deck in seconds.</td>
     <td width="25%" valign="top"><h3>Works with PowerPoint</h3>Open and save .pptx and .potx, and exchange OpenDocument .odp, with a report of what changed.</td>
     <td width="25%" valign="top"><h3>Present anywhere</h3>Presenter view with notes and timer, twelve transitions, pen and laser, and live sharing on your network.</td>
-    <td width="25%" valign="top"><h3>Agent-ready</h3>The same editor from the window, the command line and an MCP server with 33 tools.</td>
+    <td width="25%" valign="top"><h3>Agent-ready</h3>The same editor from the window, the command line and an MCP server with 34 tools.</td>
   </tr>
 </table>
 
@@ -77,8 +77,8 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h4>Editing</h4>Slide Master with several masters · Text Art · equations in LaTeX · merge shapes · freeform drawing · connectors · tables · charts · video and audio · motion paths</td>
-    <td width="33%" valign="top"><h4>Presenting and review</h4>Zoom Slider · Speech Rehearsal · custom shows · kiosk mode · comments with replies · review status · version compare · Check Deck</td>
+    <td width="33%" valign="top"><h4>Editing</h4>Slide Master with several masters · Text Art · equations in LaTeX · merge shapes · freeform drawing · connectors · tables · charts · video and audio · motion paths · colour opacity · one-click slide backgrounds · Remove Background on pictures · Copy Slide as Picture · paste or drag pictures from websites · a side panel you can reorder and resize</td>
+    <td width="33%" valign="top"><h4>Presenting and review</h4>Zoom Slider · Speech Rehearsal · Auto-advance (off until you turn it on) · custom shows · kiosk mode · comments with replies · review status · version compare · Check Deck</td>
     <td width="33%" valign="top"><h4>Formats</h4>Opens: .fdec · .pptx · .potx · .ppsx · .pptm · .odp · Saves: .pptx · .odp · PDF · PNG · MP4 · WebM · GIF · Native: <code>.fdec</code></td>
   </tr>
 </table>
@@ -87,7 +87,7 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 
 ## Built for agents
 
-33 MCP tools drive the same engine as the window: ingest, draft, build, render, lint and edit.
+34 MCP tools drive the same engine as the window: ingest, draft, build, render, lint and edit.
 
 ```sh
 ./formdeck agents install    # writes .mcp.json, .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
@@ -95,6 +95,8 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 ./formdeck cli list          # the editor's command catalogue; run needs the window open and counts as an outside agent (it asks there)
 ./formdeck mcp               # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
 ```
+
+The agent dock opens on Claude Code by default (a shell with the install command when Claude Code is not installed) and has its own button at the top right, beside the gear, and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
 
@@ -108,7 +110,7 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 - **Window:** vanilla TypeScript and Vite, with an inline-SVG icon set and no UI framework.
 - **Desktop:** a Tauri 2 shell around the same window, with the engine frozen as a sidecar.
 - **Format:** `.fdec` is a package around `deck.json`, documented in [`docs/FORMAT.md`](docs/FORMAT.md).
-- **Size, in lines:** about 45,300 of TypeScript, 2,800 of CSS, 26,700 of Python, 800 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
+- **Size, in lines:** about 48,200 of TypeScript, 3,000 of CSS, 27,600 of Python, 800 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
 - **Tested:** pytest suites in `backend/tests` and a browser window test in `frontend/tests`.
 
 ## Download

@@ -1,0 +1,10 @@
+[
+"Auto-advance",
+"Advance to the next step automatically after a number of seconds",
+"Seconds between steps when Auto-advance is on (1 to 600)",
+"Seconds",
+"Time left before the next step",
+"Auto-advance on",
+"Auto-advance off",
+"Auto-advance on or off"
+]

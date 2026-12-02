@@ -18,4 +18,5 @@
 .fd-tfx-panel .fd-tfx-sub { margin-top: 6px; }
 .fd-tfx-panel .fd-tfx-rot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
 .fd-tfx-panel .fd-tfx-swatch { width: 14px; height: 14px; border-radius: 3px; background: var(--swatch, transparent); box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.5); }
+.fd-tfx-panel .fd-tfx-swatch.is-translucent { background: linear-gradient(var(--swatch), var(--swatch)), repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 6px 6px; }
 .fd-tfx-panel .fd-tfx-warp-name { overflow: hidden; color: var(--text-secondary); font-size: var(--fd-12); text-overflow: ellipsis; white-space: nowrap; }

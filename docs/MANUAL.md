@@ -53,7 +53,8 @@ The package registers .fdec, .fsld, .pptx and .odp files with formdeck. Uninstal
 Home opens when no deck is open, and from the formdeck mark in the title bar or File > Home (Alt+Mod+H).
 
 - **Start** greets you with three ways in: Choose files (opens the material dialog), Paste text (notes, a brief, an outline or a slide script, sent to the same dialog as `pasted.md`) and Use your agent (the Agents dialog). Open file and Blank deck sit at the top right. Below are your recent decks and the template gallery.
-- **Recent decks** lists everything in the library, newest first. Decks save as you work. The side panel also lists the decks you have open in this window; click one to go back to it.
+- **Back to decks** sits at the top of Home, above its title. It returns to the deck you came from (the one that was active, or the last one open in this window); Alt+Left does the same, and so does Esc when nothing on Home is selected or open. With no deck open it shows your list of decks instead, and when there is nothing to go back to (no deck is open and the library is empty, or you are already looking at your decks) the button is dimmed and its tooltip says why. Home puts the keyboard focus on it when it opens, so Enter goes back at once.
+- **Recent decks** lists everything in the library, newest first. A card shows the deck's current name and, in its tooltip, the file it is saved to; both follow Save and Save As at once. Decks save as you work. The side panel also lists the decks you have open in this window; click one to go back to it.
 - **Templates** shows all templates with category chips and a search box. Click one to name the deck and Use template, or download it as .pptx or .potx.
 - **Claude Code, Codex, Cursor** opens the Agents dialog; **Local only** is a reminder that decks stay on this computer; **Preferences** opens Preferences.
 
@@ -94,7 +95,7 @@ Imported templates live in `Templates/<id>/template.json` in the library.
 
 ## The editor
 
-The window has a title bar (menus, the deck title, undo and redo, panel toggles, Agents, Comment, Export and Present), a toolbar that changes with the selection, the slides panel on the left, the slide in the middle with speaker notes under it, the properties panel on the right and a status bar (slide number, save state, agent activity, a hint, the view switcher and zoom).
+The window has a title bar (menus, the deck title, undo and redo, panel toggles, Agents, Comment, Export and Present), a toolbar that changes with the selection, the slides panel on the left, the slide in the middle with speaker notes under it, the properties panel on the right and a status bar (slide number, save state, agent activity, a hint, Follow agent, Notes, the view switcher and zoom).
 
 ### Menus
 
@@ -102,16 +103,16 @@ The window has a title bar (menus, the deck title, undo and redo, panel toggles,
 | --- | --- |
 | File | Home, New Deck, Open, New Window, Move Deck to New Window, Close Tab, Close Other Tabs, Save, Save As, Save a Copy in Library, Save Version, Save as Template, Export (PowerPoint, PowerPoint Template, OpenDocument Presentation, PDF, Pictures, formdeck file, Publish as Web Page, Video, Animated GIF, Outline as Text, Outline as Rich Text), Share Deck, Print or Save as PDF, Options (Preferences, Customize the Ribbon, Customize Quick Access Toolbar), Delete Deck |
 | Edit | Undo, Redo, Undo Agent Turn, Cut, Copy, Paste, Paste with Source Formatting, Duplicate, Delete, Select All, Find and Replace |
-| View | Normal, Slide Sorter, Outline, Slide Master, zoom, Ruler, Gridlines, Guides, Grid and Guides, show or hide the slides panel, properties panel and speaker notes, Next Tab, Previous Tab, Terminal, Claude Code, Chat with Claude, Find a Command, Player in Editor, Macros, Ribbon Options |
+| View | Normal, Slide Sorter, Outline, Slide Master, zoom, Ruler, Gridlines, Guides, Grid and Guides, show or hide the slides panel, properties panel and speaker notes, Next Tab, Previous Tab, Agent Dock, Claude Code, Chat with Claude, Find a Command, Player in Editor, Macros, Ribbon Options, Follow Agent, Reset Panel Layout |
 | Insert | New Slide, Duplicate Slide, Text Box, Picture, Video or Audio, Shapes, Line, Arrow, Connector, Freeform and Scribble, Table, Table (rows, columns, merge, split, distribute, header and banded rows), Chart, Text Art, Equation, Icons, Slides from PDF Pages, Link, New Comment |
 | Format | Bold, Italic, Underline, Strikethrough, Superscript, Subscript, All Caps, Small Caps, font size up and down, Clear Formatting, alignment, bullets, numbering, list levels, vertical alignment, Fill Colour, Outline Colour, Text Effects, Transform Text, Clear Text Effects, Alt Text, Edit Points, Merge Shapes (Union, Combine, Fragment, Intersect, Subtract), media Playback (Trim, Poster Frame), Table Style, Table Borders |
-| Slide | New, Duplicate, Delete, Hide Slide, Layout (grouped by master), Reset Slide, Format Background, Change Template, Slide Size, Add Section, Rename Section; in Master view also Insert Slide Master, Insert Slide Master from Template, Duplicate, Delete and Preserve Master |
+| Slide | New, Duplicate, Delete, Hide Slide, Layout (grouped by master), Reset Slide, Format Background (also Slide Background, Apply Background to All Slides and Reset Background in Find a Command), Change Template, Slide Size, Add Section, Rename Section; in Master view also Insert Slide Master, Insert Slide Master from Template, Duplicate, Delete and Preserve Master |
 | Arrange | order, align, distribute, flip, rotate, Group, Ungroup, Lock, Selection Pane |
 | Review | Spelling, Language, Check Deck, Activity, Compare, Mark Ready for Review, Approve Slide, Request Changes, Back to Draft, New Comment, Start from Your Material, Agents and MCP |
 | Present | From Beginning, From Current Slide, Presenter View, Custom Shows, Set Up Show, Record, Clear timings and narration |
 | Help | formdeck Help, Keyboard Shortcuts, Show Key Tips, Demos (three finished decks that open in the app: Worlds Beyond, Why We Keep Going Back and Mill Street Roastery), Preferences |
 
-Right-click a slide thumbnail, an object or the empty slide for the matching short menu. The thumbnail menu also holds Copy, Paste, Paste with Source Formatting and Copy Slides To (see Copying and pasting between decks).
+Right-click a slide thumbnail, an object or the empty slide for the matching short menu. The thumbnail menu also holds Copy, Paste, Paste with Source Formatting and Copy Slides To (see Copying and pasting between decks). Esc closes any right-click menu (a submenu first) and puts the keyboard focus back where it was, so after a thumbnail's menu the arrow keys carry on from that slide.
 
 ### Deck tabs and windows
 
@@ -152,6 +153,8 @@ Copy, Cut and Paste work on objects and on slides, inside a deck, between two de
 
 **Slides.** Paste puts the slides after the current slide, selects them, and is one undo step. In another deck each pasted slide takes that deck's own look: formdeck picks the layout with the same name and kind, otherwise the same kind, otherwise the same name, otherwise the deck's content layout, the way PowerPoint's default paste uses the destination theme. A placeholder that the new layout has no place for keeps the frame it had. Pictures, video, audio, fonts, components, named text styles and named colours that the slides use come along. Animations, connectors and links between the pasted slides follow the new copies; a link to a slide that stays behind in the other deck is removed. Duplicate keeps animations too, and a copied diagram stays a diagram you can edit.
 
+**Copy Slide as Picture** (Edit menu, the thumbnail's right-click menu and Alt+Mod+C) copies the current slide, or the selected slides, as a picture instead of as slides. It is its own command, so Copy, Cut and Paste keep their meaning. formdeck draws each slide at its real size, at twice its pixel size so it stays sharp, and puts a PNG on the system clipboard, so you can paste it into another app. It also keeps the picture in formdeck's own clipboard: Paste (Mod+V) on a slide places it as a picture, one undo step, centred on the slide and scaled down only if it has to fit. With several slides selected the pictures are pasted as a cascade, a little offset from each other, in slide order. The system clipboard holds one picture, the first slide, because that is all most apps accept; formdeck's own clipboard keeps them all. If the browser or the system does not let formdeck reach its clipboard, a note says the picture is available inside formdeck only. The picture is a copy of how the slide looks now: it does not change when the slide does, and its alt text names the slide and the deck. Paste also takes a picture copied in another app: after you come back to the window, Mod+V places the picture from the system clipboard on the current slide, as one undo step (the browser may ask permission to read the clipboard the first time).
+
 **Copy Slides To.** Right-click the selected slides in the slides panel and choose Copy Slides To, then pick another open deck by its title. The slides are added at the end of that deck, with the same rules as Paste. The list names the other decks you have open in this window.
 
 **A deck of another slide size.** When the source and the destination are different sizes (for example a 16:9 slide pasted into a 4:3 deck) formdeck scales everything pasted by the same amount, as large as fits, and centres it, so nothing hangs off the slide. Positions and sizes, text sizes and spacing, line widths, shadows, glows, table sizes and motion paths are scaled together; proportions such as crop, opacity and percentage line spacing stay as they were. Equal sizes are pasted unchanged. This applies to slides, to objects, and to Copy Slides To.
@@ -184,7 +187,7 @@ Insert > Shapes (or the toolbar) opens the shape gallery in PowerPoint's groups 
 - **Edit Points** (right-click a shape, or Format > Edit Points): drag a point to move it or a round handle to bend the curve beside it, click the outline to add a point, and press Delete (or Mod-click a point) to remove one. Right-click a point to make it smooth, straight or a corner, or the outline to add a point or open or close the path. Esc or a click elsewhere finishes. A standard shape becomes a freeform the first time you edit its points.
 - **Connectors** (the Lines group, or Insert > Connector: straight, elbow and curved, each with or without an arrow): drag from one shape to another. Blue dots show where the line can attach and the end snaps to the nearest; a glued end shows a green handle. Move, resize, rotate or flip a shape and its connectors follow. Drag an end away from a shape to detach it, and the yellow handle of an elbow connector to move its middle segment. Connectors stay glued in PowerPoint files.
 
- Fill Colour and Outline Colour offer the theme colours with their tints and shades, standard colours, a custom colour and No fill or No outline. Double-click a shape to type in it. The Effects section of the Format tab adds a shadow (Soft, Below, Hard, Long), a glow (Small, Medium, Large), a reflection (Tight, Half, Full) or soft edges to shapes and pictures.
+ Fill Colour and Outline Colour offer the theme colours with their tints and shades, standard colours, a custom colour and No fill or No outline. The colour picker also has an Opacity row (a slider from 0 to 100 and a percent field, over a checkerboard preview) and a Recent row of the last colours you used, each with its opacity. A translucent fill, outline, text colour or highlight keeps its opacity in .pptx files, PDF and PNG; a picker opened on a selection starts at the colour and opacity it already has. Double-click a shape to type in it. The Effects section of the Format tab adds a shadow (Soft, Below, Hard, Long), a glow (Small, Medium, Large), a reflection (Tight, Half, Full) or soft edges to shapes and pictures.
 
 **Merge Shapes** (Format > Merge Shapes, or right-click with two or more shapes selected): the first shape you click decides the result's colour and outline. Union joins them into one outline; Combine joins them but cuts out where they overlap; Fragment splits them into separate pieces along every edge; Intersect keeps only the overlap; Subtract cuts the other shapes out of the first one. The result is a freeform you can resize or reshape with Edit Points, and Undo takes it back in one step. Pictures, lines, connectors and groups are not merged.
 
@@ -197,6 +200,10 @@ Insert > 3D Models places a .glb file (or a .gltf with everything inside it; sav
 ### Pictures
 
 Insert > Picture, drop, or paste a picture. In the Format tab: Fit (Fill, Fit, Stretch), Shape (Square, Round, Circle), Grayscale, Brightness, Contrast, Saturation, Blur, Crop (a percentage off each side), Reset picture and Alt text. Replace Picture keeps the frame and swaps the file. Animated GIFs play on the slide and in the show. Picture Format > Crop works on the slide as in PowerPoint: drag the black handles to trim and drag the picture to move it inside the frame, then press Enter or click outside (Esc cancels); Fill, Fit and Crop to Shape sit beside it.
+
+**Pictures from websites.** Copy Image on a web page, a copied selection that holds a picture, or the picture's address pasted as text all paste as a picture on the current slide (Mod+V with the slide, not a text box, in focus). A picture dragged from a browser window onto the slide lands where you drop it. formdeck takes the largest size the page offers, and one paste or drop is one undo step. A web address is fetched by the formdeck engine on your computer: only http and https addresses work, the picture must be 64 MB or smaller, and addresses that point to your own computer or to reserved networks are refused (computers on your own network are allowed, so pictures on an intranet page paste). When the page refuses or the address is not a picture, a note names the website and says why. Pasting a link that is not a picture does nothing. In the desktop app a picture dragged from a browser window into the app does not reach formdeck yet: copy it and paste it instead.
+
+**Remove Background** (Picture Format, in the Adjust group, or the picture's right-click menu) makes the background of the selected picture transparent and keeps its subject. It runs on this computer with a small cut-out model, U2-Net (Apache-2.0, a one-time download of about 176 MB checked against a fixed checksum), so the picture never leaves your computer and later runs work offline. The first time, formdeck asks before it downloads; Download starts it, with a percentage, and Not Now leaves the picture alone. While it works the picture shows its progress with the time so far; Esc, or Cancel Remove Background, stops it and leaves the picture as it was. The result keeps the picture's place, size, crop, shape and effects, replaces the picture's file as one undo step. **Restore Background** (same places) brings the original back, and the original stays in the deck for it. It works on PNG, JPEG, WebP, GIF, BMP and TIFF pictures; if the model finds no clear subject, the picture is left as it was and a note says so. Preferences > Editing > Pictures shows whether the model is installed, with Install (Cancel while it downloads) and Remove, and says if this engine cannot run it. Agents can do the same with the `remove_background` tool. This is separate from Edit with AI, which asks an image service to change a picture.
 
 **Stock Images** (Insert > Stock Images) searches free photos and illustrations from Openverse. Filters choose the licence (by default only pictures you may use commercially and change), the shape and the kind; select one or more and press Insert. Each picture keeps its credit (title, creator and licence) in its alt text, as an Image credit line in the slide notes and in the deck's media list; CC BY licences require that credit wherever the slide is shown. Searching needs an internet connection; formdeck's engine makes the requests, so the window never talks to the service directly.
 
@@ -228,7 +235,7 @@ Insert > Diagram (or the toolbar button) opens a gallery of list, process, cycle
 
 Insert > Video or Audio places an MP4, WebM or audio file. Select it and open the Playback section on the Format tab. Trim opens the trim dialog: drag the start and end handles or type the times, click or drag on the timeline to move the playhead, use the frame buttons or the arrow keys to step one frame (Shift steps one second), and press play to check the result; Add bookmark marks the current time. Back in the panel, set Fade in and Fade out in seconds and pick a volume (Low, Medium, High or Mute). Under Start, choose whether the clip plays in the click sequence, automatically when the slide appears, or when it is clicked, then tick Play full screen, Hide while not playing, Loop until stopped or Rewind after playing as needed. In the show, Alt+End and Alt+Home jump between bookmarks.
 
-**Poster frame**: with a video selected, choose Current frame... under Poster frame, find the frame you want and choose Use this frame; Picture... uses an image file instead, and Reset goes back to the first frame. The poster shows on the slide, in thumbnails and exports, and in the show until the video plays. A video you add gets its second frame as its poster, so a black or faded first frame does not jump at the start (Preferences > Video and Audio turns this off).
+**Poster frame**: with a video selected, choose Current frame... under Poster frame, find the frame you want and choose Use this frame; Picture... uses an image file instead, and Reset goes back to the first frame. The poster shows on the slide in the editor, in thumbnails, in the slide show and in Presenter View until the video plays. After a video ends, the poster comes back if Rewind after Playing is on, and otherwise the last frame stays; the poster is back whenever a slide is shown again. A video with no poster shows its first frame, and PNG, PDF, Copy Slide as Picture and .pptx export use that first frame for it; a poster you chose is what .pptx keeps as the video's picture and what opens again from a .pptx. A video you add gets its second frame as its poster, so a black or faded first frame does not jump at the start (Preferences > Video and Audio turns this off).
 
 **Video player in the editor**: Video Playback > Video Player > In Editor (also in the View menu) shows each video's own play, pause and seek controls on the slide, so you can watch a clip while editing. While it is on, videos cannot be moved or edited, the In Editor button turns the warning colour and a warning sits right of the Video Playback tab, which stays open; click the warning, or double-click a video, to turn the player off. With the player off, Shift and double-click a video turns it on.
 
@@ -253,9 +260,30 @@ Two tab groups, each collapsible:
 - **Review**: the slide's status (Draft, Review, Changes, Approved), the open comments with their replies, a Reply box under each comment, Resolve, and a box to post a comment (Enter posts).
 - **Agent**: the switch that lets outside agents edit, Copy a prompt for your agent, and an Activity list of recent agent steps.
 
+**Arranging the panel.** The groups of tabs stack in a column, and you can put them in the order you work in.
+
+- **Move a group.** Drag a group by its grip (the dotted handle at the left of its header) or by the bare part of the header, up or down the panel. A line labelled Move here shows where it will land. Esc cancels the drag.
+- **From the keyboard.** With a group's grip or one of its tabs focused, Alt+Up moves the group up one place and Alt+Down moves it down one. Right-click a group's header for Move Panel Group Up and Move Panel Group Down, which are also in Find a Command.
+- **Put tabs together, or apart.** Drop a tab on another group's header and it joins that group as a tab; pull a tab out of a group of several into a gap and it becomes a group of its own (the line then says New group).
+- **It is remembered.** The order, the groups you made and where each tab lives are kept for you and come back when you reopen formdeck. View > Reset Panel Layout (also in the header's right-click menu) puts every tab and group back as it came.
+
+- **Resize the groups.** A thin line sits between each two open groups. Drag it to share height between those two groups; the groups around them keep their size, and each group stays tall enough for its header and one row. With the line focused, Up and Down move it 16 pixels (Shift: 64), and Home and End take the upper or lower group to its smallest. Double-click the line to give that pair its default split again. Heights are kept for you like the order, and a minimised group has no line. View > Reset Panel Layout resets the heights too.
+
+Selection Pane (Alt+F10) and the Animation pane open the tab wherever you moved it, and Minimise and Expand work on any group.
+
 ### Slide size and background
 
 Slide > Slide Size offers Widescreen 16:9, Google Slides 16:9, Standard 4:3, 16:10, A4 landscape and portrait, Letter, Square and Story 9:16, or a custom size in inches, centimetres or points; Scale content resizes everything to the new size, Keep size leaves it. Slide > Format Background sets a solid colour, a two-colour linear or radial gradient, a picture (Fill, Fit, Stretch or Tile, with transparency) or a pattern, and can hide the layout's background graphics.
+
+**Background in one or two clicks.** You do not need the Format Background pane for a plain colour.
+
+- **Design tab, Background.** The button is split. The top half applies the last background colour you used (its tooltip names it; before you have used one it offers to choose a colour). The lower half opens a menu with the theme colours, your recent colours, an Opacity slider and percent field, More colours, Gradient, Picture, Format Background, Apply to all slides and Reset to layout. Pick a swatch and the slide changes at once; Undo takes it back.
+- **Right panel, Format, nothing selected.** With no object selected the Format page has a Slide background row of ten theme swatches, a More cell that opens the Format Background pane, an opacity field and Apply to all slides. One click on a swatch sets the background.
+- **Right panel, Slide.** The Slide page shows the current background as a chip, a switch between Solid colour, Gradient, Picture and Pattern, the opacity field, Apply to all and More. Switching the type keeps the colour and the opacity.
+
+**Opacity.** The background colour can be translucent: the slide is drawn over white, so a half-opaque blue shows as a light blue in the editor, the slide show, thumbnails, PNG and PDF, and .pptx files keep the opacity. The Format Background pane has the same Opacity row.
+
+**Colours and Variants (Design tab).** Colours offers nine colour schemes (Form, Harbor, Meadow, Kiln, Slate, Orchid, Tide, Citrus and Ink) and Customize colours (which opens the Design page of the properties panel to edit each theme colour); a scheme replaces the deck's theme colours in one undo step, and everything that uses theme colours follows. Variants offers four changes to the current theme colours: Light and dark (swap them), Accents shifted, Accents shifted twice and Accents reversed (reorder the six accent colours). Find a Command also lists them, as "Colours: Tide" and "Variant: Accents reversed", along with Slide Background, Apply Background to All Slides, Reset Background and Background Picture.
 
 ### Slide master
 
@@ -338,7 +366,7 @@ Review > Language sets the language of the selected text, the selected objects o
 
 ### Saving and versions
 
-Decks save to the library as you work; the status bar says Saving or Saved. Save (Mod+S) also writes the deck back to the file it came from, if it was opened from one. Save As saves a copy as a .fdec or .pptx file (the browser downloads it; the desktop app asks for a path) or as a separate deck in your library. File > Save Version opens Version history: type a name (for example Before the board review) and Save a version to keep a snapshot, and the list below shows every version with its age and slide count. Restore asks twice: the button turns into Confirm restore for four seconds, and a second click puts that version back as one step you can undo with Mod+Z. Versions saved by older builds can contain two objects with the same id, which a deck no longer accepts. When you restore such a version, formdeck repairs it first and gives the later copies new ids (the first one keeps its id; a copied diagram's parts, and the animations and comment anchors of a renamed object, follow it) and the message adds "1 duplicate id was given a new one." or "N duplicate ids were given new ones." Nothing you can see changes. If the version file is missing or damaged, the dialog says it could not restore and why. Delete Deck moves a deck to the trash folder in the library.
+Decks save to the library as you work; the status bar says Saving or Saved. Save (Mod+S) also writes the deck back to the file it came from, if it was opened from one. Save As saves a copy as a .fdec or .pptx file (the browser downloads it; the desktop app asks for a path) or as a separate deck in your library. **The file name is the deck's name.** When Save or Save As writes to a new file name, the deck takes that name (without the extension) in one step: the tab, the title bar, the window title, the recent decks list and the Home page all change together. Saving over the file the deck is already linked to keeps the name. Save on a new deck that is still called Untitled deck opens the Save As picker first, so it gets a name; if the window cannot ask for a file (no file picker), it saves to the library as before. If writing the file fails, nothing is renamed. File > Save Version opens Version history: type a name (for example Before the board review) and Save a version to keep a snapshot, and the list below shows every version with its age and slide count. Restore asks twice: the button turns into Confirm restore for four seconds, and a second click puts that version back as one step you can undo with Mod+Z. Versions saved by older builds can contain two objects with the same id, which a deck no longer accepts. When you restore such a version, formdeck repairs it first and gives the later copies new ids (the first one keeps its id; a copied diagram's parts, and the animations and comment anchors of a renamed object, follow it) and the message adds "1 duplicate id was given a new one." or "N duplicate ids were given new ones." Nothing you can see changes. If the version file is missing or damaged, the dialog says it could not restore and why. Delete Deck moves a deck to the trash folder in the library.
 
 ## Keyboard shortcuts
 
@@ -356,6 +384,7 @@ Decks save to the library as you work; the status bar says Saving or Saved. Save
 | Edit | Undo | Mod+Z |
 | | Redo | Shift+Mod+Z or Mod+Y |
 | | Cut, Copy, Paste | Mod+X, Mod+C, Mod+V |
+| | Copy Slide as Picture | Alt+Mod+C |
 | | Duplicate | Mod+D |
 | | Delete | Delete or Backspace |
 | | Select All | Mod+A |
@@ -364,6 +393,8 @@ Decks save to the library as you work; the status bar says Saving or Saved. Save
 | | Fit to Window | Mod+0 |
 | | Actual Size | Alt+Mod+0 |
 | | Ruler, Gridlines, Guides | Alt+Shift+F9, Shift+F9, Alt+F9 |
+| | Follow Agent | Alt+Shift+F |
+| | Move Panel Group Up, Down | Alt+Up, Alt+Down (with a group's grip or tab focused) |
 | Slide | New Slide | Mod+M |
 | | Duplicate Slide | Shift+Mod+D |
 | Format | Bold, Italic, Underline | Mod+B, Mod+I, Mod+U |
@@ -421,12 +452,15 @@ Present in the title bar starts from the current slide; its arrow offers From Be
 | L | laser pointer |
 | Mod+A | back to the pointer |
 | S | pause or resume automatic advance |
+| A | Auto-advance on or off (see below) |
 | F | full screen |
 | Mod+H | hide the control bar |
 | J | live captions on or off |
 | Esc | closes a popup, then leaves the pen or laser, then unblanks, then ends the show |
 
-Links on slides open in the show. Videos and audio play with their start, end and loop settings.
+Links on slides open in the show. Videos and audio play with their start, end and loop settings. The show lays each slide out at the size of your screen, so animated pictures and groups stay sharp while they move; if that would change where a line of text breaks, formdeck keeps the old way of scaling for that slide, so text never reflows in the show. Letters can sit up to about a pixel higher or lower than in the editor.
+
+**Auto-advance** moves a show on by itself, and it is off until you turn it on. Turn it on in the Slide Show tab (Start Slide Show group: the Auto-advance toggle, and Seconds beside it, from 1 to 600, 5 to begin with), or in the show with A or the Auto-advance button in the control bar; Presenter View has the same button, and Find a Command lists Auto-advance too. While it is on, a small meter in the bar counts down the time left, and each step (an animation build or a slide) moves on after that many seconds. A slide that has its own advance timing (Transitions > After) keeps it: that slide uses its own time. The count waits while a video or audio on the slide is playing, and while the pen, eraser, laser, zoom, a menu, the help card, All slides or the slide picker is open; it picks up with the time that was left. Any move you make yourself (a key, a click, a link) starts the count again. At the last slide the show stays on the end screen, unless Set Up Show has Loop continuously on. Your choice and the seconds are kept for you, and the audience window does not show the button. S still pauses and resumes slides that advance by their own timings.
 
 **Presenter View** works like PowerPoint's: the audience sees only the slides, full screen, and you see everything else on your own screen. With two displays and Slide Show > Use Presenter View on (the default), From Beginning and From Current Slide start it by themselves; Alt+F5 always starts it. Your screen shows:
 
@@ -513,6 +547,26 @@ Some of what an agent does needs a window: running an editor command, measuring 
 - If a window is frozen (a stuck page, a paused debugger) and does not answer within the request's time limit (between 20 seconds and a few minutes, depending on the request), the agent is told that no window answered, and that the change may still land if the window had already started it. A window that wakes up later refuses a request the engine had already given up on, so the deck does not change after the agent was told it failed.
 - With no window open, a request that needs one fails with a message asking you to reopen formdeck; a deck check falls back to the checks the engine can make without a window.
 
+### The agent dock
+
+The dock holds the terminal tabs, Claude Code and Chat. View > Agent Dock (Mod+` or Mod+J) opens it and closes it again, and a check mark shows while it is open; programs in its tabs keep running while it is hidden. The agent button at the right end of the title bar, just left of the gear, does the same and shows pressed while the dock is open (the Chat button in the bar is pressed only while the dock is on Chat). Help > Preferences > Agents has a Show the agent dock switch for it too; the menu, the button and the switch always agree.
+
+- **It opens on Claude Code.** With nothing remembered, the first time you open the dock it lands on a Claude Code tab, not on Chat. If Claude Code is not installed on this computer, the dock opens a shell tab instead and shows the install command with a Copy button; sign in once by running `claude` in that tab.
+- **Your own choice sticks.** Once you pick another tab (Chat, a shell, Codex, Cursor or Antigravity), the dock opens on that one next time, in this window and after a restart. New Terminal always opens a shell.
+- **Coming from an earlier version.** Before 0.49.0 the dock's first-run guide opened Chat and remembered it, so most profiles hold Chat without the person having picked it. Once, the first time 0.49.0 starts, a remembered Chat is cleared so the dock lands on Claude Code. A Chat you pick after that is kept.
+
+### Following the agent
+
+**Follow agent** is a switch in the status bar at the bottom of the window, just left of Notes, and in View > Follow Agent (Alt+Shift+F). It is off until you turn it on, and the choice is remembered on this computer. Off, it shows as normal text, white in the dark theme and black in the light theme; on, it is drawn in the orange active colour.
+
+- **Normal view:** as the agent edits, the window goes to the slide it is working on and selects it in the slides panel, scrolling the panel if the slide is out of sight.
+- **Slide Sorter:** the slide the agent is working on is highlighted and scrolled into view; nothing is selected for you.
+- **It does not take over.** While you are typing in a text box (including the speaker notes), holding the mouse down or have a dialog open, or just after a key press, the window waits and then moves once you pause; the agent's slide still gets its ring in the slides panel meanwhile, and the caret and the text you are typing stay where they are. Your own edits never move it.
+- **Another deck.** If the agent works in another open deck, Follow agent switches to that deck's tab when you are idle. When you are busy, a small note at the bottom right says where the agent is working, with Go there and Dismiss; it does not move anything on the page.
+- Turning it on goes to the slide the agent touched last, if there is one. The moves are not undo steps. Follow agent is off for people who join a shared deck through a link.
+
+How the engine reports the slide to the window is described in [`docs/AGENT_FOCUS.md`](AGENT_FOCUS.md).
+
 ### Working with an agent
 
 Ask in plain language, for example: "Use formdeck. Build an investor update from ./notes.md, ./q3.pdf and the pictures in ./shots, in the Aurora template, 12 slides." The agent ingests the files, drafts a slide script, builds the deck in the window, renders contact sheets of its slides, checks them for overflow, overlap and contrast, fixes what it finds, and leaves each slide in Review for you.
@@ -577,6 +631,7 @@ Help > Preferences (Mod+,), also the gear in the title bar. The sections sit in 
 - **Editing**: units (points, inches, centimetres or pixels) and what a drag box selects.
 - **Video and Audio**: use the second frame as the poster of an added video (on by default; off keeps the first frame), and the video player in the editor.
 - **Plugins**: let Claude Code, Codex and Cursor read and edit decks, and where Claude Code is found and starts.
+- **Agents**: Show the agent dock, the same switch as View > Agent Dock and the agent button in the title bar.
 
 ## The data folder
 

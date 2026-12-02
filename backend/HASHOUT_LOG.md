@@ -942,3 +942,111 @@ Ran: tests/, 342 passed.
 The served url from entry 152 is only worth giving when `/api/exports/<name>` answers for it, and that route takes a name that starts with a letter or digit and holds no `..`. A deck titled `-Draft`, `...Draft`, `Draft..v2` or `Draft.` gave a file the route refused. `write_new` now passes the name through `plain_name` first: runs of dots become one, leading spaces, dots, dashes and brackets and trailing spaces and dots are dropped, and an empty stem becomes `slides`. Every caller of `write_new` gets this, so no export route can hand out a url that does not answer. On a disk without hard links, a failed move over the empty claim now removes the claim, so a failed write leaves nothing behind there too.
 
 Ran: tests/, 347 passed.
+
+## follow-engine (0.49.0). Agent focus for Follow agent · (services/follow.py new; services/store.py agentish, step, _travel; routers/live.py sub, step; routers/mcp.py call_tool, _follow_target, FOCUS_NEW; routers/decks.py steps, agent_focus; docs/AGENT_FOCUS.md new)
+
+The window's new Follow agent toggle needs to know which slide the agent is on. The engine already sees every agent edit in `Store.step` (MCP tools through `_apply` with origin `agent`, HTTP steps with origin `agent`), so the hook sits there, after the `ops` broadcast, rather than in each of the thirty-odd tools: a new tool that edits slides gets focus for free, and the message cannot overtake the edit it points at. An edit is an agent's when its origin is `agent`, its client is an MCP session key (`STORE.agent_keys`, which also covers an agent's undo in `_travel`), or it comes from a live client whose `hello` kind is neither `window` nor `guest`. Window and guest edits never qualify, which is the rule that the person's own edits are never sent as agent focus.
+
+The tool name travels in a context variable (`follow.CALL`) set by `mcp.call_tool`, the HTTP steps route and the live step handler, so `Store.step` keeps its signature. The same variable records whether the call already focused a slide; when it did not, `call_tool` focuses the one slide the arguments target (`slide`, or `slides` resolving to one), which is how a read of one slide (`render_slides`, `lint_deck`, `get_deck`, `animate` list) sends focus and a whole-deck read sends none. `build_deck` and `open_file` create the deck with `STORE.create`, not a step, and the build is not incremental, so they focus the first slide. The poster-frame pass after an edit runs quiet, else a deck with a video would pull focus to the video slide after every edit. The follow lookup sits in its own try in `call_tool`, because an exception there would otherwise land in the tool's own handlers and turn a good result into an error.
+
+Coalescing is a per-deck timer, not a queue: the first focus after 250 ms of quiet goes on the next loop turn, later ones only replace `LAST[deck]`, and one trailing send carries the newest. So a burst of twelve set_text calls gave two messages in the end-to-end run, the last one being the current slide. `LAST` keeps 200 decks; `current()` recomputes the index and drops a focus whose slide is gone, used by the replay on `sub` and by `GET /api/decks/{id}/agent-focus`.
+
+Delete: the step's inverse holds the `ins` with the old index, so the focus goes to the slide that took its place. `touched_slides` reads only `{id}` paths; HTTP and live clients may send `["slides", 2, ...]`, so `note_step` falls back to an index path (found by the end-to-end run). Removed in routers/decks.py steps, replaced by the same call inside `follow.begin("steps")`:
+
+    try:
+        return await STORE.step(deck_id, body.get("ops") or [], body.get("label") or "Edit", body.get("origin") or "user", body.get("client"))
+    except opsmod.OpError as exc:
+        raise HTTPException(409, str(exc))
+
+Ran: tests/, 360 passed (under the lock). End to end: engine on 127.0.0.1:8641 with a scratch data folder, a scripted window on `/api/live`, MCP build_deck, set_text, render_slides (one slide and all), get_context, lint_deck, slides move and delete, a burst of 12 set_text, a window step, an HTTP agent step, a second window's sub, and a live agent client; each sent or withheld agent.focus as above.
+
+## bgr-engine (0.49.0). Remove Background on the engine: U2-Net, pinned, on the CPU · (services/bg_model.py new; services/bg_remove.py new; routers/background.py new; main.py; routers/mcp.py TOOLS remove_background, _mutating, t_remove_background; agents/manifest.json; requirements.txt, requirements_macos.txt; formdeck_engine.py MODULES; setup/freeze_backend, freeze_backend.bat; setup/notices.py INTRO, LICENCE_NAME; setup/licence_texts/python/flatbuffers-25.12.19 new; THIRD-PARTY-NOTICES.txt; NOTICE.md)
+
+Which model. The owner asked for the mini model FormLit and FormVis have. Both ship one small, fast background model and it is the same file: FormVis `model_manager.MODELS["u2net-onnx"]` (the small choice in `selection_models.KINDS["subject"]`, and what `background._u2net_onnx` runs) and FormLit `ai/models.py MODELS["subject"]` (what `nets.u2net` runs when BiRefNet is not installed): `u2net.onnx` from https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx, SHA-256 8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491, Apache-2.0, "176 MB". U2-Net small (`u2netp.onnx`) only has a pin in FormVis's PINNED; no MODELS entry, URL or code path uses it in either app, so it is not what they ship. BiRefNet (224 MB, CPU only, about 16 s a picture) is their recommended large model and was left out: the request is for the mini one. Downloaded here: 175,997,641 bytes, the pinned hash.
+
+Model manager. formdeck had none, so `bg_model.py` is one entry, not FormVis's 900-line registry. The file goes to `<data folder>/Models` (FORMDECK_MODELS_DIR overrides, for tests and closed networks) with a sidecar JSON; `installed()` needs the exact length and the sidecar's hash, as FormLit's `_file_ok` does, so a stray file is never trusted unhashed. Download: a thread, `received` for progress, a cancel event (the partial is deleted), resume through `Range` from `u2net.onnx.download` (the partial is hashed first; a 200 instead of a 206 restarts, a 416 discards and says so), a cap at the pinned length, and refusal of a hash mismatch (deleted, both hashes named). A network error keeps the partial so the next install resumes. `_adopt` hashes a file of the right length with no sidecar before downloading, so a person can copy the model in by hand.
+
+Running it. `bg_remove.matte` is FormVis's `_u2net_onnx` step for step (it is also FormLit's `nets.u2net` apart from FormLit's cv2 resizing; formdeck has no OpenCV, so Pillow's Lanczos is kept): 320 by 320 Lanczos, divided by the maximum, ImageNet mean and deviation, NCHW float32, output 0 min-max normalised, resized back with Lanczos. CPU provider only: the window waits on one picture and the CPU answers in 1.3 to 3.5 s here; Core ML session building stalled for large models in FormVis's notes and is not worth the risk for a 320 input. `cut` applies EXIF orientation (the window draws pictures oriented, the PNG carries no EXIF), takes an animation's first frame, multiplies the matte into existing alpha, and limits input to 64 megapixels. The cut-out is the full picture size with RGB untouched, so a picture's crop, fit and adjustments still apply when the window swaps its src.
+
+Routes. bgr-ui posted a contract first; it is kept and extended (fd049-requests.md): `GET/POST/DELETE /api/background/model`, `POST /api/background/remove` taking JSON `{media}` or a multipart `file`, answering `{media, coverage, ms}` with the result stored like an upload, or the PNG itself with `?format=png`. JSON by default because the window needs a media id to make a picture, and a custom response header would need CORS `expose_headers`. 409 carries `X-Formdeck-Model` as FormVis's `missing()` does. `response_model=None` because the route returns either a Response or a dict.
+
+MCP. `remove_background` takes media, path, or deck plus slide plus element; the element form is one `_apply` step (media registered first, then `src`), so it is undoable and the follow-engine hook focuses that slide. It is approval gated through `_mutating` only when element is given; the other forms only add to the media library, like `add_media`. With the model missing it asks the agent to get the person's yes and pass install true, then waits up to 120 s. agents/manifest.json was rewritten by `agents.manifest(False, ...)` alone, not `sync`, which would also copy the skills docs is editing.
+
+Packaging. onnxruntime 1.30.0 and numpy 2.5.3 are the family's pins; macOS splits onnxruntime 1.23.2 for x86_64 as FormVis does. Wheels exist for cp312 on macOS arm64 and x86_64, Windows x64 and Linux. requirements_desktop.txt holds only PyInstaller and needs nothing. The freeze collects onnxruntime whole, as FormLit's does; a PyInstaller 6.22.3 onefile probe with that flag loaded the model and ran it (providers CPU and Azure). selfcheck imports numpy and onnxruntime so a sidecar without them fails the freeze. THIRD-PARTY-NOTICES.txt was spliced rather than regenerated, because a full run here also rewrote the runtime, cryptography, xlsxwriter and crate entries to this sandbox's versions; parse and render round-trip the old file byte for byte, so the result equals what the generator writes for these sections.
+
+Replaced lines, quoted:
+
+    MODULES = ("PIL", "fastapi", "uvicorn", "pptx", "pypdfium2", "pdfplumber", "docx", "openpyxl", "reportlab", "pypdf", "fontTools", "brotli")
+      --collect-all latex2mathml --collect-submodules keyring --add-data "$FORMDECK_ROOT/backend/app/services/odp/presets.json${sep}app/services/odp" \
+    LICENCE_NAME = re.compile(r"^(licen[cs]e|copying|notice|authors|copyright)", re.IGNORECASE)
+    with the reason each component is there. formdeck downloads no binaries.
+
+and in freeze_backend.bat the same `--collect-submodules keyring --add-data` run without `--collect-all onnxruntime`; in bg_remove.py `({bg_model.SIZE // 1_000_000} MB,` (it said 175 MB).
+
+Ran: tests/, 360 passed (under the lock); setup/notices.py --check clean. Real model: the manager's download into a scratch data folder (cancel at 47 percent deleted the partial; a corrupted 50 MB partial was refused with both hashes named; a clean 50 MB partial resumed and finished in 1.5 s; a hand-copied file was adopted in 0.4 s). Eight Build-demo photographs (1063 to 1600 px): alpha coverage 0.287 (two cups of beans, cups kept, sacking gone), 0.108, 0.930, 0.063, 0.044, 0.030, 0.250 (cafe interior, stools kept), 0.407; 1.3 to 3.5 s each on two cores. Routes and the MCP tool checked end to end with TestClient, including 409, 404, 400, 415, undo of the element replace, and DELETE.
+
+Round two (bgr-ui and engine-review findings). `bgRemoved: {orig, cut}` is the window's record of a cut (Restore Background puts `orig` back while `src` equals `cut`); `ELEMENT_KEYS` lacked it, so edit_elements refused an echoed element, and the tool's element form set only `src`, so Restore did nothing on an agent's cut. The tool now sets both in one step; `orig` carries over when the picture still shows the earlier cut, else the current `src` becomes it. Install true is approval gated while the model is missing (it is a 176 MB download the person did not see), and not once it is there. `Image.open` takes `formats` (PNG, JPEG, WEBP, GIF, BMP, TIFF): EPS would otherwise reach Ghostscript; MPO is not listed because Pillow has no MPO opener (the JPEG factory returns MPO) and naming it raises KeyError. 256 MB byte cap before any read, and one lock around the whole cut, since decoding and encoding a 64 MP picture peak near 1 GB each. The GUIDE gains Follow agent, remove_background and colour opacity lines. Replaced lines, quoted:
+
+    "fullScreen", "rewind", "bookmarks",
+        return bool(str(args.get("element") or "").strip())
+            source = Image.open(io.BytesIO(data))
+            data = await upload.read()
+            if len(data) > config.MAX_UPLOAD_BYTES:
+                raise HTTPException(413, f"{upload.filename or 'That file'} is larger than 1 GB")
+    from app.core import config
+
+and the body of `cut()` moved under `with _cut_lock:` unchanged. Ran: tests/, 360 passed; over MCP against a running engine on 127.0.0.1:8651: cut, recut (orig kept), echo by update and add, agent restore, undo per cut. `./formdeck counts --check` fails on README's line counts (the release's growth; README belongs to docs and lead).
+
+## 0.49.0 save-name: the save route renames the deck with the file
+
+`POST /decks/{id}/save` with a `path` used to export first and then set only `meta.file`. Removed:
+
+```py
+    data, name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
+    path, _ = _target(name, str(path))
+...
+        await STORE.step(deck_id, [{"op": "set", "path": ["meta", "file"], "value": {"path": str(path), "format": fmt}}], "Save As", "user")
+```
+
+Now the target is resolved first (`_target` only needs the extension, and the folder case still gets the title-based name), the title is taken from the file's stem when the target is a new file (not a folder, not the file already linked), the export is made from a copy carrying that title so the saved file and the stored deck agree, and only after the write succeeds one step sets `meta.file` and `title` together (one broadcast, one undo entry labelled Save As). `STORE.save_now` follows so `info.json`, which the library list reads, matches at once instead of after SAVE_DELAY. A failed write changes nothing. The reply gains `title`.
+
+`model.summary` gains `file` (the linked path or null) so the library list and Home can show the path; older `info.json` files get it on their next save.
+
+`GET /decks/{id}/download` gains an optional `title` that overrides the title in the exported copy only, for the browser save picker where the name is chosen after the deck is open. The stored deck is untouched.
+
+Engine "recent": the only recent state is `settings.recent` (the last opened deck id) plus `pinned` and `recentHidden`, all by id, so a rename cannot create a second entry; the list itself is the library (info.json per deck), which is now rewritten in the same call.
+
+Ran: backend/tests, 360 passed (under the lock). No new test: the brief says to run only the existing ones.
+
+## lead (0.49.0). Overlapping settings writes; the agent-focus route takes the window key · (core/config.py write_settings; routers/decks.py agent_focus; docs/AGENT_FOCUS.md)
+
+Settings. panel-reorder saw `POST /api/settings` answer 500 on a reload: the pagehide keepalive flush and a queued flush overlapped, and both went through one fixed temporary name. Removed:
+
+```python
+    tmp = settings_path().with_suffix(".tmp")
+    tmp.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+    tmp.replace(settings_path())
+```
+
+The second `replace` found `settings.tmp` already renamed away (FileNotFoundError). Even without the error, two read-modify-writes that overlap can each read the old file and the later one drops the earlier one's keys. Now `write_settings` holds `_SETTINGS_LOCK` (an RLock, because `seal` may read settings while a write is under way on the same thread) around the whole read, merge and write, and the write goes through `core.files.write_whole`: `mkstemp` in the same folder, fsync, keep the mode, `os.replace`. That is how decks and exports are already written, so there is one way to replace a file whole in the engine. The lock is per process; one engine process owns the data folder. Checked: 400 writes from 16 threads to 7 keys, every key present after, no temporary file left; backend/tests 360 passed.
+
+Agent focus (engine-review R8). GETs skip WindowKeyGuard, so `GET /api/decks/{id}/agent-focus` told any local process which slide each agent was on. The route now calls `window_key.require(request)` first, as `/api/chat/claude/sessions` does. The window's fetch is patched in io/window-key.ts to add `X-Formdeck-Window-Key` to every `/api/` call, so follow-agent.ts needed no change. Checked against a running engine: 403 with no key, 200 with it, 404 for an unknown deck.
+
+R9 (handoff focuses slide 1). Kept the engine's rule, the first slide an edit touches, because add_slides and a layout change of several slides should still take a following window to the new work; only the slide row in docs/AGENT_FOCUS.md, which said an edit touching the deck as a whole sends nothing, was made to match.
+
+## poster-frame (0.49.0). .pptx video picture fill: the first frame when there is no poster, and the stock speaker picture is not a poster · (services/pptx/write_elements.py _movie; services/pptx/read_elements.py _stock_poster new, read_pic)
+
+The round trip of a real poster already worked: `_movie` passes `poster` to python-pptx's `add_movie`, which writes it as the `p:pic` `a:blipFill`, and `read_pic` reads that blip back as `poster` (checked: the exported image part is byte-for-byte the poster, and the re-imported element has the same media id). The gap was a video with no poster. `add_movie` with `poster_frame_image=None` writes python-pptx's built-in speaker picture, so PowerPoint showed a grey icon, and formdeck read that icon back as the poster, so the editor and every thumbnail of a re-imported deck showed it too.
+
+Export: when the element has no poster, `_movie` now uses the window's cached start still, `media.still_path(src, round(start * 1000), 2)` (version 2 is the window's `STILL_VERSION`), if the file exists. The window captures that still for every video when a deck opens, so in practice every export from the window has one; an engine-only export of a deck never opened keeps the stock picture as before. `hasattr(..., "still_path")` keeps any other media store working.
+
+Import: `_stock_poster` compares the video's blip part with `pptx.media.SPEAKER_IMAGE_BYTES`; when equal, `read_pic` does not take it as the poster and does not store it. The old order was
+
+```python
+    poster = ctx.media_from_rel(blip.get(R_EMBED)) if blip is not None else None
+    if blip is not None and poster is None and blip.get(R_LINK):
+        ctx.warn("linked picture skipped")
+    media_src, kind = _media_source(nv_pr, ctx)
+```
+
+and `_media_source` now runs first so the check knows it is a video. Pictures that are not videos, audio icons and real posters from PowerPoint are read as before. Checked with python-pptx files: one with no poster reads back with no poster, one with a PNG poster reads back with it. backend/tests: 360 passed.

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request, Response
 
 from app.core import config, files
 from app.routers.live import local_origin
-from app.services import bridge, claude_code, compiler, model, templates
+from app.services import bridge, claude_code, compiler, follow, model, templates
 from app.services import equations
 from app.services import text_effects
 from app.services import intake as intake_mod
@@ -61,6 +61,7 @@ GUIDE = """# formdeck authoring guide
 6. Fix in place: set_text (one element, by id or slot name), update_slide (rebuild one slide from a script chunk, change its layout, set notes), add_slides, slides (move, delete, duplicate, hide, or one layout on many slides), edit_elements (frames, fills, new shapes), animate (entrance, emphasis, exit and motion path animations per slide), apply_template, set_theme, masters (several slide masters: list, add a template's design beside the current one, duplicate, rename, delete, preserve), apply_ops (raw ops).
 7. handoff {deck, state: ready, note} tells the person your slides are ready to look at (question when you need their input); it shows in their Agent tab. Human review is separate: it is for people sharing a deck, only the person turns it on, and you never approve or request changes. comments {action: list} shows what they said.
 undo {deck} reverts your whole last turn (every change you made within 90 seconds of the previous one).
+The person may have Follow agent on: the window then goes to the slide you last worked on. Every edit that touches a slide sends it (set_text, update_slide, edit_elements, slides, remove_background on an element and the rest; a read of exactly one slide too), an edit to the deck as a whole (set_theme, apply_template) sends nothing, and a burst of edits ends on the latest one (docs/AGENT_FOCUS.md). So work slide by slide in reading order, finish one slide before the next, and name slide numbers in your handoff note.
 
 ## Chat panel
 The formdeck window has a chat panel (Agent tab) where the person types to you. Messages wait until you read them: chat_inbox {wait: 30} returns new ones (holding the call open up to 30 seconds), and chat_reply {text, deck} answers there; final false streams a partial that later calls append to. Start every session with get_context (it shows unread chat), and when you have nothing else to do keep calling chat_inbox {wait: 30} so the person can reach you. Treat a chat message like the brief: act with the tools, then reply with one or two sentences saying what changed.
@@ -104,6 +105,7 @@ title (title, subtitle, kicker) · section (title, subtitle, number) · agenda (
 
 ## Ops (apply_ops)
 `{"op": "set", "path": ["slides", {"id": "s3"}, "elements", {"id": "e4"}, "x"], "value": 120}`, `{"op": "ins", "path": ["slides", {"id": "s3"}, "elements"], "index": 2, "value": {...}}`, `{"op": "del", "path": ["slides", {"id": "s3"}, "elements"], "id": "e9"}`, `{"op": "move", "path": ["slides"], "id": "s3", "index": 0}`. set without value deletes the key. Lengths are points (960 x 540 is widescreen); colours are #RRGGBB or theme slots (accent1..6, dk1, lt1, dk2, lt2).
+A colour may carry opacity: "#RRGGBBAA" (00 transparent to FF opaque), or {"scheme": "accent1", "alpha": 0.5} for a theme colour (docs/FORMAT.md, Colours). It works for fills, lines, text and backgrounds; a translucent slide background shows over white. An element's own opacity is separate and multiplies with it.
 
 ## Token tips
 - Never pull the whole deck as JSON: get_deck outline is one line per slide; detail text lists element ids and short text for the slides you name; json only for the slides you name.
@@ -111,6 +113,7 @@ title (title, subtitle, kicker) · section (title, subtitle, number) · agenda (
 - Fix with set_text and update_slide rather than rebuilding; build_deck again only to start over.
 - To restyle several slides, set their layout in one call: slides {action: "layout", slides: [6, 7, 8], layout: "imageRight"} puts each slide's title, text and picture into that layout's placeholders, as one undoable step. Writing every element of every slide by hand is the slow path; keep it for what no layout can do, and then send all the slides' ops in one apply_ops call rather than one call per slide.
 - The digest is enough to plan most decks; get_source only what you need.
+- remove_background {media | path} cuts a picture's background out with a local model and returns a PNG media id with transparency; with deck, slide and element it replaces that picture as one undoable step and records bgRemoved {orig, cut}, so Restore Background in the window still works. The model downloads once (176 MB): ask the person before you pass install true, and the window asks them to allow it too.
 - One idea per slide, titles as claims, 3 to 6 bullets under 14 words each; detail goes to the notes.
 - Bullets are a paragraph property, never typed text: a coloured or custom bullet is paras[].bullet {type: "char", char: "•", color: "accent1"} (a tick or a cross works as the char). A real bullet indents wrapped lines under the first word and exports to PowerPoint as a bullet; a character typed in front of the text does neither, and lint_deck reports it as typed_bullet.
 """
@@ -202,6 +205,12 @@ TOOLS = [
            "master": {"type": "string", "description": "Master id (m2) or name (duplicate, rename, delete, preserve)"}, "template": {"type": "string", "description": "add: a template id from list_templates (omitted: a blank master)"},
            "name": _S, "preserve": {"type": "boolean", "description": "preserve: true keeps the master when no slide uses it (default true)"}}, ["deck", "action"]),
     _tool("add_media", "Adds pictures or videos at absolute paths to the media library; returns media ids for scripts and elements.", {"paths": {"type": "array", "items": _S}}, ["paths"]),
+    _tool("remove_background", "Removes a picture's background with formdeck's local U2-Net model (CPU, nothing leaves the machine) and returns a new PNG media id with transparency. "
+          "Give media (a media id) or path (an absolute picture path); or deck, slide and element (an image element) to put the cut-out in that picture's place as one undoable step. "
+          "The model (176 MB, Apache-2.0) is installed once: when it is missing the call says so; pass install true only when the person agreed to the download.",
+          {"media": {"type": "string", "description": "Media id (img_...) of a PNG, JPEG, WebP, GIF, BMP or TIFF picture"}, "path": {"type": "string", "description": "Absolute path of a picture file"},
+           "deck": _DECK, "slide": _SLIDE, "element": {"type": "string", "description": "Image element id on the slide (get_deck detail text)"},
+           "install": {"type": "boolean", "description": "Download the model first when it is not installed (default false)"}}),
     _tool("lint_deck", "Checks a deck (measured in the window when it is open): issues per slide with a fix each, and a score.", {"deck": _DECK, "slides": _SLIDES}, ["deck"], read=True),
     _tool("render_slides", "Contact-sheet images of slides, rendered by the formdeck window.", {"deck": _DECK, "slides": _SLIDES, "width": {"type": "integer", "description": "Cell width px (default 320)"}, "cols": _INT},
           ["deck"], read=True),
@@ -280,6 +289,12 @@ def _mutating(name: str, args: dict) -> bool:
         return (args.get("action") or "list") != "list"
     if name == "export_deck":
         return bool(str(args.get("path") or "").strip())
+    if name == "remove_background":
+        if str(args.get("element") or "").strip():
+            return True
+        from app.services import bg_model
+
+        return args.get("install") is True and not bg_model.installed()
     return False
 
 
@@ -1054,7 +1069,7 @@ ELEMENT_KEYS = frozenset({
     "geom", "adj", "path", "pathSize", "conn", "fill", "line", "effects", "text", "sp3d", "scene3d", "textStyle", "fillStyle", "camera",
     "src", "model", "crop", "fit", "focus", "mask", "adjust", "table", "chart", "children", "diagram", "component",
     "kind", "poster", "autoplay", "loop", "start", "end", "volume", "hideInShow", "narration", "sequence", "fadeIn", "fadeOut", "muted",
-    "fullScreen", "rewind", "bookmarks",
+    "fullScreen", "rewind", "bookmarks", "bgRemoved",
 })
 
 
@@ -1568,6 +1583,64 @@ async def t_add_media(a: Agent, args: dict) -> dict:
     return _ok("\n".join(lines) + "\nUse a media id in a script (![alt](img_...)) or edit_elements add {type: image, src}.", {"media": items})
 
 
+async def t_remove_background(a: Agent, args: dict) -> dict:
+    from app.services import bg_model, bg_remove
+
+    ref = str(args.get("element") or "").strip()
+    deck, el, path, idx = None, None, [], 0
+    if ref:
+        deck = _deck(args.get("deck"))
+        idx = _index(deck, args.get("slide"))
+        got = _element(deck["slides"][idx], ref)
+        if not got or got[0].get("type") != "image" or not got[0].get("src"):
+            raise ToolError(f"Slide {idx + 1} has no picture {ref}; get_deck detail text lists the image elements.")
+        el, path = got
+        src = str(el["src"])
+    elif args.get("media"):
+        src = str(args["media"])
+    elif args.get("path"):
+        p = _abs(args["path"])
+        if not p.is_file():
+            raise ToolError(f"{p} is not a file.")
+        if p.stat().st_size > bg_remove.MAX_BYTES:
+            raise ToolError(f"{p.name} is over {bg_remove.MAX_BYTES // (1024 * 1024)} MB, too large for removing its background.")
+        src = (await asyncio.to_thread(media_store().put_file, p))["id"]
+    else:
+        raise ToolError("Give media (a media id), path (an absolute picture path), or deck, slide and element (an image element).")
+    info, file = media_store().info(src), media_store().path(src)
+    if info is None or file is None:
+        raise ToolError(f"There is no media {src}: add_media gives one.")
+    if file.stat().st_size > bg_remove.MAX_BYTES:
+        raise ToolError(f"{src} is over {bg_remove.MAX_BYTES // (1024 * 1024)} MB, too large for removing its background.")
+    if not bg_model.installed():
+        if not args.get("install"):
+            raise ToolError(f"{bg_model.NAME} is not installed yet ({round(bg_model.SIZE / 1_000_000)} MB, {bg_model.LICENSE}). Ask the person; with their yes call remove_background again with install true, "
+                            "or they install it from Remove Background in the formdeck window.")
+        bg_model.start()
+        if not await asyncio.to_thread(bg_model.wait, 120):
+            state = bg_model.status()
+            raise ToolError(state["error"] or f"{bg_model.NAME} is still downloading ({round((state['progress'] or 0) * 100)}%); call remove_background again in a minute.")
+    try:
+        png, cover, size = await asyncio.to_thread(bg_remove.cut, await asyncio.to_thread(file.read_bytes))
+    except (bg_remove.Missing, bg_remove.Unavailable, bg_remove.TooLarge, bg_remove.Unreadable) as exc:
+        raise ToolError(str(exc)) from None
+    stem = Path(str(info.get("name") or "picture")).stem or "picture"
+    meta = await asyncio.to_thread(media_store().put, png, f"{stem} (no background).png", "image/png")
+    text = f"{meta['id']} ({size[0]}x{size[1]} PNG with transparency, {round(cover * 100)}% of the picture kept)"
+    data = {"media": meta["id"], "coverage": round(cover, 4)}
+    if el is None:
+        return _ok(f"{text}.\nUse it with edit_elements: add {{type: image, src}} or update set src.", data)
+    ops: list = []
+    _register_media(deck, meta["id"], ops, None)
+    ops.append({"op": "set", "path": path + ["src"], "value": meta["id"]})
+    before = el.get("bgRemoved") if isinstance(el.get("bgRemoved"), dict) else {}
+    orig = before.get("orig") if before.get("orig") and before.get("cut") == src else src
+    ops.append({"op": "set", "path": path + ["bgRemoved"], "value": {"orig": orig, "cut": meta["id"]}})
+    ops += _dirty(deck, [idx])
+    await _apply(a, deck["id"], ops, f"remove background on slide {idx + 1}")
+    return _ok(f"Slide {idx + 1}: {el['id']} now shows {text}. undo puts the original back.", {**data, "deck": deck["id"], "element": el["id"]})
+
+
 async def t_lint_deck(a: Agent, args: dict) -> dict:
     deck = _deck(args.get("deck"))
     measured, how = None, "static checks only (open the formdeck window for measured overflow)"
@@ -1954,6 +2027,7 @@ HANDLERS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t
 
 
 POSTER_TOOLS = {"build_deck", "add_slides", "update_slide", "edit_elements", "apply_ops", "open_file"}
+FOCUS_NEW = {"build_deck", "open_file"}
 
 
 def _bare_videos(deck: dict) -> list[tuple[dict, list]]:
@@ -2006,15 +2080,42 @@ async def _posters(a: Agent, deck_id: str) -> str:
     return note
 
 
+def _follow_target(name: str, args: dict, out: dict) -> tuple[str, str] | None:
+    if name in FOCUS_NEW:
+        did = (out.get("structuredContent") or {}).get("deck")
+        slides = STORE.session(did).deck.get("slides") if did and STORE.exists(did) else None
+        return (did, slides[0]["id"]) if slides else None
+    if not args.get("deck") or not STORE.exists(str(args["deck"])):
+        return None
+    ref = args.get("slide") if args.get("slide") not in (None, "") else args.get("slides")
+    if ref in (None, "", []):
+        return None
+    deck = _deck(args["deck"])
+    try:
+        idxs = _sel(deck, ref)
+    except ToolError:
+        return None
+    return (deck["id"], deck["slides"][idxs[0]]["id"]) if len(idxs) == 1 else None
+
+
 async def call_tool(a: Agent, name: str, args: dict) -> dict:
     if _mutating(name, args):
         refused = await _consent(a, name, args)
         if refused:
             return _fail(refused)
+    named = follow.begin(name)
     try:
         out = await HANDLERS[name](a, args)
+        if not out.get("isError") and not follow.noted():
+            try:
+                target = _follow_target(name, args, out)
+            except Exception:
+                target = None
+            if target:
+                follow.note(*target, name, a.name)
         if name in POSTER_TOOLS and not out.get("isError"):
             did = args.get("deck") or (out.get("structuredContent") or {}).get("deck")
+            follow.quiet(True)
             note = await _posters(a, str(did)) if did else ""
             if note and out.get("content"):
                 out["content"][0]["text"] += note
@@ -2025,6 +2126,8 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
         return _fail(f"{name}: bad arguments ({type(exc).__name__}: {_clip(str(exc), 200)}).")
     except Exception as exc:
         return _fail(f"{name} failed: {type(exc).__name__}: {_clip(str(exc), 300)}")
+    finally:
+        follow.end(named)
 
 
 def prompt_text(args: dict) -> str:

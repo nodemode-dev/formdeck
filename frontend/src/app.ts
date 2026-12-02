@@ -27,7 +27,7 @@ import { toast } from './ui/toast';
 import { DeckTabs } from './ui/tabs';
 import { openWindow } from './ui/windows';
 import { announceEditor, Editor, PEER_COLORS, retireEditor } from './editor/editor';
-import { colorOps, layoutCommands, registerCommands, type AppHooks } from './editor/commands';
+import { colorOps, currentColor, layoutCommands, registerCommands, type AppHooks } from './editor/commands';
 import { Inspector } from './editor/inspector';
 import { Toolbar } from './editor/toolbar';
 import { ADDIN_MENU, attachAddins, registerAddins } from './editor/addins';
@@ -38,6 +38,7 @@ import { editorTheme, gateSlideCommands, layoutMenuItems, MASTER_MENU, registerM
 import { MERGE_MENU, registerMergeCommands } from './editor/merge-shapes';
 import { registerShowCommands } from './present/show-commands';
 import { registerDrawCommands } from './editor/draw-commands';
+import { installPanelDock } from './ui/panel-dock';
 import { registerEquationCommands } from './editor/equation-commands';
 import { MEDIA_MENU, registerMediaCommands } from './editor/media-commands';
 import { DIAGRAM_MENU, registerDiagramCommands } from './editor/diagram-commands';
@@ -64,9 +65,11 @@ import { aidPrefs } from './editor/rulers';
 import { groupChain } from './editor/actions';
 import { guest, guestName } from './io/guest';
 import { loadMe, ME_EVENT, myName } from './editor/mentions';
-import { Dock } from './dock/dock';
+import type { Dock } from './dock/dock';
+import { FormdeckDock } from './dock-default';
 import { formdeckDock, outsideAgents, reserveDock } from './dock-adapter';
 import { VERSION } from './version';
+import { FollowAgent } from './editor/follow-agent';
 
 const SHELL = `<div class="fd-app">
 <header class="fd-titlebar">
@@ -76,11 +79,11 @@ const SHELL = `<div class="fd-app">
 <div class="fd-title-tools">
 <button class="fd-icon-btn" type="button" data-cmd="undo" title="Undo">${icon('undo', 16)}</button>
 <button class="fd-icon-btn" type="button" data-cmd="redo" title="Redo">${icon('redo', 16)}</button>
-<button class="fd-tt-btn" type="button" data-cmd="preferences" title="Settings" aria-label="Settings">${icon('settings', 16)}</button>
-<span class="fd-sep"></span><button class="fd-tt-btn" type="button" data-cmd="command-palette" title="Find a Command">${icon('commandPalette', 16)}</button><button class="fd-tt-btn" type="button" data-cmd="agent-chat" title="Chat with Claude">${icon('agentChat', 16)}</button><button class="fd-tt-btn" type="button" data-cmd="view-terminal" title="Terminal and Claude Code">${icon('terminal', 16)}</button><button class="fd-tt-btn fd-agent-btn" type="button" data-cmd="agents" title="Agents">${icon('agent', 16)}</button>
+<span class="fd-sep"></span><button class="fd-tt-btn" type="button" data-cmd="command-palette" title="Find a Command">${icon('commandPalette', 16)}</button><button class="fd-tt-btn" type="button" data-cmd="agent-chat" title="Chat with Claude" aria-pressed="false">${icon('agentChat', 16)}</button><button class="fd-tt-btn fd-agent-btn" type="button" data-cmd="agents" title="Agents">${icon('agent', 16)}</button>
 <button class="fd-tt-btn" type="button" data-cmd="add-comment" title="Comment">${icon('comment', 16)}</button>
 <button class="fd-share-btn" type="button" data-act="share">${icon('download', 14)}<span>Export</span></button>
 <div class="fd-present-btn"><button class="fd-present-main" type="button" data-cmd="present-current">${icon('play', 14)}<span>Present</span></button><button class="fd-present-more" type="button" aria-expanded="false" aria-label="Present options" data-act="present-menu">${icon('chevronDown', 14)}</button></div>
+<div class="fd-tt-end"><button class="fd-tt-btn icon-btn fd-tt-agent" type="button" data-cmd="view-terminal" data-dock-toggle title="Agent dock" aria-label="Agent dock" aria-pressed="false">${icon('agentDock', 16)}</button><button class="fd-tt-btn icon-btn fd-tt-prefs" type="button" data-cmd="preferences" data-prefs-open title="Preferences" aria-label="Preferences" aria-haspopup="dialog" aria-expanded="false">${icon('prefsGear', 16)}</button></div>
 </div>
 </header>
 <div class="fd-tabs" role="tablist" aria-label="Open decks"></div>
@@ -105,6 +108,7 @@ ${EXT_PANE_HTML}
 <footer class="fd-status">
 <div class="fd-status-left"><span class="fd-st fd-st-slide"></span><span class="fd-st fd-st-save"><span class="fd-st-dot"></span><span class="fd-st-save-text"></span></span><span class="fd-st-hint"></span><span class="fd-st fd-st-agent" hidden>${icon('agent', 12)}<span></span></span></div>
 <div class="fd-status-right">
+<button class="fd-st-follow" type="button" data-cmd="follow-agent" aria-pressed="false" title="Follow agent: go to the slide the agent is working on as it moves (Alt+Shift+F)">${icon('follow', 14)}<span>Follow agent</span></button>
 <button class="fd-st-notes" type="button" data-cmd="toggle-notes" title="Show or hide the speaker notes">${icon('notes', 14)}<span>Notes</span></button>
 <div class="fd-seg is-quiet" role="group" aria-label="Views"><button type="button" data-cmd="view-normal" title="Normal">${icon('slide', 14)}</button><button type="button" data-cmd="view-sorter" title="Slide sorter">${icon('sorter', 14)}</button><button type="button" data-cmd="view-outline" title="Outline">${icon('outline', 14)}</button><button type="button" data-cmd="present-current" title="Present">${icon('present', 14)}</button></div>
 <button class="fd-icon-btn" type="button" data-cmd="zoom-out" title="Zoom out">${icon('zoomOut', 14)}</button>
@@ -211,6 +215,7 @@ export async function startApp(): Promise<void> {
       if (open) live.away();
       else {
         live.resume();
+        if (editor) document.title = `${editor.doc.deck.title} · formdeck`;
         if (editor) live.presence(editor.doc.id, editor.current, editor.selection);
       }
     },
@@ -249,7 +254,7 @@ export async function startApp(): Promise<void> {
     add: () => hooks.newDeck(),
   });
   function renderTabs(): void {
-    const list = openDecks.map((t) => ({ id: t.id, title: t.doc.deck.title ?? '', active: editor?.doc === t.doc, saving: t.doc.hasPending }));
+    const list = openDecks.map((t) => ({ id: t.id, title: t.doc.deck.title ?? '', file: (t.doc.deck.meta?.file as { path?: string } | undefined)?.path ?? '', active: editor?.doc === t.doc, saving: t.doc.hasPending }));
     tabStrip.render(list);
     home.setOpenDecks(list);
   }
@@ -425,6 +430,8 @@ export async function startApp(): Promise<void> {
       if (!cmd) continue;
       setDisabled(b, !commands.enabled(cmd));
       setClass(b, 'is-on', !!cmd.checked?.());
+      const pressed = String(!!cmd.checked?.());
+      if (b.hasAttribute('aria-pressed') && b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
     }
     if (!ed) return;
     const i = ed.doc.slideIndex(ed.current);
@@ -517,6 +524,16 @@ export async function startApp(): Promise<void> {
   if (guest()) live.onShow = (deck, m) => followShow(deck, m);
   live.onTool = (name, args) => bridge.run(name, args);
   live.onConsentGone = (request) => outsideAgents.gone(request);
+  const follow = new FollowAgent({
+    root,
+    commands,
+    editor: () => editor,
+    homeOpen: () => home.isOpen,
+    isOpen: (id) => openDecks.some((t) => t.id === id),
+    title: (id) => openDecks.find((t) => t.id === id)?.doc.deck.title || 'Untitled deck',
+    switchTo: (id) => void openDeck(id),
+  });
+  live.onAgentFocus = (f) => follow.focus(f);
   live.connect();
 
   const hooks: AppHooks = {
@@ -592,10 +609,10 @@ export async function startApp(): Promise<void> {
     const ed = editor;
     if (!ed) return;
     const a = anchor ?? q(root, '.fd-options');
-    const c = await pickColor(a, editorTheme(ed), { none: kind === 'fill' ? 'No fill' : kind === 'line' ? 'No outline' : kind === 'hl' ? 'No highlight' : undefined });
+    const c = await pickColor(a, editorTheme(ed), { none: kind === 'fill' ? 'No fill' : kind === 'line' ? 'No outline' : kind === 'hl' ? 'No highlight' : undefined, current: currentColor(ed, kind) });
     if (c === undefined) return;
     if (kind === 'hl' && c && ed.stage.editing && ed.stage.editFormat('hiliteColor', cssOf(ed, c))) return;
-    if (kind === 'text' && c && ed.stage.editing && ed.stage.editFormat('foreColor', typeof c === 'string' && c.startsWith('#') ? c : cssOf(ed, c))) return;
+    if (kind === 'text' && c && ed.stage.editing && ed.stage.editFormat('foreColor', cssOf(ed, c))) return;
     ed.apply(colorOps(ed, kind, c), kind === 'fill' ? 'Fill colour' : kind === 'line' ? 'Outline colour' : kind === 'hl' ? 'Highlight' : 'Text colour');
   }
   function cssOf(ed: Editor, c: Color): string {
@@ -619,6 +636,7 @@ export async function startApp(): Promise<void> {
   registerModel3dCommands(commands, () => editor);
   gateSlideCommands(commands, () => editor);
   const drawTools = registerDrawCommands(commands, () => editor, q(root, '.fd-props-col'));
+  installPanelDock(q(root, '.fd-props-col'), commands);
   registerEquationCommands(commands, () => editor);
   registerAddins(commands, () => editor, q(root, '.fd-main'));
   registerFontCommands(commands, () => editor);
@@ -635,7 +653,7 @@ export async function startApp(): Promise<void> {
   registerColourStyleCommands(commands, () => editor);
 
   reserveDock(guest() !== null);
-  const dock: Dock<'antigravity'> | null = guest() ? null : new Dock(formdeckDock({
+  const dock: Dock<'antigravity'> | null = guest() ? null : new FormdeckDock(formdeckDock({
     context: () => {
       const ed = editor;
       if (!ed) return 'formdeck window: no deck open';
@@ -676,10 +694,10 @@ export async function startApp(): Promise<void> {
   }
   let palette: CommandPalette | null = null;
   commands.add(
-    { id: 'view-terminal', label: 'Terminal', icon: 'terminal', keys: ['Mod+`'], checked: dockOpen, run: () => dock?.toggle() },
+    { id: 'view-terminal', label: 'Agent Dock', icon: 'agentDock', keys: ['Mod+`'], checked: dockOpen, run: () => dock?.toggle() },
     { id: 'new-terminal', label: 'New Terminal', icon: 'terminal', run: () => void dock?.newTerminal() },
     { id: 'claude-code', label: 'Claude Code', icon: 'agent', keys: ['Shift+Mod+`'], run: () => void dock?.show('claude') },
-    { id: 'agent-chat', label: 'Chat with Claude', icon: 'agentChat', keys: ['Alt+Mod+J'], run: () => void dock?.show('chat') },
+    { id: 'agent-chat', label: 'Chat with Claude', icon: 'agentChat', keys: ['Alt+Mod+J'], checked: () => dock?.isShowing('chat') === true, run: () => void dock?.show('chat') },
     { id: 'menus-in-window', label: 'Menus in Window', enabled: isMacDesktop, checked: menusInWindow, run: () => { const next = !menusInWindow(); try { localStorage.setItem(MENUS_IN_WINDOW_KEY, next ? '1' : '0'); } catch { return; } toast(next ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.', 'info'); } },
     { id: 'save-copy', label: 'Save a Copy in Library...', enabled: () => !!editor, run: () => { if (editor) dialogs.saveCopyDialog(editor); } },
     { id: 'new-window', label: 'New Window', icon: 'newWindow', keys: ['Shift+Mod+N'], run: () => void openWindow().catch((e: unknown) => toast(`Could not open a new window: ${e instanceof Error ? e.message : e}`, 'error')) },
@@ -696,11 +714,11 @@ export async function startApp(): Promise<void> {
   if (editor) exts.attach(editor);
   const menus: MenuDef[] = [
     { label: 'File', items: ['home', 'new-deck', 'open', '-', 'new-window', 'deck-new-window', 'close-tab', 'close-other-tabs', '-', 'save', 'save-as', 'save-copy', 'save-version', 'save-template', '-', { label: 'Export', items: ['export-pptx', 'export-potx', 'export-odp', 'export-pdf', 'export-png', 'export-fdec', '-', 'export-web', 'export-video', 'export-gif', '-', 'export-txt', 'export-rtf'] }, 'share-network', 'print', '-', { label: 'Options', items: ['preferences', '-', 'ribbon-customize', 'qat-customize'] }, '-', 'delete-deck'] },
-    { label: 'Edit', items: ['undo', 'redo', 'undo-agent', '-', 'cut', 'copy', 'paste', 'paste-source', 'duplicate', 'delete', '-', 'select-all', 'find'] },
-    { label: 'View', items: ['view-normal', 'view-sorter', 'view-outline', 'view-master', '-', 'zoom-in', 'zoom-out', 'zoom-fit', 'zoom-100', '-', 'view-ruler', 'view-gridlines', 'view-guides', 'grid-guides', '-', 'toggle-strip', 'toggle-props', 'toggle-notes', '-', 'next-tab', 'prev-tab', '-', 'view-terminal', 'new-terminal', 'claude-code', 'agent-chat', 'command-palette', ...(isMacDesktop() ? ['menus-in-window'] : []), 'media-controls-editor', '-', { label: 'Macros', items: ['macro-dialog', 'macro-editor'] }, { label: 'Ribbon Options', items: ['ribbon-compact', 'ribbon-collapse', 'ribbon-simplified', '-', 'ribbon-customize', 'qat-customize'] }] },
+    { label: 'Edit', items: ['undo', 'redo', 'undo-agent', '-', 'cut', 'copy', 'copy-slide-picture', 'paste', 'paste-source', 'duplicate', 'delete', '-', 'select-all', 'find'] },
+    { label: 'View', items: ['view-normal', 'view-sorter', 'view-outline', 'view-master', '-', 'zoom-in', 'zoom-out', 'zoom-fit', 'zoom-100', '-', 'view-ruler', 'view-gridlines', 'view-guides', 'grid-guides', '-', 'toggle-strip', 'toggle-props', 'toggle-notes', 'follow-agent', 'panel-layout-reset', '-', 'next-tab', 'prev-tab', '-', 'view-terminal', 'new-terminal', 'claude-code', 'agent-chat', 'command-palette', ...(isMacDesktop() ? ['menus-in-window'] : []), 'media-controls-editor', '-', { label: 'Macros', items: ['macro-dialog', 'macro-editor'] }, { label: 'Ribbon Options', items: ['ribbon-compact', 'ribbon-collapse', 'ribbon-simplified', '-', 'ribbon-customize', 'qat-customize'] }] },
     { label: 'Insert', items: ['new-slide', 'duplicate-slide', '-', 'insert-text', 'insert-wordart', 'insert-image', 'insert-stock', 'insert-ai-image', 'insert-media', 'insert-icons', 'insert-model3d', 'insert-diagram', 'insert-shapes', 'insert-line', 'insert-arrow', { label: 'Connector', items: ['draw-connector', 'draw-connector-arrow', 'draw-elbow', 'draw-elbow-arrow', 'draw-curved', 'draw-curved-arrow'] }, 'draw-freeform', 'draw-scribble', 'insert-table', { label: 'Table', items: ['table-row-above', 'table-row-below', 'table-col-left', 'table-col-right', '-', 'table-delete-row', 'table-delete-col', '-', 'table-merge', 'table-split', '-', 'table-distribute-rows', 'table-distribute-cols', '-', 'table-select', 'table-header-row', 'table-banded-rows'] }, 'insert-chart', 'insert-equation', '-', 'insert-svg-shapes', 'component-insert', 'add-font', 'insert-pdf-pages', 'insert-slide-zoom', 'insert-camera', '-', 'insert-link', 'header-footer', 'add-comment', '-', ADDIN_MENU] },
-    { label: 'Format', items: ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'all-caps', 'small-caps', '-', 'grow-font', 'shrink-font', 'change-case', 'clear-format', 'replace-fonts', 'format-copy', 'format-paste', 'format-painter-frame', '-', 'text-style-apply', 'text-style-save', 'text-style-update', '-', 'colour-style-apply', 'colour-style-save', 'colour-style-update', '-', 'text-effects', 'text-transform', 'clear-text-effects', '-', 'text-align-l', 'text-align-c', 'text-align-r', 'text-align-j', '-', 'bullets', 'numbering', 'indent', 'outdent', '-', 'anchor-t', 'anchor-m', 'anchor-b', '-', 'fill-color', 'line-color', 'outline-format', 'alt-text', 'picture-credit', { label: 'Picture', items: ['picture-reset', 'picture-reset-size', 'compress-pictures', '-', 'crop-aspect-1-1', 'crop-aspect-4-3', 'crop-aspect-16-9'] }, 'edit-points', 'svg-convert', MERGE_MENU, MEDIA_MENU, DIAGRAM_MENU, MODEL3D_MENU, { label: 'Chart', items: ['edit-chart', 'chart-refresh', 'chart-break-link'] }, '-', { label: 'Table Style', items: ['table-style-none', 'table-style-light1', 'table-style-medium2', 'table-style-dark1', 'table-style-lines', 'table-style-grid'] }, { label: 'Table Borders', items: TABLE_BORDER_MENU }] },
-    { label: 'Slide', items: () => editor && editor.holderKind !== 'slide' ? MASTER_MENU : ['new-slide', 'duplicate-slide', 'delete-slide', 'hide-slide', '-', { label: 'Layout', items: editor ? layoutMenuItems(editor.doc.deck, (id) => !!commands.get(id)) : [] }, 'design-ideas', 'reset-slide', 'reset-placeholder', 'format-background', '-', 'apply-template', 'slide-size', '-', 'add-section', 'rename-section'] },
+    { label: 'Format', items: ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'all-caps', 'small-caps', '-', 'grow-font', 'shrink-font', 'change-case', 'clear-format', 'replace-fonts', 'format-copy', 'format-paste', 'format-painter-frame', '-', 'text-style-apply', 'text-style-save', 'text-style-update', '-', 'colour-style-apply', 'colour-style-save', 'colour-style-update', '-', 'text-effects', 'text-transform', 'clear-text-effects', '-', 'text-align-l', 'text-align-c', 'text-align-r', 'text-align-j', '-', 'bullets', 'numbering', 'indent', 'outdent', '-', 'anchor-t', 'anchor-m', 'anchor-b', '-', 'fill-color', 'line-color', 'outline-format', 'alt-text', 'picture-credit', { label: 'Picture', items: ['remove-background', 'restore-background', '-', 'picture-reset', 'picture-reset-size', 'compress-pictures', '-', 'crop-aspect-1-1', 'crop-aspect-4-3', 'crop-aspect-16-9'] }, 'edit-points', 'svg-convert', MERGE_MENU, MEDIA_MENU, DIAGRAM_MENU, MODEL3D_MENU, { label: 'Chart', items: ['edit-chart', 'chart-refresh', 'chart-break-link'] }, '-', { label: 'Table Style', items: ['table-style-none', 'table-style-light1', 'table-style-medium2', 'table-style-dark1', 'table-style-lines', 'table-style-grid'] }, { label: 'Table Borders', items: TABLE_BORDER_MENU }] },
+    { label: 'Slide', items: () => editor && editor.holderKind !== 'slide' ? MASTER_MENU : ['new-slide', 'duplicate-slide', 'delete-slide', 'hide-slide', '-', { label: 'Layout', items: editor ? layoutMenuItems(editor.doc.deck, (id) => !!commands.get(id)) : [] }, 'design-ideas', 'reset-slide', 'reset-placeholder', 'slide-background', 'format-background', '-', 'apply-template', 'slide-size', '-', 'add-section', 'rename-section'] },
     { label: 'Arrange', items: ['bring-front', 'bring-forward', 'send-backward', 'send-back', '-', 'align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', '-', 'distribute-h', 'distribute-v', '-', 'flip-h', 'flip-v', 'rotate-90', '-', 'group', 'ungroup', 'lock', '-', 'component-create', 'component-update', 'component-detach', '-', 'selection-pane'] },
     { label: 'Review', items: ['spelling', 'language', '-', 'check-deck', 'review-activity', 'review-compare', '-', 'review-enable', 'review-disable', 'review-ready', 'review-approve', 'review-changes', 'review-draft', '-', 'add-comment', '-', 'intake', 'agents'] },
     { label: 'Present', items: ['present-start', 'present-current', 'presenter-view', 'use-presenter-view', '-', 'custom-shows', 'show-setup', 'subtitle-settings', 'rehearse-timings', 'rehearse-coach', '-', 'record-start', 'record-current', { label: 'Clear', items: ['clear-timing-current', 'clear-timing-all', '-', 'clear-narration-current', 'clear-narration-all'] }] },
@@ -879,7 +897,17 @@ export async function startApp(): Promise<void> {
   });
 
   const drop = q(root, '.fd-drop');
-  root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setHidden(drop, false); } });
+  const editableTarget = (t: EventTarget | null): boolean => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
+  const stageAt = (ed: Editor, e: DragEvent): { x: number; y: number } | undefined => {
+    const r = ed.stage.root.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    return inside ? { x: (e.clientX - r.left - ed.stage.ox) / ed.stage.k, y: (e.clientY - r.top - ed.stage.oy) / ed.stage.k } : undefined;
+  };
+  root.addEventListener('dragover', (e) => {
+    const types = e.dataTransfer?.types ?? [];
+    if (types.includes('Files')) { e.preventDefault(); setHidden(drop, false); }
+    else if (editor && (types.includes('text/uri-list') || types.includes('text/html')) && !editableTarget(e.target)) e.preventDefault();
+  });
   root.addEventListener('dragleave', (e) => { if (e.relatedTarget === null || !root.contains(e.relatedTarget as Node)) setHidden(drop, true); });
   const isZip = (f: File): boolean => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed';
   const isMedia = (f: File): boolean => /^(image|video|audio)\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg|bmp|tiff?|mp4|mov|m4v|webm|mp3|wav|m4a)$/i.test(f.name);
@@ -905,12 +933,7 @@ export async function startApp(): Promise<void> {
     if (!files.length) return;
     const ed = editor;
     const media = ed ? files.filter(isMedia) : [];
-    if (ed && media.length) {
-      const r = ed.stage.root.getBoundingClientRect();
-      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      const at = inside ? { x: (e.clientX - r.left - ed.stage.ox) / ed.stage.k, y: (e.clientY - r.top - ed.stage.oy) / ed.stage.k } : undefined;
-      await ed.insertFiles(media, at);
-    }
+    if (ed && media.length) await ed.insertFiles(media, stageAt(ed, e));
     const rest = files.filter((f) => !media.includes(f));
     if (rest.length) await openFiles(rest);
   }
@@ -919,6 +942,7 @@ export async function startApp(): Promise<void> {
     setHidden(drop, true);
     const files = Array.from(e.dataTransfer?.files ?? []);
     if (files.length) void dropFiles(files, e);
+    else if (editor && e.dataTransfer && !editableTarget(e.target)) editor.pasteTransfer(e.dataTransfer, stageAt(editor, e), true);
   };
   root.addEventListener('drop', onDrop);
   home.root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -929,6 +953,7 @@ export async function startApp(): Promise<void> {
     if (!ed || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t.isContentEditable) return;
     const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
     if (files.length) { e.preventDefault(); void ed.insertFiles(files); }
+    else if (e.clipboardData && ed.pasteTransfer(e.clipboardData)) e.preventDefault();
   });
 
   async function openFiles(files: File[]): Promise<void> {

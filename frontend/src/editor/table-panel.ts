@@ -1,6 +1,6 @@
 import { colorCss } from '../engine/resolve';
-import { pickColor } from '../ui/colorpop';
-import { el, setClass, setDisabled, setHidden, setStyleVar, setText, setValue } from '../ui/dom';
+import { paintSwatch, pickColor } from '../ui/colorpop';
+import { el, setClass, setDisabled, setHidden, setText, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
 import type { Editor } from './editor';
 import { TableDrag } from './table-drag';
@@ -112,13 +112,13 @@ export class TablePanel {
     const fb = this.el.querySelector<HTMLElement>('[data-ta="fill"]');
     if (fb) {
       const sw = fb.querySelector<HTMLElement>('.fd-swatch') as HTMLElement;
-      setStyleVar(sw, '--swatch', fill && fill.type === 'solid' ? colorCss(fill.color, theme) : 'transparent');
+      paintSwatch(sw, fill && fill.type === 'solid' ? colorCss(fill.color, theme) : 'transparent');
       setClass(sw, 'is-none', !!fill && fill.type === 'none');
       setClass(sw, 'is-auto', !fill);
       setText(fb.querySelector('.fd-tbl-fill-name'), !fill ? 'Table style' : fill.type === 'none' ? 'No fill' : 'Colour');
     }
     const bb = this.el.querySelector<HTMLElement>('[data-ta="borders"] .fd-swatch');
-    if (bb) setStyleVar(bb, '--swatch', colorCss(pen.color, theme));
+    if (bb) paintSwatch(bb, colorCss(pen.color, theme));
     const bw = this.el.querySelector<HTMLSelectElement>('[data-tf="bw"]');
     if (bw) setValue(bw, String(pen.width));
     for (const [f, side] of Object.entries(MARGINS)) {
