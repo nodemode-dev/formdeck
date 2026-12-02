@@ -152,6 +152,8 @@ Copy, Cut and Paste work on objects and on slides, inside a deck, between two de
 
 **Slides.** Paste puts the slides after the current slide, selects them, and is one undo step. In another deck each pasted slide takes that deck's own look: formdeck picks the layout with the same name and kind, otherwise the same kind, otherwise the same name, otherwise the deck's content layout, the way PowerPoint's default paste uses the destination theme. A placeholder that the new layout has no place for keeps the frame it had. Pictures, video, audio, fonts, components, named text styles and named colours that the slides use come along. Animations, connectors and links between the pasted slides follow the new copies; a link to a slide that stays behind in the other deck is removed. Duplicate keeps animations too, and a copied diagram stays a diagram you can edit.
 
+**Copy Slide as Picture** (Edit menu, the thumbnail's right-click menu and Alt+Mod+C) copies the current slide, or the selected slides, as a picture instead of as slides. It is its own command, so Copy, Cut and Paste keep their meaning. formdeck draws each slide at its real size, at twice its pixel size so it stays sharp, and puts a PNG on the system clipboard, so you can paste it into another app. It also keeps the picture in formdeck's own clipboard: Paste (Mod+V) on a slide places it as a picture, one undo step, centred on the slide and scaled down only if it has to fit. With several slides selected the pictures are pasted as a cascade, a little offset from each other, in slide order. The system clipboard holds one picture, the first slide, because that is all most apps accept; formdeck's own clipboard keeps them all. If the browser or the system does not let formdeck reach its clipboard, a note says the picture is available inside formdeck only. The picture is a copy of how the slide looks now: it does not change when the slide does, and its alt text names the slide and the deck.
+
 **Copy Slides To.** Right-click the selected slides in the slides panel and choose Copy Slides To, then pick another open deck by its title. The slides are added at the end of that deck, with the same rules as Paste. The list names the other decks you have open in this window.
 
 **A deck of another slide size.** When the source and the destination are different sizes (for example a 16:9 slide pasted into a 4:3 deck) formdeck scales everything pasted by the same amount, as large as fits, and centres it, so nothing hangs off the slide. Positions and sizes, text sizes and spacing, line widths, shadows, glows, table sizes and motion paths are scaled together; proportions such as crop, opacity and percentage line spacing stay as they were. Equal sizes are pasted unchanged. This applies to slides, to objects, and to Copy Slides To.
@@ -356,6 +358,7 @@ Decks save to the library as you work; the status bar says Saving or Saved. Save
 | Edit | Undo | Mod+Z |
 | | Redo | Shift+Mod+Z or Mod+Y |
 | | Cut, Copy, Paste | Mod+X, Mod+C, Mod+V |
+| | Copy Slide as Picture | Alt+Mod+C |
 | | Duplicate | Mod+D |
 | | Delete | Delete or Backspace |
 | | Select All | Mod+A |
