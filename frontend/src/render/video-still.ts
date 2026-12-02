@@ -157,7 +157,10 @@ export function prepareStills(deck: Deck): void {
   const walk = (list: SlideElement[]): void => {
     for (const e of list) {
       if (e.type === 'group') walk(e.children);
-      else if (e.type === 'media' && e.kind === 'video') requestStill(`${e.src}|${e.start ?? 0}`);
+      else if (e.type === 'media' && e.kind === 'video') {
+        requestStill(`${e.src}|${e.start ?? 0}`);
+        if (e.poster) hold(`/api/media/${e.poster}`);
+      }
     }
   };
   for (const s of deck.slides) walk(s.elements);
