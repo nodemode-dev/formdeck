@@ -122,6 +122,7 @@ body.theme-light .fd-seg button.is-on { color: color-mix(in srgb, var(--accent-c
 .fd-swatch:hover { outline: 1px solid var(--cta-bg); outline-offset: 1px; }
 .fd-swatch.is-chosen { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 .fd-swatch.is-none { background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--danger) calc(50% - 0.75px), var(--danger) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--surface-2); }
+.fd-swatch.is-translucent { background: linear-gradient(var(--swatch), var(--swatch)), repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 6px 6px; }
 
 .fd-options { display: flex; align-items: center; min-width: 0; padding: 0 var(--space-3); background: var(--surface-0); border-bottom: 1px solid var(--line-0); overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
 .fd-options [hidden] { display: none; }
@@ -142,6 +143,7 @@ body.theme-light .fd-seg button.is-on { color: color-mix(in srgb, var(--accent-c
 .fd-tb .fd-dd-btn { flex: none; min-width: 64px; height: var(--ctl-md); font-size: var(--fd-12); }
 .fd-tb-color { position: relative; }
 .fd-tb-color::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 6px; height: 3px; border-radius: 1.5px; background: var(--swatch, var(--text-primary)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent); pointer-events: none; }
+.fd-tb-color.is-translucent::after { background: linear-gradient(var(--swatch), var(--swatch)), repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 3px 3px; }
 
 .fd-main { display: grid; grid-template-columns: var(--fd-strip-w) 6px minmax(0, 1fr) 6px var(--fd-props-w); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
 .fd-main > .fd-strip-col { grid-column: 1; }

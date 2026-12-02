@@ -9,7 +9,7 @@ import { backgroundOf, chain, colorCss, colorHex, colorRgba, fontStack, frameOf,
 import { api } from '../io/api';
 import { chartSvg, type ChartTheme } from '../render/chart';
 import type { Commands } from './commands';
-import { alphaOf, pickColor, withAlpha } from './colorpop';
+import { alphaOf, paintSwatch, pickColor, withAlpha } from './colorpop';
 import { Dialog } from './dialogs';
 import { delayedIndicator, el, escapeHtml, isMac, q, reserve, setChecked, setClass, setDisabled, setHidden, setHtml, setStyleVar, setText, setValue } from './dom';
 import { icon } from './icons';
@@ -492,7 +492,7 @@ ${axisBlock('x', 'Category axis (X)')}${axisBlock('y', 'Value axis (Y)')}
       setChecked(line, a.line);
       setChecked(labels, a.labels);
       setValue(width, a.width === null ? '' : String(a.width));
-      setStyleVar(q(cb, '.fd-swatch'), '--swatch', colorCss(a.color ?? 'tx1', theme));
+      paintSwatch(q(cb, '.fd-swatch'), colorCss(a.color ?? 'tx1', theme));
       setText(q(cb, '.fd-ins-color-name'), a.color === undefined ? 'Automatic' : colorName(a.color, theme));
       setDisabled(line, round);
       setDisabled(labels, round);

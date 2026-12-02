@@ -1,6 +1,6 @@
 import type { Color, SchemeColor, Theme } from '../engine/model';
 import { colorCss } from '../engine/resolve';
-import { el, setHidden, setStyleVar, setValue } from './dom';
+import { el, setClass, setHidden, setStyleVar, setValue } from './dom';
 import { icon } from './icons';
 
 const SLOTS = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'] as const;
@@ -10,6 +10,22 @@ const MODS: Array<{ label: string; mod?: { lumMod?: number; lumOff?: number } }>
 ];
 const STANDARD = ['#C00000', '#FF0000', '#FFC000', '#FFFF00', '#92D050', '#00B050', '#00B0F0', '#0070C0', '#002060', '#7030A0'];
 const NAMES: Record<string, string> = { lt1: 'Background 1', dk1: 'Text 1', lt2: 'Background 2', dk2: 'Text 2', accent1: 'Accent 1', accent2: 'Accent 2', accent3: 'Accent 3', accent4: 'Accent 4', accent5: 'Accent 5', accent6: 'Accent 6' };
+
+export function cssAlpha(css: string): number {
+  const t = css.trim();
+  const rgba = /^rgba?\([^)]*?[,/]\s*([\d.]+)(%?)\s*\)$/.exec(t);
+  if (rgba && (t.includes('/') || t.split(',').length >= 4)) return Math.max(0, Math.min(1, Number(rgba[1]) / (rgba[2] ? 100 : 1)));
+  const hex = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(t);
+  if (hex) return parseInt(hex[1], 16) / 255;
+  return t === 'transparent' ? 0 : 1;
+}
+
+export function paintSwatch(node: HTMLElement | null, css: string): void {
+  if (!node) return;
+  setStyleVar(node, '--swatch', css);
+  const a = cssAlpha(css);
+  setClass(node, 'is-translucent', a > 0 && a < 0.999);
+}
 
 export function alphaOf(c: Color | null | undefined): number {
   if (c === null || c === undefined) return 1;

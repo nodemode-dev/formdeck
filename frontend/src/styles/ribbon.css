@@ -69,6 +69,7 @@ body.theme-light :is(.fd-rb-file, .fd-rb-tab.is-ctx, .fd-rb-btn.is-on, .fd-qat-b
 .fd-rb-color.is-small::after, .fd-rb-color.is-large .fd-rb-ic::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: -2px; height: 3px; border-radius: 1.5px; background: var(--swatch, var(--text-primary)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent); pointer-events: none; }
 .fd-rb-color.is-small::after { left: 5px; right: auto; bottom: 2px; width: var(--space-4); }
 .fd-rb-color.is-small.has-text::after { left: var(--space-2); }
+.fd-rb-color.is-translucent.is-small::after, .fd-rb-color.is-translucent.is-large .fd-rb-ic::after { background: linear-gradient(var(--swatch), var(--swatch)), repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 3px 3px; }
 
 .fd-rb-gbtn { display: none; flex: 1; height: auto; min-height: 0; }
 .fd-rb-gbtn[aria-expanded="true"] { background: var(--surface-raised); color: var(--text-primary); }

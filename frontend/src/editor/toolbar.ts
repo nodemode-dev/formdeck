@@ -3,7 +3,8 @@ import { chain, colorCss, levelStyle, masterOf } from '../engine/resolve';
 import { BUNDLED_FONTS, SIZE_PRESETS, ensureFont, loadSystemFonts } from '../render/fonts';
 import { fitScaleOf } from '../render/text';
 import type { Commands } from '../ui/commands';
-import { el, setClass, setDisabled, setHidden, setText, setValue, setStyleVar } from '../ui/dom';
+import { el, setClass, setDisabled, setHidden, setText, setValue } from '../ui/dom';
+import { paintSwatch } from '../ui/colorpop';
 import { enhanceSelect } from '../ui/dropdown';
 import { KeyTips } from '../ui/key-tips';
 import { icon } from '../ui/icons';
@@ -581,7 +582,7 @@ export class Toolbar {
   }
 
   private paint(name: string, css: string, scope?: string): void {
-    for (const root of this.roots()) for (const n of Array.from(root.querySelectorAll<HTMLElement>(`${scope ?? ''}[data-act="${name}"]`))) setStyleVar(n, '--swatch', css);
+    for (const root of this.roots()) for (const n of Array.from(root.querySelectorAll<HTMLElement>(`${scope ?? ''}[data-act="${name}"]`))) paintSwatch(n, css);
   }
 
   private roots(): HTMLElement[] {
