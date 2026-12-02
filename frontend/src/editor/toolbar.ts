@@ -30,6 +30,7 @@ import { CROP_SHAPES, CropTool, registerCropCommands } from './crop-tool';
 import { PICTURE_EFFECTS_MENU, SHAPE_EFFECTS_MENU, registerEffectCommands } from './shape-effects';
 import { registerRemoveBgCommands } from './remove-bg';
 import { bgSplit, registerBgCommands, schemesButton, variantsGallery } from './slide-bg-menu';
+import { autoAdvanceSecondsSlot, autoAdvanceToggleSlot } from '../present/auto-advance';
 
 type Ctx = 'slide' | 'text' | 'shape' | 'image' | 'table' | 'chart' | 'multi' | 'none';
 
@@ -98,7 +99,7 @@ function ribbonTabs(): TabDef[] {
       G('narration', 'Narration', R([T('clear-narration-current', 'Clear Narration on Slide')], [T('clear-narration-all', 'Clear Narration on All')])),
     ] },
     { id: 'slideshow', label: 'Slide Show', groups: [
-      G('start', 'Start Slide Show', L('present-start', 'From Beginning'), L('present-current', 'From Current Slide'), L('presenter-view', 'Presenter View'), L('custom-shows', 'Custom Slide Show')),
+      G('start', 'Start Slide Show', L('present-start', 'From Beginning'), L('present-current', 'From Current Slide'), L('presenter-view', 'Presenter View'), L('custom-shows', 'Custom Slide Show'), R([S('aa-toggle')], [S('aa-secs')])),
       G('setup', 'Set Up', L('show-setup', 'Set Up Slide Show'), L('hide-slide', 'Hide Slide'), L('rehearse-timings', 'Rehearse Timings', { icon: 'record' }), L('rehearse-coach', 'Speech Rehearsal', { icon: 'captions' }),L('subtitle-settings', 'Subtitle Settings', { icon: 'captions' })),
       G('monitors', 'Monitors', R([T('use-presenter-view', 'Use Presenter View')])),
       G('record', 'Record', L('record-start', 'Record from Beginning', { icon: 'record' }), L('record-current', 'Record from Current', { icon: 'record' }), M('clear-rec', 'delete', 'Clear', ['clear-timing-current', 'clear-timing-all', '-', 'clear-narration-current', 'clear-narration-all'])),
@@ -314,6 +315,7 @@ export class Toolbar {
         'tr-duration': () => this.galleries.transitionDuration(), 'tr-after': () => this.galleries.transitionAfter(),
         'an-duration': () => this.galleries.animationDuration(), 'an-delay': () => this.galleries.animationDelay(),
         'addins-bar': () => addinBar(),
+        'aa-toggle': () => autoAdvanceToggleSlot(), 'aa-secs': () => autoAdvanceSecondsSlot(),
         'slide-bg': () => bgSplit(() => this.ed), 'design-colours': () => schemesButton(() => this.ed), 'design-variants': () => variantsGallery(() => this.ed),
       },
       act: (a, anchor) => this.act(a, anchor),
