@@ -6,6 +6,7 @@ import urllib.parse
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core import config, ids, window_key
+from app.services import follow
 from app.services import ops as opsmod
 from app.services.store import STORE, Client
 
@@ -164,6 +165,9 @@ async def handle(client: Client, msg: dict) -> None:
         await client.send(snapshot_message(deck_id, snap))
         if deck_id in SHOWS:
             await client.send({"t": "show", "deck": deck_id, "m": SHOWS[deck_id]})
+        focus = follow.current(deck_id) if client.kind == "window" and not getattr(client, "share", None) else None
+        if focus:
+            await follow.send(deck_id, focus, client)
         if not getattr(client, "share", None) and QUESTIONS.get(deck_id):
             for q in QUESTIONS[deck_id][-50:]:
                 await client.send(q)
@@ -206,6 +210,7 @@ async def handle(client: Client, msg: dict) -> None:
         STORE.close_if_idle(deck_id)
         return
     if t == "step":
+        named = follow.begin("live") if STORE.agentish(client.id) else None
         try:
             result = await STORE.step(deck_id, msg.get("ops") or [], msg.get("label") or "Edit", "user", client.id, msg.get("coalesce"), msg.get("id"))
             if isinstance(result, dict) and result.get("dup"):
@@ -216,6 +221,9 @@ async def handle(client: Client, msg: dict) -> None:
                 await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
             except KeyError:
                 pass
+        finally:
+            if named is not None:
+                follow.end(named)
         return
     if t in ("undo", "redo"):
         try:
