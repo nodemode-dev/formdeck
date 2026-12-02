@@ -22,7 +22,11 @@ The Agents dialog in the app shows the same snippets with Copy buttons and copie
 4. `render_slides` (contact sheets drawn by the window) and `lint_deck` (overflow, overlap, contrast, alt text, measured in the real DOM); fix with `update_slide`, `set_text` or `edit_elements`.
 5. Leave slides in Review; never approve them for the person.
 
-The other tools: `add_slides`, `get_deck`, `apply_ops`, `slides`, `apply_template`, `set_theme`, `add_media`, `export_deck`, `open_file`, `comments`, `review`, `undo` and `pdf`.
+The other tools: `add_slides`, `get_deck`, `apply_ops`, `slides`, `apply_template`, `set_theme`, `add_media`, `remove_background`, `export_deck`, `open_file`, `comments`, `review`, `undo` and `pdf`. `remove_background` cuts a picture out with the local U2-Net model, which downloads once (176 MB); ask the person before passing `install: true`.
+
+## Where the agent works, and Follow agent
+
+The agent dock opens on Claude Code, or on a shell with the install command when Claude Code is missing, and remembers the tab the person picks. With the status bar's **Follow agent** switch on (Alt+Shift+F, off by default), the window goes to the slide the agent is editing: it selects the slide in Normal view and highlights and scrolls to it in Slide Sorter. Agents should therefore edit slide by slide in reading order and name slide numbers in the handoff note. The live message the engine sends is described in [AGENT_FOCUS.md](https://github.com/nodemode-dev/formdeck/blob/main/docs/AGENT_FOCUS.md).
 
 ## Consent and undo
 
