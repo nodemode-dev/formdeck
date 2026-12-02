@@ -14,7 +14,7 @@ Sent on the live socket the window already uses for edits (`/api/live`):
 | --- | --- |
 | `t` | Always `agent.focus`. |
 | `deck` | The deck id. |
-| `slide` | The slide id the agent worked on. Never null: an edit that touches the deck as a whole sends nothing. |
+| `slide` | The slide id the agent worked on. Never null: an edit that touches no slide (`set_theme`, `apply_template`) sends nothing, and one that touches several slides (`handoff`, which sets review on every slide, or a layout change of several slides) sends the first of them. |
 | `index` | The slide's position, counted from 0, when the message was sent. |
 | `tool` | The MCP tool name (`build_deck`, `update_slide`, `set_text`, `edit_elements`, `slides`, `render_slides`, `lint_deck` and the rest). `steps` for an agent edit through `POST /api/decks/{id}/steps`, `live` for an agent client's step on the live socket. |
 | `agent` | The agent's display name, as the activity log shows it. |
