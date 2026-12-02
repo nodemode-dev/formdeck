@@ -10,7 +10,20 @@ export function savedDockTab(store: Pick<Storage, 'getItem'> = localStorage): st
   } catch { return ''; }
 }
 
-export function opensOnDefault(saved: string): boolean { return saved === '' || saved === 'claude'; }
+export const DOCK_FALLBACK_KEY = 'formdeck.dockFallback';
+
+export function opensOnDefault(saved: string, fellBack = false): boolean { return saved === '' || saved === 'claude' || (fellBack && saved === 'shell'); }
+
+function fellBack(): boolean {
+  try { return localStorage.getItem(DOCK_FALLBACK_KEY) === '1'; } catch { return false; }
+}
+
+function markFallback(on: boolean): void {
+  try {
+    if (on && !fellBack()) localStorage.setItem(DOCK_FALLBACK_KEY, '1');
+    else if (!on && localStorage.getItem(DOCK_FALLBACK_KEY) !== null) localStorage.removeItem(DOCK_FALLBACK_KEY);
+  } catch { return; }
+}
 
 export const DOCK_MOVED_KEY = 'formdeck.dockDefault049';
 
@@ -42,27 +55,31 @@ export class FormdeckDock extends Dock<OwnKind> {
 
   private async land(): Promise<void> {
     const installed = this.installed === true ? true : await this.probe();
-    if (installed !== false) { await this.show('claude'); return; }
+    if (installed !== false) { markFallback(false); await this.show('claude'); return; }
+    markFallback(true);
     await this.show('shell');
     await this.claude();
   }
 
   override mount(host: HTMLElement, before: Node | null = null): void {
     const saved = savedDockTab();
+    const lands = opensOnDefault(saved, fellBack());
     super.mount(host, before);
     window.addEventListener('focus', () => void this.probe());
-    if (this.isOpen() && opensOnDefault(saved)) void this.land();
+    this.root.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('.ft-dock-tab, .ft-dock-new')) markFallback(false); });
+    if (this.isOpen() && lands) void this.land();
     else void this.probe();
   }
 
   override toggle(on: boolean = !this.isOpen(), seed: DockKind | 'none' = 'shell'): void {
-    if (!on || this.isOpen() || seed !== 'shell' || this.plain || !opensOnDefault(savedDockTab())) { super.toggle(on, seed); return; }
+    if (!on || this.isOpen() || seed !== 'shell' || this.plain || !opensOnDefault(savedDockTab(), fellBack())) { super.toggle(on, seed); return; }
     super.toggle(true, 'none');
     void this.land();
   }
 
   override newTerminal(): Promise<void> {
     this.plain = true;
+    markFallback(false);
     try { return super.newTerminal(); } finally { this.plain = false; }
   }
 }
