@@ -196,6 +196,12 @@ export async function ensureModel(): Promise<boolean> {
   return firstUse.ask(s);
 }
 
+export function syncModelRow(host: HTMLElement | null): void {
+  if (!host) return;
+  if (!host.querySelector('.fd-rbg-row')) mountModelRow(host);
+  void refreshModel();
+}
+
 export function mountModelRow(host: HTMLElement): () => void {
   const row = el(`<div class="fd-field fd-prefs-run fd-rbg-row">
 <span class="fd-rbg-row-text"><span>Background model</span><span class="fd-note fd-rbg-row-status" role="status" aria-live="polite"></span><span class="fd-rbg-bar"><span></span></span></span>
