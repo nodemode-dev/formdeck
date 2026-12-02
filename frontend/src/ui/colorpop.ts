@@ -1,6 +1,6 @@
-import type { Color, Theme } from '../engine/model';
+import type { Color, SchemeColor, Theme } from '../engine/model';
 import { colorCss } from '../engine/resolve';
-import { el, setHidden } from './dom';
+import { el, setHidden, setStyleVar, setValue } from './dom';
 import { icon } from './icons';
 
 const SLOTS = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'] as const;
@@ -11,10 +11,37 @@ const MODS: Array<{ label: string; mod?: { lumMod?: number; lumOff?: number } }>
 const STANDARD = ['#C00000', '#FF0000', '#FFC000', '#FFFF00', '#92D050', '#00B050', '#00B0F0', '#0070C0', '#002060', '#7030A0'];
 const NAMES: Record<string, string> = { lt1: 'Background 1', dk1: 'Text 1', lt2: 'Background 2', dk2: 'Text 2', accent1: 'Accent 1', accent2: 'Accent 2', accent3: 'Accent 3', accent4: 'Accent 4', accent5: 'Accent 5', accent6: 'Accent 6' };
 
+export function alphaOf(c: Color | null | undefined): number {
+  if (c === null || c === undefined) return 1;
+  if (typeof c === 'string') {
+    const m = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(c);
+    return m ? parseInt(m[1], 16) / 255 : 1;
+  }
+  return typeof c.alpha === 'number' && Number.isFinite(c.alpha) ? Math.max(0, Math.min(1, c.alpha)) : 1;
+}
+
+export function withAlpha(c: Color, a: number): Color {
+  const v = Math.round(Math.max(0, Math.min(1, Number.isFinite(a) ? a : 1)) * 1000) / 1000;
+  if (typeof c === 'string') {
+    if (c.startsWith('#')) {
+      const h = c.replace('#', '');
+      const hex = (h.length === 3 ? h.split('').map((x) => x + x).join('') : h.slice(0, 6)).toUpperCase();
+      return v >= 0.999 ? `#${hex}` : `#${hex}${Math.round(v * 255).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    return v >= 0.999 ? c : { scheme: c as SchemeColor['scheme'], alpha: v };
+  }
+  const rest: SchemeColor = { ...c };
+  delete rest.alpha;
+  if (v < 0.999) return { ...rest, alpha: v };
+  return Object.keys(rest).length > 1 ? rest : rest.scheme;
+}
+
 export class ColorPop {
   private readonly pop: HTMLElement;
   private resolve: ((c: Color | null | undefined) => void) | null = null;
   private readonly custom: HTMLInputElement;
+  private alpha = 1;
+  private useAlpha = true;
 
   constructor() {
     this.pop = el('<div class="fd-pop fd-colorpop" hidden role="dialog" aria-label="Colour"></div>');
@@ -24,8 +51,10 @@ export class ColorPop {
     this.pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(undefined); });
   }
 
-  open(anchor: HTMLElement, theme: Theme, opts: { none?: string; current?: Color | null } = {}): Promise<Color | null | undefined> {
+  open(anchor: HTMLElement, theme: Theme, opts: PickOpts = {}): Promise<Color | null | undefined> {
     this.close(undefined);
+    this.useAlpha = opts.opacity !== false;
+    this.alpha = this.useAlpha ? alphaOf(opts.current) : 1;
     let html = `<div class="fd-pop-head">Theme colours</div><div class="fd-colorpop-grid">`;
     for (const m of MODS) {
       for (const s of SLOTS) {
@@ -34,12 +63,55 @@ export class ColorPop {
       }
     }
     html += `</div><div class="fd-pop-head">Tint or shade</div><div class="fd-colorpop-row fd-colorpop-tint"><select class="fd-input" data-tint-slot aria-label="Theme colour">${SLOTS.map((s) => `<option value="${s}"${s === 'accent1' ? ' selected' : ''}>${NAMES[s]}</option>`).join('')}</select><input class="fd-input" type="number" min="-100" max="100" step="5" value="40" data-tint-pct aria-label="Lighter (positive) or darker (negative), percent" title="Lighter (positive) or darker (negative), percent"><span class="fd-colorpop-tint-sw" data-tint-sw></span><button type="button" class="fd-btn fd-btn-sm" data-tint-apply>Apply</button></div>`;
-    html += `<div class="fd-pop-head">Standard</div><div class="fd-colorpop-grid">${STANDARD.map((h) => `<button type="button" class="fd-swatch" data-c='"${h}"' title="${h}" style="background:${h}"></button>`).join('')}</div><div class="fd-pop-sep"></div><div class="fd-colorpop-row">`;
+    html += `<div class="fd-pop-head">Standard</div><div class="fd-colorpop-grid">${STANDARD.map((h) => `<button type="button" class="fd-swatch" data-c='"${h}"' title="${h}" style="background:${h}"></button>`).join('')}</div>`;
+    if (this.useAlpha) {
+      const pctNow = Math.round(this.alpha * 100);
+      html += `<div class="fd-pop-head">Opacity</div><div class="fd-colorpop-row fd-colorpop-alpha"><button type="button" class="fd-colorpop-alpha-sw" data-alpha-use title="Use this colour at this opacity" aria-label="Use this colour at this opacity"></button><input class="fd-slider" type="range" min="0" max="100" step="1" value="${pctNow}" data-alpha-range aria-label="Opacity" title="Opacity"><span class="fd-colorpop-num"><input class="fd-input" type="number" min="0" max="100" step="1" value="${pctNow}" data-alpha-pct aria-label="Opacity, percent" title="Opacity, percent: arrows step 1, Shift with arrows 10"><span aria-hidden="true">%</span></span></div>`;
+    }
+    html += `<div class="fd-pop-sep"></div><div class="fd-colorpop-row">`;
     if (opts.none) html += `<button type="button" class="fd-btn fd-btn-sm fd-btn-ghost" data-none>${icon('remove', 14)}${opts.none}</button>`;
     html += `<label class="fd-btn fd-btn-sm fd-btn-ghost">${icon('palette', 14)}Custom</label></div>`;
     this.pop.innerHTML = html;
     this.pop.querySelector('label')?.appendChild(this.custom);
-    this.pop.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => b.addEventListener('click', () => this.close(JSON.parse(b.dataset.c ?? 'null') as Color)));
+    const current = opts.current ?? null;
+    let base: Color | null = current;
+    const preview = this.pop.querySelector<HTMLButtonElement>('[data-alpha-use]');
+    const range = this.pop.querySelector<HTMLInputElement>('[data-alpha-range]');
+    const field = this.pop.querySelector<HTMLInputElement>('[data-alpha-pct]');
+    const paint = (): void => {
+      if (!preview) return;
+      setStyleVar(preview, '--sw', base === null ? 'transparent' : colorCss(withAlpha(base, this.alpha), theme));
+      preview.disabled = base === null;
+    };
+    const setPct = (p: number, from?: HTMLInputElement): void => {
+      const v = Math.max(0, Math.min(100, Math.round(Number.isFinite(p) ? p : 100)));
+      this.alpha = v / 100;
+      if (range && range !== from) setValue(range, String(v));
+      if (field && field !== from) setValue(field, String(v));
+      paint();
+    };
+    range?.addEventListener('input', () => setPct(Number(range.value), range));
+    field?.addEventListener('input', () => { if (field.value !== '') setPct(Number(field.value), field); });
+    field?.addEventListener('change', () => { setPct(Number(field.value)); field.value = String(Math.round(this.alpha * 100)); });
+    field?.addEventListener('keydown', (e) => {
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey) {
+        e.preventDefault();
+        setPct(Math.round(this.alpha * 100) + (e.key === 'ArrowUp' ? 10 : -10));
+        field.value = String(Math.round(this.alpha * 100));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        setPct(Number(field.value));
+        if (base !== null) this.close(this.out(base));
+      }
+    });
+    preview?.addEventListener('click', () => { if (base !== null) this.close(this.out(base)); });
+    paint();
+    this.pop.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => {
+      const c = JSON.parse(b.dataset.c ?? 'null') as Color;
+      b.addEventListener('click', () => this.close(this.out(c)));
+      b.addEventListener('pointerenter', () => { base = c; paint(); });
+      b.addEventListener('pointerleave', () => { base = current; paint(); });
+    });
     this.pop.querySelector('[data-none]')?.addEventListener('click', () => this.close(null));
     const slot = this.pop.querySelector<HTMLSelectElement>('[data-tint-slot]');
     const pct = this.pop.querySelector<HTMLInputElement>('[data-tint-pct]');
@@ -55,15 +127,19 @@ export class ColorPop {
     slot?.addEventListener('change', show);
     pct?.addEventListener('input', show);
     show();
-    this.pop.querySelector('[data-tint-apply]')?.addEventListener('click', () => { const c = tint(); if (c) this.close(c); });
+    this.pop.querySelector('[data-tint-apply]')?.addEventListener('click', () => { const c = tint(); if (c) this.close(this.out(c)); });
     this.custom.oninput = null;
-    this.custom.onchange = () => this.close(this.custom.value.toUpperCase());
+    this.custom.onchange = () => this.close(this.out(this.custom.value.toUpperCase()));
     setHidden(this.pop, false);
     const r = anchor.getBoundingClientRect();
     const w = this.pop.offsetWidth, h = this.pop.offsetHeight;
     this.pop.style.left = `${Math.round(Math.max(4, Math.min(r.left, window.innerWidth - w - 4)))}px`;
     this.pop.style.top = `${Math.round(r.bottom + 6 + h <= window.innerHeight ? r.bottom + 6 : Math.max(4, r.top - h - 6))}px`;
     return new Promise((ok) => { this.resolve = ok; });
+  }
+
+  private out(c: Color): Color {
+    return this.useAlpha ? withAlpha(c, this.alpha) : c;
   }
 
   close(v: Color | null | undefined): void {
@@ -75,8 +151,10 @@ export class ColorPop {
   }
 }
 
+export interface PickOpts { none?: string; current?: Color | null; opacity?: boolean }
+
 let shared: ColorPop | null = null;
-export function pickColor(anchor: HTMLElement, theme: Theme, opts: { none?: string; current?: Color | null } = {}): Promise<Color | null | undefined> {
+export function pickColor(anchor: HTMLElement, theme: Theme, opts: PickOpts = {}): Promise<Color | null | undefined> {
   shared ??= new ColorPop();
   return shared.open(anchor, theme, opts);
 }
