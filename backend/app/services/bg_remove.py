@@ -6,6 +6,7 @@ from PIL import Image, ImageChops, ImageOps
 from app.services import bg_model
 
 MAX_PIXELS = 64_000_000
+FORMATS = ("PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF")
 SIDE = 320
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
@@ -78,7 +79,7 @@ def matte(image: Image.Image) -> Image.Image:
 
 def _open(data: bytes) -> Image.Image:
     try:
-        source = Image.open(io.BytesIO(data))
+        source = Image.open(io.BytesIO(data), formats=FORMATS)
     except Exception as exc:
         raise Unreadable("That file is not a picture the background can be removed from (PNG, JPEG, WebP, GIF, BMP or TIFF).") from exc
     width, height = source.size
