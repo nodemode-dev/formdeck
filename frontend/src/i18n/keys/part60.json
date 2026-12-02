@@ -1,0 +1,17 @@
+[
+"Could not paste the picture from {0}: {1}",
+"{0} did not send a picture for that link.",
+"Only http and https picture addresses can be pasted.",
+"That picture address points to this computer or a reserved network and was refused.",
+"That address is not a picture.",
+"That picture is larger than {0} MB.",
+"The website answered {0} instead of the picture.",
+"The website took too long to send the picture.",
+"The picture could not be downloaded. Check the address and the internet connection.",
+"The picture address redirected too many times.",
+"The website sent an empty picture.",
+"Could not look up {0}. Check the internet connection.",
+"That picture address is too long.",
+"the clipboard",
+"the web"
+]
