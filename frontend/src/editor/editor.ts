@@ -11,7 +11,8 @@ import { toast } from '../ui/toast';
 import { setText } from '../ui/dom';
 import { collab } from './collab-state';
 import { addElementOps, clone, deleteElementOps, deleteSlideOps, dirtyOp, duplicateLayoutOps, duplicateSlideOps, newLayoutOps, newSlideOps, placeholderElement, PLACEHOLDERS, refitGroupOps, reid, resolvedFrame, setFrameOps } from './actions';
-import { carryOf, carryOps, getClip, pasteSlidesOps, relink, scaleCarry, scaleElement, setClip, sizeXf, slideClip, type Clip } from './clipboard';
+import { carryOf, carryOps, clipMayBeStale, getClip, pasteSlidesOps, relink, scaleCarry, scaleElement, setClip, sizeXf, slideClip, type Clip } from './clipboard';
+import { pictureClip, pixelSize, renderSlides, systemPicture, writeSystemPng } from './slide-picture';
 import { ensureFonts, fontsOfDeck } from '../render/fonts';
 import { diagramSync } from './diagram-sync';
 import { Filmstrip } from './filmstrip';
@@ -330,9 +331,9 @@ export class Editor {
       return;
     }
     const targets = this.commands.all().map((c) => c.id).filter((id) => id.startsWith('copy-slides-to:') && id !== `copy-slides-to:${this.doc.id}`);
-    if (kind === 'thumb') items = ['new-slide', 'duplicate-slide', 'delete-slide', 'hide-slide', '-', 'add-section', 'rename-section', '-', { label: 'Layout', items: layoutMenuItems(this.doc.deck, (id) => !!this.commands.get(id)) }, 'reset-slide', '-', 'review-ready', 'review-approve', 'review-changes', '-', 'copy', 'paste', 'paste-source', ...(targets.length ? [{ label: 'Copy Slides To', items: targets }] : [])];
+    if (kind === 'thumb') items = ['new-slide', 'duplicate-slide', 'delete-slide', 'hide-slide', '-', 'add-section', 'rename-section', '-', { label: 'Layout', items: layoutMenuItems(this.doc.deck, (id) => !!this.commands.get(id)) }, 'reset-slide', '-', 'review-ready', 'review-approve', 'review-changes', '-', 'copy', 'copy-slide-picture', 'paste', 'paste-source', ...(targets.length ? [{ label: 'Copy Slides To', items: targets }] : [])];
     else if (kind === 'element' && this.selected()[0]?.type === 'table') items = ['table-merge', 'table-split', '-', { label: 'Insert', items: ['table-row-above', 'table-row-below', 'table-col-left', 'table-col-right'] }, { label: 'Delete', items: ['table-delete-row', 'table-delete-col', 'delete'] }, { label: 'Table Style', items: ['table-style-none', 'table-style-light1', 'table-style-medium2', 'table-style-dark1', 'table-style-lines', 'table-style-grid'] }, '-', 'table-distribute-rows', 'table-distribute-cols', 'table-header-row', 'table-banded-rows', '-', 'cut', 'copy', 'paste', 'duplicate', '-', 'add-comment', 'alt-text'];
-    else if (kind === 'element') items = ['cut', 'copy', 'paste', 'duplicate', 'delete', '-', { label: 'Order', items: ['bring-front', 'bring-forward', 'send-backward', 'send-back'] }, { label: 'Align', items: ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', '-', 'distribute-h', 'distribute-v'] }, 'group', 'ungroup', '-', 'flip-h', 'flip-v', 'lock', ...(this.selected()[0]?.type === 'shape' ? ['edit-points'] : []), ...(this.selected().length > 1 ? [MERGE_MENU] : []), '-', 'insert-link', 'add-comment', 'alt-text'];
+    else if (kind === 'element') items = ['cut', 'copy', 'paste', 'duplicate', 'delete', '-', { label: 'Order', items: ['bring-front', 'bring-forward', 'send-backward', 'send-back'] }, { label: 'Align', items: ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', '-', 'distribute-h', 'distribute-v'] }, 'group', 'ungroup', '-', 'flip-h', 'flip-v', 'lock', ...(this.selected()[0]?.type === 'shape' ? ['edit-points'] : []), ...(this.selected().length > 1 ? [MERGE_MENU] : []), ...(this.selected().length === 1 && this.selected()[0]?.type === 'image' ? ['-', 'crop', 'remove-background', ...(this.commands.enabled(this.commands.get('restore-background') ?? { id: '', label: '', run: () => undefined }) ? ['restore-background'] : [])] : []), '-', 'insert-link', 'add-comment', 'alt-text'];
     else items = ['paste', '-', 'new-slide', { label: 'Layout', items: layoutMenuItems(this.doc.deck, (id) => !!this.commands.get(id)) }, 'reset-slide', 'format-background', '-', { label: 'Grid and Guides', items: ['view-gridlines', 'view-guides', 'view-smart', '-', 'guide-add-v', 'guide-add-h', '-', 'grid-guides'] }, '-', 'add-comment'];
     this.menu.setItems(items);
     this.menu.openAt(x, y);
@@ -511,6 +512,35 @@ export class Editor {
     }
   }
 
+  private picturing: Promise<void> | null = null;
+
+  copySlidePicture(): void {
+    if (this.holderKind !== 'slide') return;
+    const deck = this.doc.deck;
+    const want = this.slideSel.length ? this.slideSel : [this.current];
+    const picked = deck.slides.filter((s) => want.includes(s.id));
+    if (!picked.length) return;
+    const nums = picked.map((s) => deck.slides.indexOf(s) + 1);
+    const pngs = renderSlides(deck, picked.map((s) => s.id));
+    const system = writeSystemPng(pngs[0]);
+    const before = getClip();
+    const many = picked.length > 1;
+    const job = (async (): Promise<void> => {
+      let metas: Awaited<ReturnType<typeof api.upload>>;
+      let px: { w: number; h: number } | null;
+      try {
+        const blobs = await Promise.all(pngs);
+        px = await pixelSize(blobs[0]);
+        metas = await api.upload(blobs.map((b, i) => new File([b], `Slide ${nums[i]}.png`, { type: 'image/png' })));
+      } catch (e) { toast(`Could not copy the ${many ? 'slides' : 'slide'} as ${many ? 'pictures' : 'a picture'}: ${e instanceof Error ? e.message : e}`, 'error'); return; }
+      if (getClip() === before) setClip(pictureClip(deck, nums, metas, px));
+      const ok = await system;
+      toast(ok ? (many ? 'Slides copied as pictures' : 'Slide copied as a picture') : `${many ? 'Slides copied as pictures' : 'Slide copied as a picture'} for formdeck only; the system clipboard was not reachable`);
+    })();
+    const run: Promise<void> = job.finally(() => { if (this.picturing === run) this.picturing = null; });
+    this.picturing = run;
+  }
+
   copySlidesTo(dest: DeckDoc): void {
     if (this.holderKind !== 'slide' || dest === this.doc) return;
     const clip = slideClip(this.doc.deck, this.slideSel.length ? this.slideSel : [this.current]);
@@ -521,6 +551,25 @@ export class Editor {
   }
 
   paste(): void {
+    const wait = this.picturing;
+    if (wait) { void wait.then(() => { if (!this.bye.signal.aborted) this.paste(); }); return; }
+    if (this.holderKind === 'slide' && clipMayBeStale() && typeof navigator.clipboard?.read === 'function') { void this.pasteSystem(); return; }
+    this.pasteHeld();
+  }
+
+  private async pasteSystem(): Promise<void> {
+    const file = await systemPicture();
+    if (this.bye.signal.aborted) return;
+    const c = getClip();
+    if (!file) { this.pasteHeld(); return; }
+    if (c?.kind === 'elements' && c.picture) {
+      const px = await pixelSize(file);
+      if (px && px.w === c.picture.w && px.h === c.picture.h) { this.pasteHeld(); return; }
+    }
+    await this.insertFiles([file]);
+  }
+
+  private pasteHeld(): void {
     const c = getClip();
     if (!c) return;
     if (c.deck === this.doc.id) { this.pasteClip(c); return; }
@@ -557,7 +606,7 @@ export class Editor {
           if (this.holderKind === 'layout' && copy.ph && !TITLE_KINDS.has(copy.ph.type)) copy.ph = { ...copy.ph, idx: ++idx };
           else { delete copy.ph; delete copy.slot; }
         }
-        shiftElement(copy, PASTE_STEP, PASTE_STEP);
+        if (!c.picture) shiftElement(copy, PASTE_STEP, PASTE_STEP);
         ids.push(copy.id);
         return { op: 'ins', path: [...slidePath(s.id), 'elements'], value: copy } as Op;
       });
@@ -566,7 +615,7 @@ export class Editor {
       if (foreign) relink(made, new Map(), true);
       setClip({ ...c, items: c.items.map((e) => { const n = clone(e); shiftElement(n, PASTE_STEP, PASTE_STEP); return n; }) });
       const carry = xf ? scaleCarry(c.carry, xf) : c.carry;
-      if (this.apply([...(foreign ? carryOps(this.doc.deck, carry) : []), ...ops, ...dirtyOp(s)], 'Paste')) { this.setPane('stage'); this.select(ids); }
+      if (this.apply([...(foreign || c.picture ? carryOps(this.doc.deck, carry) : []), ...ops, ...dirtyOp(s)], c.picture ? (ids.length > 1 ? 'Paste pictures' : 'Paste picture') : 'Paste')) { this.setPane('stage'); this.select(ids); }
     } else if (c.kind === 'slides' && this.holderKind === 'slide') {
       const r = pasteSlidesOps(this.doc, c, this.doc.slideIndex(this.current) + 1, withSource);
       if (this.apply(r.ops, withSource ? 'Paste slides with source formatting' : 'Paste slides') && r.ids.length) this.setSlideSelection(r.ids, r.ids[0]);
