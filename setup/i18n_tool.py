@@ -62,7 +62,7 @@ NOT_TEXT = {
     # 0.49.0: text built from keyed pieces (parts 50, 52, 53, 54, 59) or not words at all.
     "{0} for formdeck only; the system clipboard was not reachable", ", {0}% opacity", "{0}Apply to all slides",
     "Seconds:", "Downloading{0} of {1}...", "Downloading {0}{1} of {2}...",
-    "Slide {0}.png", "(prefers-reduced-motion: reduce)", "translate3d({0}px, {1}px, 0)",
+    "Slide {0}.png", "(prefers-reduced-motion: reduce)", "translate3d({0}px, {1}px, 0)", "0 {0}px",
     "repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 6px 6px",
     ": el.poster ? '' :",
 }
