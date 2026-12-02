@@ -103,10 +103,10 @@ The window has a title bar (menus, the deck title, undo and redo, panel toggles,
 | --- | --- |
 | File | Home, New Deck, Open, New Window, Move Deck to New Window, Close Tab, Close Other Tabs, Save, Save As, Save a Copy in Library, Save Version, Save as Template, Export (PowerPoint, PowerPoint Template, OpenDocument Presentation, PDF, Pictures, formdeck file, Publish as Web Page, Video, Animated GIF, Outline as Text, Outline as Rich Text), Share Deck, Print or Save as PDF, Options (Preferences, Customize the Ribbon, Customize Quick Access Toolbar), Delete Deck |
 | Edit | Undo, Redo, Undo Agent Turn, Cut, Copy, Paste, Paste with Source Formatting, Duplicate, Delete, Select All, Find and Replace |
-| View | Normal, Slide Sorter, Outline, Slide Master, zoom, Ruler, Gridlines, Guides, Grid and Guides, show or hide the slides panel, properties panel and speaker notes, Next Tab, Previous Tab, Terminal, Claude Code, Chat with Claude, Find a Command, Player in Editor, Macros, Ribbon Options |
+| View | Normal, Slide Sorter, Outline, Slide Master, zoom, Ruler, Gridlines, Guides, Grid and Guides, show or hide the slides panel, properties panel and speaker notes, Next Tab, Previous Tab, Terminal, Claude Code, Chat with Claude, Find a Command, Player in Editor, Macros, Ribbon Options, Follow Agent, Reset Panel Layout |
 | Insert | New Slide, Duplicate Slide, Text Box, Picture, Video or Audio, Shapes, Line, Arrow, Connector, Freeform and Scribble, Table, Table (rows, columns, merge, split, distribute, header and banded rows), Chart, Text Art, Equation, Icons, Slides from PDF Pages, Link, New Comment |
 | Format | Bold, Italic, Underline, Strikethrough, Superscript, Subscript, All Caps, Small Caps, font size up and down, Clear Formatting, alignment, bullets, numbering, list levels, vertical alignment, Fill Colour, Outline Colour, Text Effects, Transform Text, Clear Text Effects, Alt Text, Edit Points, Merge Shapes (Union, Combine, Fragment, Intersect, Subtract), media Playback (Trim, Poster Frame), Table Style, Table Borders |
-| Slide | New, Duplicate, Delete, Hide Slide, Layout (grouped by master), Reset Slide, Format Background, Change Template, Slide Size, Add Section, Rename Section; in Master view also Insert Slide Master, Insert Slide Master from Template, Duplicate, Delete and Preserve Master |
+| Slide | New, Duplicate, Delete, Hide Slide, Layout (grouped by master), Reset Slide, Format Background (also Slide Background, Apply Background to All Slides and Reset Background in Find a Command), Change Template, Slide Size, Add Section, Rename Section; in Master view also Insert Slide Master, Insert Slide Master from Template, Duplicate, Delete and Preserve Master |
 | Arrange | order, align, distribute, flip, rotate, Group, Ungroup, Lock, Selection Pane |
 | Review | Spelling, Language, Check Deck, Activity, Compare, Mark Ready for Review, Approve Slide, Request Changes, Back to Draft, New Comment, Start from Your Material, Agents and MCP |
 | Present | From Beginning, From Current Slide, Presenter View, Custom Shows, Set Up Show, Record, Clear timings and narration |
@@ -187,7 +187,7 @@ Insert > Shapes (or the toolbar) opens the shape gallery in PowerPoint's groups 
 - **Edit Points** (right-click a shape, or Format > Edit Points): drag a point to move it or a round handle to bend the curve beside it, click the outline to add a point, and press Delete (or Mod-click a point) to remove one. Right-click a point to make it smooth, straight or a corner, or the outline to add a point or open or close the path. Esc or a click elsewhere finishes. A standard shape becomes a freeform the first time you edit its points.
 - **Connectors** (the Lines group, or Insert > Connector: straight, elbow and curved, each with or without an arrow): drag from one shape to another. Blue dots show where the line can attach and the end snaps to the nearest; a glued end shows a green handle. Move, resize, rotate or flip a shape and its connectors follow. Drag an end away from a shape to detach it, and the yellow handle of an elbow connector to move its middle segment. Connectors stay glued in PowerPoint files.
 
- Fill Colour and Outline Colour offer the theme colours with their tints and shades, standard colours, a custom colour and No fill or No outline. Double-click a shape to type in it. The Effects section of the Format tab adds a shadow (Soft, Below, Hard, Long), a glow (Small, Medium, Large), a reflection (Tight, Half, Full) or soft edges to shapes and pictures.
+ Fill Colour and Outline Colour offer the theme colours with their tints and shades, standard colours, a custom colour and No fill or No outline. The colour picker also has an Opacity row (a slider from 0 to 100 and a percent field, over a checkerboard preview) and a Recent row of the last colours you used, each with its opacity. A translucent fill, outline, text colour or highlight keeps its opacity in .pptx files, PDF and PNG; a picker opened on a selection starts at the colour and opacity it already has. Double-click a shape to type in it. The Effects section of the Format tab adds a shadow (Soft, Below, Hard, Long), a glow (Small, Medium, Large), a reflection (Tight, Half, Full) or soft edges to shapes and pictures.
 
 **Merge Shapes** (Format > Merge Shapes, or right-click with two or more shapes selected): the first shape you click decides the result's colour and outline. Union joins them into one outline; Combine joins them but cuts out where they overlap; Fragment splits them into separate pieces along every edge; Intersect keeps only the overlap; Subtract cuts the other shapes out of the first one. The result is a freeform you can resize or reshape with Edit Points, and Undo takes it back in one step. Pictures, lines, connectors and groups are not merged.
 
@@ -258,9 +258,28 @@ Two tab groups, each collapsible:
 - **Review**: the slide's status (Draft, Review, Changes, Approved), the open comments with their replies, a Reply box under each comment, Resolve, and a box to post a comment (Enter posts).
 - **Agent**: the switch that lets outside agents edit, Copy a prompt for your agent, and an Activity list of recent agent steps.
 
+**Arranging the panel.** The groups of tabs stack in a column, and you can put them in the order you work in.
+
+- **Move a group.** Drag a group by its grip (the dotted handle at the left of its header) or by the bare part of the header, up or down the panel. A line labelled Move here shows where it will land. Esc cancels the drag.
+- **From the keyboard.** With a group's grip or one of its tabs focused, Alt+Up moves the group up one place and Alt+Down moves it down one. Right-click a group's header for Move Panel Group Up and Move Panel Group Down, which are also in Find a Command.
+- **Put tabs together, or apart.** Drop a tab on another group's header and it joins that group as a tab; pull a tab out of a group of several into a gap and it becomes a group of its own (the line then says New group).
+- **It is remembered.** The order, the groups you made and where each tab lives are kept for you and come back when you reopen formdeck. View > Reset Panel Layout (also in the header's right-click menu) puts every tab and group back as it came.
+
+Selection Pane (Alt+F10) and the Animation pane open the tab wherever you moved it, and Minimise and Expand work on any group.
+
 ### Slide size and background
 
 Slide > Slide Size offers Widescreen 16:9, Google Slides 16:9, Standard 4:3, 16:10, A4 landscape and portrait, Letter, Square and Story 9:16, or a custom size in inches, centimetres or points; Scale content resizes everything to the new size, Keep size leaves it. Slide > Format Background sets a solid colour, a two-colour linear or radial gradient, a picture (Fill, Fit, Stretch or Tile, with transparency) or a pattern, and can hide the layout's background graphics.
+
+**Background in one or two clicks.** You do not need the Format Background pane for a plain colour.
+
+- **Design tab, Background.** The button is split. The top half applies the last background colour you used (its tooltip names it; before you have used one it offers to choose a colour). The lower half opens a menu with the theme colours, your recent colours, an Opacity slider and percent field, More colours, Gradient, Picture, Format Background, Apply to all slides and Reset to layout. Pick a swatch and the slide changes at once; Undo takes it back.
+- **Right panel, Format, nothing selected.** With no object selected the Format page has a Slide background row of ten theme swatches, a More cell that opens the Format Background pane, an opacity field and Apply to all slides. One click on a swatch sets the background.
+- **Right panel, Slide.** The Slide page shows the current background as a chip, a switch between Solid colour, Gradient, Picture and Pattern, the opacity field, Apply to all and More. Switching the type keeps the colour and the opacity.
+
+**Opacity.** The background colour can be translucent: the slide is drawn over white, so a half-opaque blue shows as a light blue in the editor, the slide show, thumbnails, PNG and PDF, and .pptx files keep the opacity. The Format Background pane has the same Opacity row.
+
+**Colours and Variants (Design tab).** Colours offers nine colour schemes (Form, Harbor, Meadow, Kiln, Slate, Orchid, Tide, Citrus and Ink) and Customize colours (which opens the Design page of the properties panel to edit each theme colour); a scheme replaces the deck's theme colours in one undo step, and everything that uses theme colours follows. Variants offers four changes to the current theme colours: Light and dark (swap them), Accents shifted, Accents shifted twice and Accents reversed (reorder the six accent colours). Find a Command also lists them, as "Colours: Tide" and "Variant: Accents reversed", along with Slide Background, Apply Background to All Slides, Reset Background and Background Picture.
 
 ### Slide master
 
@@ -371,6 +390,7 @@ Decks save to the library as you work; the status bar says Saving or Saved. Save
 | | Actual Size | Alt+Mod+0 |
 | | Ruler, Gridlines, Guides | Alt+Shift+F9, Shift+F9, Alt+F9 |
 | | Follow Agent | Alt+Shift+F |
+| | Move Panel Group Up, Down | Alt+Up, Alt+Down (with a group's grip or tab focused) |
 | Slide | New Slide | Mod+M |
 | | Duplicate Slide | Shift+Mod+D |
 | Format | Bold, Italic, Underline | Mod+B, Mod+I, Mod+U |
