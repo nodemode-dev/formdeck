@@ -103,6 +103,8 @@ A **colour** is one of:
 - a scheme name: `"dk1"`, `"lt1"`, `"dk2"`, `"lt2"`, `"accent1"` to `"accent6"`, `"hlink"`, `"folHlink"`, `"tx1"`, `"bg1"`, `"tx2"`, `"bg2"`
 - `{ "scheme": "accent1", "lumMod": 0.75, "lumOff": 0.25, "alpha": 0.5 }` (Office's luminance modulation and offset, HSL space; `tint` and `shade` 0 to 1 also accepted)
 
+**Opacity** is part of the colour, not a separate field: `AA` in `"#RRGGBBAA"` (`00` transparent to `FF` opaque) or `alpha` 0 to 1 on a scheme colour. A colour without either is opaque, and writers drop `AA` of `FF` and `alpha` of 1. It applies wherever a colour appears: solid fills, gradient stops, pattern colours, lines, text runs (`color`, `hl`), table cells and borders, chart series and slide, layout and master backgrounds. The colour picker's Opacity row (0 to 100%) writes it: a hex colour at 40% is `"#1D5BD866"`, a theme colour at 60% is `{ "scheme": "accent1", "alpha": 0.6 }`. A translucent slide background is drawn over white, in the editor, the show, thumbnails and PNG and PDF exports alike. In .pptx it is `<a:alpha val="40000"/>` inside the `a:srgbClr` or `a:schemeClr` (in thousandths of a percent), read back the same way (`a:alphaMod` multiplies, `a:alphaOff` adds). An element's own `opacity` and an image fill's `alpha` are separate and multiply with it. Theme colour slots in `theme.colors` are always opaque `#RRGGBB`.
+
 A **fill** is `null` (inherit), or:
 
 ```json
