@@ -128,12 +128,12 @@ export function registerGalleryCommands(cmds: Commands, E: () => Editor | null):
     { id: 'anim-none', label: 'None', icon: 'animation', enabled: () => animOk() && !!view()?.anim, run: () => pane()?.drop() },
     {
       id: 'anim-pane', label: 'Animation Pane', icon: 'animation', enabled: () => !!E(),
-      checked: () => !document.querySelector('.is-props-hidden') && PanelGroup.all.get('format')?.current === 'animate',
+      checked: () => !document.querySelector('.is-props-hidden') && PanelGroup.ofTab('animate')?.current === 'animate',
       run: () => {
-        const group = PanelGroup.all.get('format');
-        if (!document.querySelector('.is-props-hidden') && group?.current === 'animate') { cmds.run('toggle-props'); return; }
+        const group = PanelGroup.ofTab('animate');
+        if (!document.querySelector('.is-props-hidden') && group?.current === 'animate' && !group.root.classList.contains('is-min')) { cmds.run('toggle-props'); return; }
         if (document.querySelector('.is-props-hidden')) cmds.run('toggle-props');
-        group?.show('animate');
+        PanelGroup.reveal('animate');
       },
     },
     { id: 'anim-preview', label: 'Preview', icon: 'play', enabled: () => animOk() && (view()?.count ?? 0) > 0, checked: () => !!view()?.playing, run: () => pane()?.play() },
