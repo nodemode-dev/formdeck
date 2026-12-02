@@ -1,5 +1,5 @@
 .fd-slide { position: relative; flex: none; overflow: hidden; contain: layout paint; background: transparent; }
-.fd-slide-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.fd-slide-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff; }
 .fd-slide-bg, .fd-layer { position: absolute; inset: 0; }
 .fd-layer { pointer-events: none; }
 .fd-slide.is-edit .fd-layer-content { pointer-events: auto; }
