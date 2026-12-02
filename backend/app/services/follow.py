@@ -87,6 +87,11 @@ def note_step(deck_id: str, ops: list, inverse: list, agent: str | None = None) 
         if _index(slides, sid) is not None:
             note(deck_id, sid, None, agent)
             return
+    for op in ops:
+        path = op.get("path") or []
+        if path[:1] == ["slides"] and len(path) >= 2 and isinstance(path[1], int) and -len(slides) <= path[1] < len(slides):
+            note(deck_id, slides[path[1]].get("id"), None, agent)
+            return
     for op in inverse:
         if op.get("op") == "ins" and op.get("path") == ["slides"] and isinstance(op.get("index"), int):
             note(deck_id, slides[min(op["index"], len(slides) - 1)].get("id"), None, agent)
