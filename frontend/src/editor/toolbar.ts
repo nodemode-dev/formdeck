@@ -28,7 +28,7 @@ import { RibbonGalleries } from './ribbon-galleries';
 import { CROP_SHAPES, CropTool, registerCropCommands } from './crop-tool';
 import { PICTURE_EFFECTS_MENU, SHAPE_EFFECTS_MENU, registerEffectCommands } from './shape-effects';
 import { registerRemoveBgCommands } from './remove-bg';
-import { bgSplit, schemesButton, variantsGallery } from './slide-bg-menu';
+import { bgSplit, registerBgCommands, schemesButton, variantsGallery } from './slide-bg-menu';
 
 type Ctx = 'slide' | 'text' | 'shape' | 'image' | 'table' | 'chart' | 'multi' | 'none';
 
@@ -273,6 +273,7 @@ export class Toolbar {
     registerEffectCommands(commands, E);
     registerHeaderFooter(commands, E);
     registerRemoveBgCommands(commands, E);
+    registerBgCommands(commands, E);
   }
 
   hooks: { color: (kind: 'text' | 'hl' | 'fill' | 'line', anchor: HTMLElement) => void; shapes: (anchor: HTMLElement) => void } | null = null;
