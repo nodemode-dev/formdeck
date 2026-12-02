@@ -2,6 +2,7 @@ import type { Commands } from './commands';
 import { el, setHidden, setText } from './dom';
 import { PopupMenu } from './menu';
 import { PanelGroup } from './panel-group';
+import { PanelSizes } from './panel-sizes';
 
 const ORDER = 'formdeck.panelOrder';
 const CUSTOM = 'formdeck.customGroups';
@@ -28,6 +29,7 @@ function customs(): Custom[] {
 export class PanelDock {
   private readonly marker = el('<div class="fd-panel-marker" aria-hidden="true" hidden></div>');
   private readonly menu: PopupMenu;
+  private readonly sizes: PanelSizes;
   private readonly defaults: { order: string[]; homes: Record<string, string> };
   private drag: { g: PanelGroup; x0: number; y0: number; moving: boolean; at: Gap | null; ghost: HTMLElement | null } | null = null;
   private menuGroup: PanelGroup | null = null;
@@ -43,6 +45,7 @@ export class PanelDock {
     this.dropEmpty();
     this.quiet = false;
     this.applyOrder(this.savedOrder());
+    this.sizes = new PanelSizes(host);
     this.menu = new PopupMenu(commands, null, true);
     this.menu.onClose = () => { setTimeout(() => { this.menuGroup = null; }, 0); };
     PanelGroup.onMoved = () => { this.dropEmpty(); this.save(); };
@@ -140,6 +143,7 @@ export class PanelDock {
     write(CUSTOM, [...customs(), { id, label }]);
     this.put(g.root, at.before ?? this.after(this.shown().at(-1)?.root ?? null));
     PanelGroup.moveTab(tid, from, g);
+    this.sizes.split(from, g);
     return true;
   }
 
@@ -261,6 +265,7 @@ export class PanelDock {
     forget(CUSTOM);
     this.applyOrder(this.defaults.order);
     PanelGroup.resetStates();
+    this.sizes.reset();
     this.quiet = false;
   }
 }
