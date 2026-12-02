@@ -1,6 +1,6 @@
 import type { Color, ShapeElement, SlideElement } from '../engine/model';
 import { elPath, slidePath, type Op } from '../engine/ops';
-import { chain, levelStyle } from '../engine/resolve';
+import { chain, fillOf, levelStyle, lineOf } from '../engine/resolve';
 import { PRESET_GROUPS } from '../engine/geometry/presets';
 import type { Command, Commands } from '../ui/commands';
 import { promptName, confirmAction } from '../ui/dialogs';
@@ -371,4 +371,20 @@ export function colorOps(ed: Editor, kind: 'text' | 'fill' | 'line' | 'hl', c: C
     const cur = (e as { line?: { width?: number } | null }).line;
     return { op: 'set', path: [...elPath(s.id, e.id), 'line'], value: c === null ? { type: 'none' } : { color: c, width: cur && 'width' in cur && cur.width ? cur.width : 1.5 } } as Op;
   });
+}
+
+export function currentColor(ed: Editor, kind: 'text' | 'fill' | 'line' | 'hl'): Color | null {
+  const s = ed.slide;
+  const el = s ? ed.selected()[0] : undefined;
+  if (!s || !el) return null;
+  if (kind === 'fill' || kind === 'line') {
+    if (el.type !== 'shape' && !(kind === 'line' && el.type === 'image')) return null;
+    const c = chain(ed.doc.deck, s, el);
+    if (kind === 'fill') { const f = fillOf(c); return f && f.type === 'solid' ? f.color : null; }
+    const l = lineOf(c);
+    return l && l.type !== 'none' ? l.color ?? null : null;
+  }
+  if (el.type !== 'shape' || !el.text) return null;
+  const run = el.text.paras.flatMap((p) => p.runs).find((r) => r.t && !r.math);
+  return (kind === 'text' ? run?.color : run?.hl) ?? null;
 }
