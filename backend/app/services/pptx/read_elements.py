@@ -285,15 +285,23 @@ def _media_source(nv_pr, ctx) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _stock_poster(blip, ctx) -> bool:
+    from pptx.media import SPEAKER_IMAGE_BYTES
+
+    target = ctx.related(blip.get(R_EMBED)) if blip is not None and blip.get(R_EMBED) else None
+    return target is not None and target.blob == SPEAKER_IMAGE_BYTES
+
+
 def read_pic(pic, ctx, tf: Transform, frame_xfrm=None) -> dict | None:
     nv = find(pic, "p:nvPicPr")
     nv_pr = find(nv, "p:nvPr")
     blip_fill = find(pic, "p:blipFill")
     blip = find(blip_fill, "a:blip")
-    poster = ctx.media_from_rel(blip.get(R_EMBED)) if blip is not None else None
-    if blip is not None and poster is None and blip.get(R_LINK):
-        ctx.warn("linked picture skipped")
     media_src, kind = _media_source(nv_pr, ctx)
+    stock = media_src is not None and (kind or "video") == "video" and _stock_poster(blip, ctx)
+    poster = ctx.media_from_rel(blip.get(R_EMBED)) if blip is not None and not stock else None
+    if blip is not None and poster is None and not stock and blip.get(R_LINK):
+        ctx.warn("linked picture skipped")
     sp_pr = find(pic, "p:spPr")
     if media_src:
         el = base_element("media", find(nv, "p:cNvPr"), ctx)
