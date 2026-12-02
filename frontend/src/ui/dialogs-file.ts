@@ -31,6 +31,7 @@ const errText = (e: unknown): string => (e instanceof Error ? e.message : String
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const safeName = (s: string): string => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'deck';
+const stemOf = (path: string): string => path.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/\s+/g, ' ').trim();
 const withExt = (path: string, ext: string): string => (/\.[a-z0-9]{2,5}$/i.test(path) ? path.replace(/\.[a-z0-9]{2,5}$/i, `.${ext}`) : `${path}.${ext}`);
 const settings = (): Promise<Settings> => api.settings().catch((): Settings => ({}));
 const setAttr = (node: Element, name: string, value: string): void => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
@@ -194,7 +195,10 @@ export async function saveAsFile(ed: Editor): Promise<void> {
       savedToast('Saved to', r.saved);
     } else if ('handle' in t) {
       const format = t.handle.name.toLowerCase().endsWith('.pptx') ? 'pptx' : 'fdec';
-      const name = await deliver(t, api.downloadUrl(deck.id, format));
+      const renamed = stemOf(t.handle.name);
+      const title = renamed && renamed !== deck.title ? renamed : undefined;
+      const name = await deliver(t, api.downloadUrl(deck.id, format, undefined, undefined, title));
+      if (title) ed.apply([{ op: 'set', path: ['title'], value: title }], 'Save As');
       toast(`Saved ${name}`);
     } else {
       saveAsDlg ??= new SaveAsDialog();
