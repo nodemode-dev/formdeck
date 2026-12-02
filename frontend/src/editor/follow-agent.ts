@@ -12,6 +12,14 @@ const POLL_MS = 400;
 const NOTE_MS = 12000;
 const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number', '']);
 
+async function lastFocus(deck: string): Promise<AgentFocus | null> {
+  const res = await fetch(`/api/decks/${encodeURIComponent(deck)}/agent-focus`);
+  if (!res.ok) return null;
+  const m = ((await res.json()) as { focus?: Record<string, unknown> | null }).focus;
+  if (!m || typeof m.deck !== 'string' || typeof m.slide !== 'string') return null;
+  return { deck: m.deck, slide: m.slide, index: typeof m.index === 'number' ? m.index : null, tool: typeof m.tool === 'string' ? m.tool : '', agent: typeof m.agent === 'string' ? m.agent : '', at: typeof m.at === 'number' ? m.at : Date.now() };
+}
+
 export interface FollowHooks {
   root: HTMLElement;
   commands: Commands;
@@ -102,8 +110,8 @@ export class FollowAgent {
     const ed = this.h.editor();
     if (!ed || this.h.homeOpen()) return;
     let f = this.last.get(ed.doc.id) ?? null;
-    if (!f && this.h.lastKnown) {
-      try { f = await this.h.lastKnown(ed.doc.id); } catch { f = null; }
+    if (!f) {
+      try { f = await (this.h.lastKnown ?? lastFocus)(ed.doc.id); } catch { f = null; }
       if (f && this.on && this.h.editor() === ed) this.last.set(f.deck, f);
     }
     if (!this.on || this.h.editor() !== ed) return;
@@ -207,7 +215,7 @@ export class FollowAgent {
 
   private showNote(f: AgentFocus): void {
     this.noteFor = f;
-    setText(this.noteText, `The agent is working in ${this.h.title(f.deck)}`);
+    setText(this.noteText, f.agent && f.agent !== 'agent' ? `${f.agent} is working in ${this.h.title(f.deck)}` : `The agent is working in ${this.h.title(f.deck)}`);
     const r = this.btn.getBoundingClientRect();
     setStyleVar(this.note, '--follow-note-r', `${Math.max(8, Math.round(window.innerWidth - r.right))}px`);
     setStyleVar(this.note, '--follow-note-b', `${Math.max(8, Math.round(window.innerHeight - r.top + 6))}px`);
