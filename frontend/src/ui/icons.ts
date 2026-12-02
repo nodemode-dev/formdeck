@@ -133,6 +133,7 @@ export const ICONS: Record<string, string> = {
   animation: L('<circle cx="15" cy="12" r="5.5"/><path d="M3.5 8.5h4M3.5 12h3M3.5 15.5h4"/>'),
   notes: L('<rect x="3.5" y="3.5" width="17" height="8.5" rx="1.5"/><path d="M3.5 15.5h17M3.5 19.5h11"/>'),
   follow: L(`<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" ${F}/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>`),
+  autoAdvance: L(`<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M18.5 2.5V6.5h-4"/><path d="M10 8.6v6.8l5.4-3.4z" ${F}/>`),
   sorter: L('<rect x="3.5" y="5" width="7.5" height="5.5" rx="1.2"/><rect x="13" y="5" width="7.5" height="5.5" rx="1.2"/><rect x="3.5" y="13.5" width="7.5" height="5.5" rx="1.2"/><rect x="13" y="13.5" width="7.5" height="5.5" rx="1.2"/>'),
   outline: L(`<circle cx="5" cy="6" r="1.2" ${F}/><circle cx="9" cy="12" r="1.2" ${F}/><circle cx="9" cy="18" r="1.2" ${F}/><path d="M9 6h11M13 12h7M13 18h7"/>`),
   bold: L('<path d="M7 4.5h5.8a3.6 3.6 0 0 1 0 7.2H7zM7 11.7h6.8a3.9 3.9 0 0 1 0 7.8H7z" stroke-width="2"/>'),
