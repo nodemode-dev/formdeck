@@ -1062,7 +1062,7 @@ ELEMENT_KEYS = frozenset({
     "geom", "adj", "path", "pathSize", "conn", "fill", "line", "effects", "text", "sp3d", "scene3d", "textStyle", "fillStyle", "camera",
     "src", "model", "crop", "fit", "focus", "mask", "adjust", "table", "chart", "children", "diagram", "component",
     "kind", "poster", "autoplay", "loop", "start", "end", "volume", "hideInShow", "narration", "sequence", "fadeIn", "fadeOut", "muted",
-    "fullScreen", "rewind", "bookmarks",
+    "fullScreen", "rewind", "bookmarks", "bgRemoved",
 })
 
 
