@@ -1,5 +1,5 @@
 import type { Color, SchemeColor, Theme } from '../engine/model';
-import { colorCss } from '../engine/resolve';
+import { colorCss, colorHex } from '../engine/resolve';
 import { el, setClass, setHidden, setStyleVar, setValue } from './dom';
 import { icon } from './icons';
 
@@ -82,7 +82,7 @@ export class ColorPop {
 
   constructor() {
     this.pop = el('<div class="fd-pop fd-colorpop" hidden role="dialog" aria-label="Colour"></div>');
-    this.custom = el<HTMLInputElement>('<input type="color" class="fd-colorpop-native" aria-label="Custom colour">');
+    this.custom = el<HTMLInputElement>('<input type="color" class="fd-colorpop-native" tabindex="-1" aria-hidden="true">');
     document.getElementById('overlay-root')?.appendChild(this.pop);
     document.addEventListener('pointerdown', (e) => { if (!this.pop.hidden && !this.pop.contains(e.target as Node)) this.close(undefined); }, true);
     this.pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(undefined); });
@@ -109,10 +109,12 @@ export class ColorPop {
     }
     html += `<div class="fd-pop-sep"></div><div class="fd-colorpop-row">`;
     if (opts.none) html += `<button type="button" class="fd-btn fd-btn-sm fd-btn-ghost" data-none>${icon('remove', 14)}${opts.none}</button>`;
-    html += `<label class="fd-btn fd-btn-sm fd-btn-ghost">${icon('palette', 14)}Custom</label></div>`;
+    const curHex = opts.current === null || opts.current === undefined ? '' : colorHex(opts.current, theme);
+    html += `<input class="fd-input fd-colorpop-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" value="${curHex}" placeholder="#RRGGBB" data-hex aria-label="Hex colour" title="Hex colour: type #RRGGBB and press Enter"><button type="button" class="fd-btn fd-btn-sm fd-btn-ghost fd-colorpop-sys" data-custom title="Custom colour: the system colour picker" aria-label="Custom colour">${icon('palette', 14)}</button></div>`;
     this.pop.innerHTML = html;
-    this.pop.querySelector('label')?.appendChild(this.custom);
     const current = opts.current ?? null;
+    const hexField = this.pop.querySelector<HTMLInputElement>('[data-hex]');
+    hexField?.parentElement?.appendChild(this.custom);
     let base: Color | null = current;
     const preview = this.pop.querySelector<HTMLButtonElement>('[data-alpha-use]');
     const range = this.pop.querySelector<HTMLInputElement>('[data-alpha-range]');
@@ -171,8 +173,33 @@ export class ColorPop {
     pct?.addEventListener('input', show);
     show();
     this.pop.querySelector('[data-tint-apply]')?.addEventListener('click', () => { const c = tint(); if (c) this.close(this.out(c)); });
-    this.custom.oninput = null;
+    const readHex = (v: string): string | null => {
+      const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v.trim());
+      if (!m) return null;
+      const h = m[1].length === 3 ? m[1].split('').map((x) => x + x).join('') : m[1];
+      return `#${h.toUpperCase()}`;
+    };
+    hexField?.addEventListener('input', () => {
+      const h = readHex(hexField.value);
+      hexField.toggleAttribute('aria-invalid', hexField.value.trim() !== '' && !h);
+      base = h ?? current;
+      paint();
+    });
+    hexField?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const h = readHex(hexField.value);
+      if (h) this.close(this.out(h));
+      else hexField.setAttribute('aria-invalid', '');
+    });
+    this.custom.value = readHex(curHex) ?? '#000000';
+    this.custom.oninput = () => { if (hexField) hexField.value = this.custom.value.toUpperCase(); base = this.custom.value.toUpperCase(); paint(); };
     this.custom.onchange = () => this.close(this.out(this.custom.value.toUpperCase()));
+    this.pop.querySelector('[data-custom]')?.addEventListener('click', () => {
+      const h = readHex(hexField?.value ?? '');
+      if (h) this.custom.value = h;
+      try { this.custom.showPicker(); } catch { this.custom.click(); }
+    });
     setHidden(this.pop, false);
     const r = anchor.getBoundingClientRect();
     const w = this.pop.offsetWidth, h = this.pop.offsetHeight;
