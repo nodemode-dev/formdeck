@@ -94,7 +94,7 @@ Imported templates live in `Templates/<id>/template.json` in the library.
 
 ## The editor
 
-The window has a title bar (menus, the deck title, undo and redo, panel toggles, Agents, Comment, Export and Present), a toolbar that changes with the selection, the slides panel on the left, the slide in the middle with speaker notes under it, the properties panel on the right and a status bar (slide number, save state, agent activity, a hint, the view switcher and zoom).
+The window has a title bar (menus, the deck title, undo and redo, panel toggles, Agents, Comment, Export and Present), a toolbar that changes with the selection, the slides panel on the left, the slide in the middle with speaker notes under it, the properties panel on the right and a status bar (slide number, save state, agent activity, a hint, Follow agent, Notes, the view switcher and zoom).
 
 ### Menus
 
@@ -364,6 +364,7 @@ Decks save to the library as you work; the status bar says Saving or Saved. Save
 | | Fit to Window | Mod+0 |
 | | Actual Size | Alt+Mod+0 |
 | | Ruler, Gridlines, Guides | Alt+Shift+F9, Shift+F9, Alt+F9 |
+| | Follow Agent | Alt+Shift+F |
 | Slide | New Slide | Mod+M |
 | | Duplicate Slide | Shift+Mod+D |
 | Format | Bold, Italic, Underline | Mod+B, Mod+I, Mod+U |
@@ -512,6 +513,24 @@ Some of what an agent does needs a window: running an editor command, measuring 
 - Requests that change the deck go to one window only and are never repeated on another, so a change cannot happen twice. If that window is closed before it answers, the agent is told "The window closed before it answered."
 - If a window is frozen (a stuck page, a paused debugger) and does not answer within the request's time limit (between 20 seconds and a few minutes, depending on the request), the agent is told that no window answered, and that the change may still land if the window had already started it. A window that wakes up later refuses a request the engine had already given up on, so the deck does not change after the agent was told it failed.
 - With no window open, a request that needs one fails with a message asking you to reopen formdeck; a deck check falls back to the checks the engine can make without a window.
+
+### The agent dock
+
+The dock holds the terminal tabs, Claude Code and Chat. View > Terminal (Mod+` or Mod+J) opens it, and Hide Terminal closes it again; programs in its tabs keep running while it is hidden.
+
+- **It opens on Claude Code.** With nothing remembered, the first time you open the dock it lands on a Claude Code tab, not on Chat. If Claude Code is not installed on this computer, the dock opens a shell tab instead and shows the install command with a Copy button; sign in once by running `claude` in that tab.
+- **Your own choice sticks.** Once you pick another tab (Chat, a shell, Codex, Cursor or Antigravity), the dock opens on that one next time, in this window and after a restart. New Terminal always opens a shell.
+
+### Following the agent
+
+**Follow agent** is a switch in the status bar at the bottom of the window, just left of Notes, and in View > Follow Agent (Alt+Shift+F). It is off until you turn it on, and the choice is remembered on this computer. Off, it shows as normal text, white in the dark theme and black in the light theme; on, it is drawn in the orange active colour.
+
+- **Normal view:** as the agent edits, the window goes to the slide it is working on and selects it in the slides panel, scrolling the panel if the slide is out of sight.
+- **Slide Sorter:** the slide the agent is working on is highlighted and scrolled into view; nothing is selected for you.
+- **It does not take over.** While you are typing in a text box, holding the mouse down or have a dialog open, the window waits, then moves once you pause. Your own edits never move it. If the agent works in another open deck, a note offers to go there; it does not switch decks on its own while you are busy.
+- Turning it on goes to the slide the agent touched last, if there is one. The moves are not undo steps.
+
+How the engine reports the slide to the window is described in [`docs/AGENT_FOCUS.md`](AGENT_FOCUS.md).
 
 ### Working with an agent
 

@@ -96,7 +96,7 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 ./formdeck mcp               # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
 ```
 
-The agent dock opens on Claude Code by default (Chat when Claude Code is not installed), and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
+The agent dock opens on Claude Code by default (a shell with the install command when Claude Code is not installed), and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
 
