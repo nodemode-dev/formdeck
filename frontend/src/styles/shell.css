@@ -204,6 +204,8 @@ body.theme-light .fd-seg button.is-on { color: color-mix(in srgb, var(--accent-c
 .fd-st-save-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fd-st-busy { min-width: 80px; color: var(--text-secondary); visibility: hidden; }
 .fd-st-busy.is-shown { visibility: visible; }
+.fd-st-agent { box-sizing: border-box; width: calc(26ch + 18px); }
+.fd-st-agent > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fd-st-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fd-st-hint.is-warn { color: var(--warn); cursor: pointer; }
 .fd-st-hint.is-warn:hover { text-decoration: underline; }
