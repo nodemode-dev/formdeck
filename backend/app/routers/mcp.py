@@ -202,6 +202,12 @@ TOOLS = [
            "master": {"type": "string", "description": "Master id (m2) or name (duplicate, rename, delete, preserve)"}, "template": {"type": "string", "description": "add: a template id from list_templates (omitted: a blank master)"},
            "name": _S, "preserve": {"type": "boolean", "description": "preserve: true keeps the master when no slide uses it (default true)"}}, ["deck", "action"]),
     _tool("add_media", "Adds pictures or videos at absolute paths to the media library; returns media ids for scripts and elements.", {"paths": {"type": "array", "items": _S}}, ["paths"]),
+    _tool("remove_background", "Removes a picture's background with formdeck's local U2-Net model (CPU, nothing leaves the machine) and returns a new PNG media id with transparency. "
+          "Give media (a media id) or path (an absolute picture path); or deck, slide and element (an image element) to put the cut-out in that picture's place as one undoable step. "
+          "The model (176 MB, Apache-2.0) is installed once: when it is missing the call says so; pass install true only when the person agreed to the download.",
+          {"media": {"type": "string", "description": "Media id (img_...) of a PNG, JPEG, WebP, GIF, BMP or TIFF picture"}, "path": {"type": "string", "description": "Absolute path of a picture file"},
+           "deck": _DECK, "slide": _SLIDE, "element": {"type": "string", "description": "Image element id on the slide (get_deck detail text)"},
+           "install": {"type": "boolean", "description": "Download the model first when it is not installed (default false)"}}),
     _tool("lint_deck", "Checks a deck (measured in the window when it is open): issues per slide with a fix each, and a score.", {"deck": _DECK, "slides": _SLIDES}, ["deck"], read=True),
     _tool("render_slides", "Contact-sheet images of slides, rendered by the formdeck window.", {"deck": _DECK, "slides": _SLIDES, "width": {"type": "integer", "description": "Cell width px (default 320)"}, "cols": _INT},
           ["deck"], read=True),
@@ -280,6 +286,8 @@ def _mutating(name: str, args: dict) -> bool:
         return (args.get("action") or "list") != "list"
     if name == "export_deck":
         return bool(str(args.get("path") or "").strip())
+    if name == "remove_background":
+        return bool(str(args.get("element") or "").strip())
     return False
 
 
@@ -1566,6 +1574,57 @@ async def t_add_media(a: Agent, args: dict) -> dict:
         dims = f"{meta['w']}x{meta['h']}" if meta.get("w") else ""
         lines.append(" · ".join(x for x in (meta["id"], p.name, dims, meta.get("mime", ""), f"{meta.get('frames')} frames" if meta.get("frames") else "") if x))
     return _ok("\n".join(lines) + "\nUse a media id in a script (![alt](img_...)) or edit_elements add {type: image, src}.", {"media": items})
+
+
+async def t_remove_background(a: Agent, args: dict) -> dict:
+    from app.services import bg_model, bg_remove
+
+    ref = str(args.get("element") or "").strip()
+    deck, el, path, idx = None, None, [], 0
+    if ref:
+        deck = _deck(args.get("deck"))
+        idx = _index(deck, args.get("slide"))
+        got = _element(deck["slides"][idx], ref)
+        if not got or got[0].get("type") != "image" or not got[0].get("src"):
+            raise ToolError(f"Slide {idx + 1} has no picture {ref}; get_deck detail text lists the image elements.")
+        el, path = got
+        src = str(el["src"])
+    elif args.get("media"):
+        src = str(args["media"])
+    elif args.get("path"):
+        p = _abs(args["path"])
+        if not p.is_file():
+            raise ToolError(f"{p} is not a file.")
+        src = (await asyncio.to_thread(media_store().put_file, p))["id"]
+    else:
+        raise ToolError("Give media (a media id), path (an absolute picture path), or deck, slide and element (an image element).")
+    info, file = media_store().info(src), media_store().path(src)
+    if info is None or file is None:
+        raise ToolError(f"There is no media {src}: add_media gives one.")
+    if not bg_model.installed():
+        if not args.get("install"):
+            raise ToolError(f"{bg_model.NAME} is not installed yet ({round(bg_model.SIZE / 1_000_000)} MB, {bg_model.LICENSE}). Ask the person; with their yes call remove_background again with install true, "
+                            "or they install it from Remove Background in the formdeck window.")
+        bg_model.start()
+        if not await asyncio.to_thread(bg_model.wait, 120):
+            state = bg_model.status()
+            raise ToolError(state["error"] or f"{bg_model.NAME} is still downloading ({round((state['progress'] or 0) * 100)}%); call remove_background again in a minute.")
+    try:
+        png, cover, size = await asyncio.to_thread(bg_remove.cut, await asyncio.to_thread(file.read_bytes))
+    except (bg_remove.Missing, bg_remove.Unavailable, bg_remove.TooLarge, bg_remove.Unreadable) as exc:
+        raise ToolError(str(exc)) from None
+    stem = Path(str(info.get("name") or "picture")).stem or "picture"
+    meta = await asyncio.to_thread(media_store().put, png, f"{stem} (no background).png", "image/png")
+    text = f"{meta['id']} ({size[0]}x{size[1]} PNG with transparency, {round(cover * 100)}% of the picture kept)"
+    data = {"media": meta["id"], "coverage": round(cover, 4)}
+    if el is None:
+        return _ok(f"{text}.\nUse it with edit_elements: add {{type: image, src}} or update set src.", data)
+    ops: list = []
+    _register_media(deck, meta["id"], ops, None)
+    ops.append({"op": "set", "path": path + ["src"], "value": meta["id"]})
+    ops += _dirty(deck, [idx])
+    await _apply(a, deck["id"], ops, f"remove background on slide {idx + 1}")
+    return _ok(f"Slide {idx + 1}: {el['id']} now shows {text}. undo puts the original back.", {**data, "deck": deck["id"], "element": el["id"]})
 
 
 async def t_lint_deck(a: Agent, args: dict) -> dict:
