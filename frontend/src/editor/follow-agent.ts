@@ -1,3 +1,4 @@
+import { guest } from '../io/guest';
 import type { AgentFocus } from '../live/socket';
 import type { Commands } from '../ui/commands';
 import { anyDialogOpen } from '../ui/dialogs';
@@ -56,7 +57,7 @@ export class FollowAgent {
     h.root.appendChild(this.note);
     q(this.note, '.fd-follow-note-go').addEventListener('click', () => this.goToNote());
     q(this.note, '.fd-follow-note-x').addEventListener('click', () => this.hideNote());
-    try { this.on = localStorage.getItem(FOLLOW_KEY) === '1'; } catch { this.on = false; }
+    try { this.on = !guest() && localStorage.getItem(FOLLOW_KEY) === '1'; } catch { this.on = false; }
     this.paint();
     h.commands.add({
       id: 'follow-agent',
@@ -64,6 +65,7 @@ export class FollowAgent {
       keys: ['Alt+Shift+F'],
       icon: 'follow',
       checked: () => this.on,
+      enabled: () => !guest(),
       run: () => this.toggle(),
       group: 'View',
       description: 'Turns Follow agent on or off: when on, the editor goes to the slide the agent is working on as it moves.',
