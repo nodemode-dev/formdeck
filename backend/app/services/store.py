@@ -310,6 +310,14 @@ class Store:
     def agent_names(self) -> list[str]:
         return sorted(self.agents, key=lambda n: -self.agents[n])[:12]
 
+    def agentish(self, client: str | None) -> bool:
+        if not client:
+            return False
+        if client in self.agent_keys:
+            return True
+        c = self.clients.get(client)
+        return c is not None and c.kind not in ("window", "guest")
+
     def who(self, client: str | None, origin: str) -> str:
         if client and client in self.agent_keys:
             return self.agent_keys[client]
@@ -513,6 +521,9 @@ class Store:
             if who:
                 message["who"] = who
         await self.broadcast(deck_id, message)
+        if origin == "agent" or self.agentish(client):
+            from app.services import follow
+            follow.note_step(deck_id, ops, inverse, message.get("who") or self.who(client, "agent"))
         self._schedule_save(deck_id)
         return {"rev": s.rev, "step": sid}
 
@@ -551,6 +562,9 @@ class Store:
             message = {"t": "ops", "deck": deck_id, "rev": s.rev, "ops": applied, "client": client, "step": hid, "label": label, "origin": "history",
                        "canUndo": bool(s.undo), "canRedo": bool(s.redo)}
         await self.broadcast(deck_id, message)
+        if self.agentish(client):
+            from app.services import follow
+            follow.note_step(deck_id, applied, [], self.who(client, "agent"))
         self._schedule_save(deck_id)
         return {"rev": s.rev, "label": label, "count": len(batch)}
 
