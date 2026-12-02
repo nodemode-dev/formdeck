@@ -27,6 +27,8 @@ import { registerHeaderFooter } from './header-footer';
 import { RibbonGalleries } from './ribbon-galleries';
 import { CROP_SHAPES, CropTool, registerCropCommands } from './crop-tool';
 import { PICTURE_EFFECTS_MENU, SHAPE_EFFECTS_MENU, registerEffectCommands } from './shape-effects';
+import { registerRemoveBgCommands } from './remove-bg';
+import { bgSplit, schemesButton, variantsGallery } from './slide-bg-menu';
 
 type Ctx = 'slide' | 'text' | 'shape' | 'image' | 'table' | 'chart' | 'multi' | 'none';
 
@@ -77,8 +79,8 @@ function ribbonTabs(): TabDef[] {
       G('media', 'Media', L('insert-media', 'Video or Audio'), L('insert-camera', 'Camera')),
     ] },
     { id: 'design', label: 'Design', groups: [
-      G('themes', 'Themes', L('apply-template', 'Template')),
-      G('customize', 'Customize', L('slide-size', 'Slide Size'), L('format-background', 'Format Background')),
+      G('themes', 'Themes', L('apply-template', 'Template'), S('design-variants'), S('design-colours')),
+      G('customize', 'Customize', S('slide-bg'), L('slide-size', 'Slide Size'), L('format-background', 'Format Background')),
       G('master', 'Master', L('view-master', 'Slide Master')),
       G('designer', 'Crafter', L('design-ideas', 'Crafter Ideas')),
     ] },
@@ -136,6 +138,7 @@ function ribbonTabs(): TabDef[] {
       arrangeGroup(),
     ] },
     { id: 'picfmt', label: 'Picture Format', ctx: true, groups: [
+      G('background', 'Background', L('remove-background', 'Remove Background'), R([T('restore-background', 'Restore Background')])),
       G('adjust', 'Adjust', L('replace-image', 'Change Picture'), L('edit-image-ai', 'Edit with AI', { icon: 'ai' }), R([T('compress-pictures', 'Compress Pictures')], [T('picture-reset', 'Reset Picture')], [T('picture-reset-size', 'Reset Picture & Size')])),
       G('styles', 'Picture Styles', A('line', 'pen', 'Picture Border', { swatch: true }), M('picfx', 'effects', 'Picture Effects', PICTURE_EFFECTS_MENU)),
       G('size', 'Size', L('crop', 'Crop'), M('cropto', 'shapes', 'Crop to Shape', CROP_SHAPES.map(([g]) => `crop-shape-${g}`)), M('cropratio', 'shapes', 'Aspect Ratio', ['crop-aspect-1-1', '-', 'crop-aspect-2-3', 'crop-aspect-3-4', 'crop-aspect-4-5', 'crop-aspect-9-16', '-', 'crop-aspect-3-2', 'crop-aspect-4-3', 'crop-aspect-5-4', 'crop-aspect-16-9', 'crop-aspect-16-10']), R([T('crop-fill', 'Fill')], [T('crop-fit', 'Fit')])),
@@ -269,6 +272,7 @@ export class Toolbar {
     registerCropCommands(commands, E, this.crop);
     registerEffectCommands(commands, E);
     registerHeaderFooter(commands, E);
+    registerRemoveBgCommands(commands, E);
   }
 
   hooks: { color: (kind: 'text' | 'hl' | 'fill' | 'line', anchor: HTMLElement) => void; shapes: (anchor: HTMLElement) => void } | null = null;
@@ -308,6 +312,7 @@ export class Toolbar {
         'tr-duration': () => this.galleries.transitionDuration(), 'tr-after': () => this.galleries.transitionAfter(),
         'an-duration': () => this.galleries.animationDuration(), 'an-delay': () => this.galleries.animationDelay(),
         'addins-bar': () => addinBar(),
+        'slide-bg': () => bgSplit(() => this.ed), 'design-colours': () => schemesButton(() => this.ed), 'design-variants': () => variantsGallery(() => this.ed),
       },
       act: (a, anchor) => this.act(a, anchor),
       after: () => this.sync(),
