@@ -113,7 +113,27 @@ def _hash_of(part: Path):
     return digest
 
 
+def _record() -> None:
+    _sidecar().write_text(json.dumps({"id": ID, "url": URL, "sha256": SHA256, "bytes": SIZE, "license": LICENSE}), encoding="utf-8")
+
+
+def _adopt() -> bool:
+    target = path()
+    try:
+        if not target.is_file() or target.stat().st_size != SIZE:
+            return False
+    except OSError:
+        return False
+    if _hash_of(target).hexdigest() != SHA256:
+        return False
+    _record()
+    return True
+
+
 def _fetch() -> None:
+    if _adopt():
+        _job["received"] = SIZE
+        return
     part = _partial()
     have = part.stat().st_size if part.is_file() else 0
     if have >= SIZE:
@@ -151,7 +171,7 @@ def _fetch() -> None:
         raise ValueError(f"The download of {NAME} does not match its pinned SHA-256 (expected {SHA256[:16]}..., got {found[:16]}...), so it was discarded.")
     _sidecar().unlink(missing_ok=True)
     os.replace(part, path())
-    _sidecar().write_text(json.dumps({"id": ID, "url": URL, "sha256": SHA256, "bytes": SIZE, "license": LICENSE}), encoding="utf-8")
+    _record()
 
 
 def remove() -> dict:
