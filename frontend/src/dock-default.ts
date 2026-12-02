@@ -1,6 +1,7 @@
 import { Dock } from './dock/dock';
 import type { DockAdapter, DockKind } from './dock/adapter';
 import { DOCK_KEY, type OwnKind } from './dock-adapter';
+import { anyDialogOpen } from './ui/dialogs';
 
 export function savedDockTab(store: Pick<Storage, 'getItem'> = localStorage): string {
   try {
@@ -72,6 +73,11 @@ export class FormdeckDock extends Dock<OwnKind> {
     const reopen = lands && guideSeen() && this.isOpen();
     if (reopen) html.setAttribute('data-ft-dock', 'closed');
     super.mount(host, before);
+    this.root.addEventListener('focusin', (e) => {
+      if (!anyDialogOpen()) return;
+      const from = e.relatedTarget instanceof HTMLElement && !this.root.contains(e.relatedTarget) ? e.relatedTarget : document.querySelector<HTMLElement>('.fd-scrim:not([hidden]) .fd-dialog');
+      from?.focus({ preventScroll: true });
+    });
     window.addEventListener('focus', () => void this.probe());
     this.root.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('.ft-dock-tab, .ft-dock-new')) markFallback(false); });
     if (reopen) this.toggle(true);
