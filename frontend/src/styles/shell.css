@@ -186,8 +186,10 @@ body.theme-light .fd-seg button.is-on { color: color-mix(in srgb, var(--accent-c
 .fd-props-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--surface-0); }
 .fd-props-col[hidden] { display: none; }
 .fd-props-col > .fd-group { flex: none; }
-.fd-props-col > .fd-group[data-group="format"]:not(.is-min) { flex: 1 1 0; min-height: 240px; }
-.fd-props-col > .fd-group[data-group="format"]:not(.is-min) > .fd-group-body { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.fd-props-col > .fd-group:not(.is-min) { flex: 0 1 auto; min-height: 96px; }
+.fd-props-col > .fd-group:not(.is-min) > .fd-group-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.fd-props-col > .fd-group:not(.is-min):has(> .fd-group-body > [data-page="format"]) { flex: 1 1 0; min-height: max(240px, 50%); }
+.fd-props-col > .fd-group:not(.is-min):has(> .fd-group-body > [data-page="format"]) > .fd-group-body { flex: 1 1 0; }
 
 .fd-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; padding: 0 var(--space-3) 0 var(--space-4); background: var(--bg-secondary); border-top: 1px solid var(--line-0); color: var(--text-muted); font-size: var(--fd-11); white-space: nowrap; overflow: hidden; }
 .fd-status-left { display: flex; align-items: center; gap: var(--space-4); flex: 1 1 auto; min-width: 0; overflow: hidden; }
