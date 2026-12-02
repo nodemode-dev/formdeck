@@ -6,6 +6,7 @@ from PIL import Image, ImageChops, ImageOps
 from app.services import bg_model
 
 MAX_PIXELS = 64_000_000
+MAX_BYTES = 256 * 1024 * 1024
 FORMATS = ("PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF")
 SIDE = 320
 MEAN = (0.485, 0.456, 0.406)
@@ -13,6 +14,7 @@ STD = (0.229, 0.224, 0.225)
 
 _lock = threading.Lock()
 _run_lock = threading.Lock()
+_cut_lock = threading.Lock()
 _session: list = []
 
 
@@ -100,10 +102,13 @@ def coverage(alpha: Image.Image) -> float:
 
 def cut(data: bytes) -> tuple[bytes, float, tuple[int, int]]:
     session()
-    image = _open(data)
-    mask = matte(image)
-    alpha = ImageChops.multiply(image.getchannel("A"), mask)
-    image.putalpha(alpha)
-    out = io.BytesIO()
-    image.save(out, format="PNG")
-    return out.getvalue(), coverage(alpha), image.size
+    if len(data) > MAX_BYTES:
+        raise TooLarge(f"The picture file is over {MAX_BYTES // (1024 * 1024)} MB, too large for removing its background.")
+    with _cut_lock:
+        image = _open(data)
+        mask = matte(image)
+        alpha = ImageChops.multiply(image.getchannel("A"), mask)
+        image.putalpha(alpha)
+        out = io.BytesIO()
+        image.save(out, format="PNG")
+        return out.getvalue(), coverage(alpha), image.size

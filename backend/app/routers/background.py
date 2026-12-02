@@ -5,12 +5,12 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.datastructures import UploadFile
 
-from app.core import config
 from app.services import bg_model, bg_remove
 from app.services import media as mediamod
 
 router = APIRouter()
 RASTER = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff")
+TOO_BIG = f"The picture file is over {bg_remove.MAX_BYTES // (1024 * 1024)} MB, too large for removing its background."
 
 
 @router.get("/background/model")
@@ -34,9 +34,11 @@ async def _source(request: Request) -> tuple[bytes, str]:
         upload = form.get("file")
         if not isinstance(upload, UploadFile):
             raise HTTPException(400, "Send the picture as a file field named file.")
+        if (upload.size or 0) > bg_remove.MAX_BYTES:
+            raise HTTPException(413, TOO_BIG)
         data = await upload.read()
-        if len(data) > config.MAX_UPLOAD_BYTES:
-            raise HTTPException(413, f"{upload.filename or 'That file'} is larger than 1 GB")
+        if len(data) > bg_remove.MAX_BYTES:
+            raise HTTPException(413, TOO_BIG)
         return data, upload.filename or "picture"
     try:
         body = await request.json()
@@ -50,6 +52,8 @@ async def _source(request: Request) -> tuple[bytes, str]:
         raise HTTPException(404, "no such media")
     if info.get("mime") not in RASTER:
         raise HTTPException(415, "Only PNG, JPEG, WebP, GIF, BMP and TIFF pictures can have their background removed.")
+    if path.stat().st_size > bg_remove.MAX_BYTES:
+        raise HTTPException(413, TOO_BIG)
     return await asyncio.to_thread(path.read_bytes), str(info.get("name") or "picture")
 
 

@@ -1602,12 +1602,16 @@ async def t_remove_background(a: Agent, args: dict) -> dict:
         p = _abs(args["path"])
         if not p.is_file():
             raise ToolError(f"{p} is not a file.")
+        if p.stat().st_size > bg_remove.MAX_BYTES:
+            raise ToolError(f"{p.name} is over {bg_remove.MAX_BYTES // (1024 * 1024)} MB, too large for removing its background.")
         src = (await asyncio.to_thread(media_store().put_file, p))["id"]
     else:
         raise ToolError("Give media (a media id), path (an absolute picture path), or deck, slide and element (an image element).")
     info, file = media_store().info(src), media_store().path(src)
     if info is None or file is None:
         raise ToolError(f"There is no media {src}: add_media gives one.")
+    if file.stat().st_size > bg_remove.MAX_BYTES:
+        raise ToolError(f"{src} is over {bg_remove.MAX_BYTES // (1024 * 1024)} MB, too large for removing its background.")
     if not bg_model.installed():
         if not args.get("install"):
             raise ToolError(f"{bg_model.NAME} is not installed yet ({round(bg_model.SIZE / 1_000_000)} MB, {bg_model.LICENSE}). Ask the person; with their yes call remove_background again with install true, "
