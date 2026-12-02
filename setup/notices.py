@@ -28,7 +28,7 @@ TARGETS = (
     {"sys_platform": "linux", "platform_system": "Linux", "os_name": "posix", "python_version": "3.12"},
     {"sys_platform": "win32", "platform_system": "Windows", "os_name": "nt", "python_version": "3.12"},
 )
-LICENCE_NAME = re.compile(r"^(licen[cs]e|copying|notice|authors|copyright)", re.IGNORECASE)
+LICENCE_NAME = re.compile(r"^(licen[cs]e|copying|notice|authors|copyright|thirdpartynotices)", re.IGNORECASE)
 LICENCE_DIR = re.compile(r"(^|/)licen[cs]es?/", re.IGNORECASE)
 CODE_SUFFIXES = (".py", ".pyc", ".pyi", ".so", ".dylib", ".pyd", ".dll")
 ROOT_LINE = re.compile(r"\s*([A-Za-z0-9._-]+)\s*(?:\[([^\]]*)\])?\s*(==\s*([^\s;#]+))?")
@@ -39,7 +39,9 @@ third-party software that ships with it: the Python runtime and packages frozen
 into the engine (and the PyInstaller bootloader that starts it), the JavaScript
 packages built into the window, the Rust crates compiled into the desktop shell,
 and the fonts and icon data the window carries. NOTICE.md is the human ledger
-with the reason each component is there. formdeck downloads no binaries.
+with the reason each component is there. formdeck downloads no binaries; the
+one model it fetches when the person asks (U2-Net, for Remove Background) is
+not part of this file and is listed in NOTICE.md.
 
 Not repeated here: the Linux AppImage carries the build machine's WebKitGTK,
 GTK, GLib and GStreamer libraries (LGPL-2.1-or-later) as separate shared
