@@ -830,7 +830,11 @@ export function saveCopyDialog(ed: Editor): void {
 }
 
 export async function saveDialog(ed: Editor, saveAs: boolean): Promise<void> {
-  if (saveAs) {
+  const deck = ed.doc.deck;
+  const linked = (deck.meta.file as { path?: string } | undefined)?.path;
+  const unnamed = !deck.title.trim() || deck.title.trim() === 'Untitled deck';
+  const canName = isTauri() || typeof (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker === 'function';
+  if (saveAs || (!linked && unnamed && canName)) {
     await saveAsFile(ed);
     return;
   }
