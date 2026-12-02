@@ -694,10 +694,10 @@ export async function startApp(): Promise<void> {
   }
   let palette: CommandPalette | null = null;
   commands.add(
-    { id: 'view-terminal', label: 'Terminal', icon: 'terminal', keys: ['Mod+`'], checked: dockOpen, run: () => dock?.toggle() },
+    { id: 'view-terminal', label: 'Agent Dock', icon: 'agentDock', keys: ['Mod+`'], checked: dockOpen, run: () => dock?.toggle() },
     { id: 'new-terminal', label: 'New Terminal', icon: 'terminal', run: () => void dock?.newTerminal() },
     { id: 'claude-code', label: 'Claude Code', icon: 'agent', keys: ['Shift+Mod+`'], run: () => void dock?.show('claude') },
-    { id: 'agent-chat', label: 'Chat with Claude', icon: 'agentChat', keys: ['Alt+Mod+J'], run: () => void dock?.show('chat') },
+    { id: 'agent-chat', label: 'Chat with Claude', icon: 'agentChat', keys: ['Alt+Mod+J'], checked: () => dock?.isShowing('chat') === true, run: () => void dock?.show('chat') },
     { id: 'menus-in-window', label: 'Menus in Window', enabled: isMacDesktop, checked: menusInWindow, run: () => { const next = !menusInWindow(); try { localStorage.setItem(MENUS_IN_WINDOW_KEY, next ? '1' : '0'); } catch { return; } toast(next ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.', 'info'); } },
     { id: 'save-copy', label: 'Save a Copy in Library...', enabled: () => !!editor, run: () => { if (editor) dialogs.saveCopyDialog(editor); } },
     { id: 'new-window', label: 'New Window', icon: 'newWindow', keys: ['Shift+Mod+N'], run: () => void openWindow().catch((e: unknown) => toast(`Could not open a new window: ${e instanceof Error ? e.message : e}`, 'error')) },
