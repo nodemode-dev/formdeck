@@ -215,6 +215,7 @@ export async function startApp(): Promise<void> {
       if (open) live.away();
       else {
         live.resume();
+        if (editor) document.title = `${editor.doc.deck.title} · formdeck`;
         if (editor) live.presence(editor.doc.id, editor.current, editor.selection);
       }
     },
