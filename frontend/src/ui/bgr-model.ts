@@ -18,8 +18,8 @@ const RUNTIME_TEXT = 'The background model cannot run on this computer: the engi
 
 export function formatSize(bytes: number): string {
   if (!bytes || bytes < 0) return 'a few MB';
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const mb = bytes / (1024 * 1024);
+  if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
+  const mb = bytes / 1e6;
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
 
@@ -188,10 +188,11 @@ class FirstUse {
 
 let firstUse: FirstUse | null = null;
 
-export async function ensureModel(): Promise<boolean> {
+export async function ensureModel(onWait?: () => void): Promise<boolean> {
   const s = await bgrModel.status();
   if (!s.runtime) throw new BgrError('cannot-run', s.error || RUNTIME_TEXT);
   if (s.installed && !s.downloading) return true;
+  onWait?.();
   firstUse ??= new FirstUse();
   return firstUse.ask(s);
 }

@@ -11,9 +11,10 @@ import { croppable } from './crop-tool';
 import type { Editor } from './editor';
 
 const RASTER = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/tiff']);
-const TINY = 170;
+const TINY = 280;
 
-interface Job { ed: Editor; slide: string; el: string; src: string; ctl: AbortController; root: HTMLElement; label: HTMLElement; text: string; started: number; key: string; frame: number; clock: number }
+type Phase = 'ready' | 'wait' | 'run';
+interface Job { ed: Editor; slide: string; el: string; src: string; ctl: AbortController; root: HTMLElement; phases: HTMLElement[]; time: HTMLElement; started: number; key: string; frame: number; clock: number }
 
 let job: Job | null = null;
 
@@ -26,23 +27,23 @@ function removable(ed: Editor | null): ImageElement | null {
   return !meta || RASTER.has(meta.mime) ? pic : null;
 }
 
-function overlay(): { root: HTMLElement; label: HTMLElement } {
-  const root = el(`<div class="fd-rbg-run" role="status" aria-live="polite" hidden><div class="fd-rbg-veil" aria-hidden="true"></div><div class="fd-rbg-pill">${icon('loading', 14)}<span class="fd-rbg-label"></span><button class="fd-rbg-cancel" type="button" title="Stop removing the background (Esc)" aria-label="Cancel Remove Background">Cancel</button></div></div>`);
+function overlay(): { root: HTMLElement; phases: HTMLElement[]; time: HTMLElement } {
+  const root = el(`<div class="fd-rbg-run" role="status" aria-live="polite" hidden><div class="fd-rbg-veil" aria-hidden="true"></div><div class="fd-rbg-pill">${icon('loading', 14)}<span class="fd-rbg-label"><span data-p="ready">Getting ready</span><span data-p="wait">Waiting for the model</span><span data-p="run">Removing background</span></span><span class="fd-rbg-clock" aria-hidden="true">0:00</span><button class="fd-rbg-cancel" type="button" title="Stop removing the background (Esc)" aria-label="Cancel Remove Background"><span class="fd-rbg-cancel-t">Cancel</span>${icon('close', 12)}</button></div></div>`);
   const pill = q(root, '.fd-rbg-pill');
   pill.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
   pill.addEventListener('dblclick', (e) => { e.stopPropagation(); });
   q(root, '.fd-rbg-cancel').addEventListener('click', (e) => { e.stopPropagation(); cancel(); });
-  return { root, label: q(root, '.fd-rbg-label') };
+  return { root, phases: Array.from(root.querySelectorAll<HTMLElement>('[data-p]')), time: q(root, '.fd-rbg-clock') };
 }
 
-function say(j: Job, text: string): void {
-  j.text = text;
-  paintLabel(j);
+function say(j: Job, phase: Phase): void {
+  for (const n of j.phases) setClass(n, 'is-on', n.dataset.p === phase);
 }
 
-function paintLabel(j: Job): void {
+function paintClock(j: Job): void {
   const s = Math.floor((performance.now() - j.started) / 1000);
-  setText(j.label, s >= 2 ? `${j.text} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : j.text);
+  setText(j.time, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+  setClass(j.time, 'is-on', s >= 2);
 }
 
 function tick(): void {
@@ -67,7 +68,7 @@ function tick(): void {
       r.height = `${f.h * k}px`;
       r.transform = `translate(${st.ox + f.x * k}px, ${st.oy + f.y * k}px)${rot ? ` rotate(${rot}deg)` : ''}`;
       setStyleVar(j.root, '--rbg-unrot', `${-rot}deg`);
-      setClass(j.root, 'is-tiny', Math.min(f.w, f.h) * k < TINY);
+      setClass(j.root, 'is-tiny', f.w * k < TINY || f.h * k < 48);
       setHidden(j.root, false);
     }
   }
@@ -124,19 +125,21 @@ async function start(E: () => Editor | null): Promise<void> {
   if (!ed || !s || !pic) { toast('Select one picture first.'); return; }
   const meta = ed.doc.deck.media[pic.src];
   if (meta && !RASTER.has(meta.mime)) { toast('Remove Background works on PNG, JPEG, WebP, GIF, BMP and TIFF pictures.', 'error'); return; }
-  const { root, label } = overlay();
-  const j: Job = { ed, slide: s.id, el: pic.id, src: pic.src, ctl: new AbortController(), root, label, text: '', started: performance.now(), key: '', frame: 0, clock: 0 };
+  const { root, phases, time } = overlay();
+  const j: Job = { ed, slide: s.id, el: pic.id, src: pic.src, ctl: new AbortController(), root, phases, time, started: performance.now(), key: '', frame: 0, clock: 0 };
   job = j;
-  say(j, 'Getting ready');
-  j.clock = window.setInterval(() => paintLabel(j), 1000);
+  say(j, 'ready');
+  j.clock = window.setInterval(() => paintClock(j), 1000);
   window.addEventListener('keydown', onKey, true);
   tick();
   ed.emit('edit');
   try {
-    const ok = await ensureModel();
+    const ok = await ensureModel(() => { if (job === j) say(j, 'wait'); });
     if (job !== j || j.ctl.signal.aborted) return;
     if (!ok) { end(j); return; }
-    say(j, 'Removing background');
+    say(j, 'run');
+    j.started = performance.now();
+    paintClock(j);
     const r = await bgrModel.cut(j.src, j.ctl.signal);
     if (job !== j || j.ctl.signal.aborted) return;
     end(j);
