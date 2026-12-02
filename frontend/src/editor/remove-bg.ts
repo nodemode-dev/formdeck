@@ -184,7 +184,7 @@ export function registerRemoveBgCommands(cmds: Commands, E: () => Editor | null)
       enabled: () => { const ed = E(), o = originalOf(picture(ed)); return !job && !!ed && !!o && !!ed.doc.deck.media[o]; }, run: () => restore(E),
     },
     {
-      id: 'remove-background-cancel', label: 'Cancel Remove Background', icon: 'close',
+      id: 'remove-background-cancel', label: 'Cancel Remove Background', icon: 'close', group: 'Format', mutates: false,
       when: 'Use when a running Remove Background should stop and leave the picture as it was.',
       enabled: () => !!job, run: () => cancel(),
     },
