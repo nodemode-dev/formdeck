@@ -531,9 +531,10 @@ export class Home {
 
   private goBack(): void { this.backPlan().run?.(); }
 
-  setOpenDecks(list: Array<{ id: string; title: string; active?: boolean }>): void {
+  setOpenDecks(list: Array<{ id: string; title: string; file?: string; active?: boolean }>): void {
     this.openList = list;
     this.syncBack();
+    this.adopt(list);
     const group = this.root.querySelector('.fd-home-open') as HTMLElement;
     setHidden(group, !list.length);
     patchList(group.querySelector('.fd-home-open-list') as HTMLElement, list, {
@@ -546,6 +547,24 @@ export class Home {
       },
       update: (node, d) => setText(node.querySelector('.fd-home-open-name'), d.title.trim() || 'Untitled deck'),
     });
+  }
+
+  private adopt(list: Array<{ id: string; title: string; file?: string }>): void {
+    for (const d of list) {
+      const known = this.decks.find((x) => x.id === d.id);
+      if (!known) continue;
+      const title = d.title.trim() || 'Untitled deck';
+      const file = d.file ?? known.file ?? '';
+      if (known.title === title && (known.file ?? '') === file) continue;
+      known.title = title;
+      known.file = file || null;
+      for (const grid of [this.recentGrid, this.recentGridFull]) {
+        const card = grid.querySelector<HTMLElement>(`[data-deck="${CSS.escape(d.id)}"]`);
+        if (!card) continue;
+        setText(card.querySelector('.fd-card-name'), title);
+        setTitle(card, file ? `${title}\n${file}` : title);
+      }
+    }
   }
 
   private renderTemplates(): void {
@@ -584,6 +603,7 @@ export class Home {
     };
     const update = (n: HTMLElement, d: DeckSummary): void => {
       setText(n.querySelector('.fd-card-name'), d.title);
+      setTitle(n, d.file ? `${d.title}\n${d.file}` : d.title);
       const r = d.review ?? {};
       const total = d.slides;
       const status = !d.reviewOn ? '' : total && r.approved === total ? 'Approved' : r.changes ? 'Changes' : r.review ? 'In review' : '';
