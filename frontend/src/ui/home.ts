@@ -495,6 +495,7 @@ export class Home {
   open(): void {
     const was = this.isOpen;
     setHidden(this.root, false);
+    document.querySelector('#app > .fd-app')?.setAttribute('inert', '');
     document.body.classList.add('nm-home');
     document.title = 'formdeck';
     void this.load();
@@ -507,6 +508,7 @@ export class Home {
     this.closeMenu();
     this.askClose();
     this.clearSelection();
+    document.querySelector('#app > .fd-app')?.removeAttribute('inert');
     document.body.classList.remove('nm-home');
     if (was) this.hooks.onVisible?.(false);
   }
