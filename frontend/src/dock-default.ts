@@ -1,5 +1,5 @@
 import { Dock } from './dock/dock';
-import type { DockAdapter } from './dock/adapter';
+import type { DockAdapter, DockKind } from './dock/adapter';
 import { DOCK_KEY, type OwnKind } from './dock-adapter';
 
 export function savedDockTab(store: Pick<Storage, 'getItem'> = localStorage): string {
@@ -14,6 +14,7 @@ export function opensOnDefault(saved: string): boolean { return saved === '' || 
 
 export class FormdeckDock extends Dock<OwnKind> {
   private installed: boolean | null = null;
+  private plain = false;
 
   constructor(private readonly engine: DockAdapter<OwnKind>) { super(engine); }
 
@@ -23,9 +24,29 @@ export class FormdeckDock extends Dock<OwnKind> {
     return this.installed;
   }
 
+  private async land(): Promise<void> {
+    const installed = this.installed === true ? true : await this.probe();
+    if (installed !== false) { await this.show('claude'); return; }
+    await this.show('shell');
+    await this.claude();
+  }
+
   override mount(host: HTMLElement, before: Node | null = null): void {
+    const saved = savedDockTab();
     super.mount(host, before);
     window.addEventListener('focus', () => void this.probe());
-    void this.probe();
+    if (this.isOpen() && opensOnDefault(saved)) void this.land();
+    else void this.probe();
+  }
+
+  override toggle(on: boolean = !this.isOpen(), seed: DockKind | 'none' = 'shell'): void {
+    if (!on || this.isOpen() || seed !== 'shell' || this.plain || !opensOnDefault(savedDockTab())) { super.toggle(on, seed); return; }
+    super.toggle(true, 'none');
+    void this.land();
+  }
+
+  override newTerminal(): Promise<void> {
+    this.plain = true;
+    try { return super.newTerminal(); } finally { this.plain = false; }
   }
 }
