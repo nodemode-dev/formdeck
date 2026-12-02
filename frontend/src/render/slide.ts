@@ -242,6 +242,20 @@ function decorations(ctx: Ctx, list: SlideElement[], holder: 'layout' | 'master'
   return out;
 }
 
+function lineBoxes(root: HTMLElement, paras: HTMLElement[], designW: number): number[][] {
+  const r0 = root.getBoundingClientRect();
+  const s = r0.width > 0 ? designW / r0.width : 1;
+  const range = document.createRange();
+  return paras.map((p) => {
+    range.selectNodeContents(p);
+    const out: number[] = [];
+    for (const r of Array.from(range.getClientRects())) if (r.width > 0) out.push((r.left - r0.left) * s, r.width * s);
+    return out;
+  });
+}
+
+const sameLines = (a: number[][], b: number[][]): boolean => a.length === b.length && a.every((row, i) => row.length === b[i].length && row.every((v, j) => Math.abs(v - b[i][j]) < 1));
+
 export class SlideView {
   readonly el: HTMLDivElement;
   readonly inner: HTMLDivElement;
@@ -254,6 +268,8 @@ export class SlideView {
   private decoKey = '';
   private bgKey = '';
   private scale = 1;
+  private zoomAt = '';
+  private zoomOff = false;
   editingId: string | null = null;
   slideId: string;
 
@@ -284,8 +300,10 @@ export class SlideView {
     const w = Math.round(deck.size.w * k * 100) / 100, h = Math.round(deck.size.h * k * 100) / 100;
     if (this.el.style.width !== `${w}px`) this.el.style.width = `${w}px`;
     if (this.el.style.height !== `${h}px`) this.el.style.height = `${h}px`;
-    const inner = `scale(${k})`;
+    const zoom = this.mode === 'show' && !this.zoomOff ? String(k) : '';
+    const inner = zoom ? '' : `scale(${k})`;
     if (this.inner.style.transform !== inner) this.inner.style.transform = inner;
+    if (this.zoomAt !== zoom) { this.zoomAt = zoom; this.inner.style.zoom = zoom; }
     if (this.inner.style.width !== `${deck.size.w}px`) { this.inner.style.width = `${deck.size.w}px`; this.inner.style.height = `${deck.size.h}px`; }
   }
 
@@ -427,10 +445,24 @@ export class SlideView {
   }
 
   fit(node: HTMLElement): void {
-    for (const tx of Array.from(node.querySelectorAll<HTMLElement>('.fd-tx'))) {
-      const flow = tx.firstElementChild as HTMLElement | null;
-      if (flow) fitText(tx, flow, (tx.dataset.autofit as 'none' | 'shrink' | 'grow') ?? 'none');
-      if (flow && tx.classList.contains('has-tfx')) drawTextFx(tx);
+    const paras = this.zoomAt ? Array.from(node.querySelectorAll<HTMLElement>('.fd-p')) : [];
+    const unzoom = this.zoomAt !== '' && (paras.length > 0 || !!node.querySelector('.fd-tx[data-autofit="shrink"], .fd-tx.has-tfx'));
+    const designW = this.getDeck().size.w;
+    let ref: number[][] = [];
+    if (unzoom) this.inner.style.zoom = '';
+    try {
+      for (const tx of Array.from(node.querySelectorAll<HTMLElement>('.fd-tx'))) {
+        const flow = tx.firstElementChild as HTMLElement | null;
+        if (flow) fitText(tx, flow, (tx.dataset.autofit as 'none' | 'shrink' | 'grow') ?? 'none');
+        if (flow && tx.classList.contains('has-tfx')) drawTextFx(tx);
+      }
+      if (unzoom) ref = lineBoxes(this.inner, paras, designW);
+    } finally {
+      if (unzoom) this.inner.style.zoom = this.zoomAt;
+    }
+    if (unzoom && !sameLines(ref, lineBoxes(this.inner, paras, designW))) {
+      this.zoomOff = true;
+      this.setScale(this.scale);
     }
   }
 
