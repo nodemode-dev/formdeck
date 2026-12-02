@@ -45,21 +45,6 @@ export function pictureClip(deck: Deck, nums: number[], metas: Meta[], px: { w: 
   return { kind: 'elements', deck: deck.id, items, carry: { media, components: {}, namedStyles: {}, namedColors: {} }, size: { w: deck.size.w, h: deck.size.h }, picture: px ?? { w: metas[0]?.w ?? 0, h: metas[0]?.h ?? 0 } };
 }
 
-export async function systemPicture(): Promise<File | null> {
-  const clip = navigator.clipboard;
-  if (!clip?.read) return null;
-  try {
-    for (const item of await clip.read()) {
-      const type = item.types.find((t) => t === 'image/png') ?? item.types.find((t) => t.startsWith('image/') && t !== 'image/svg+xml');
-      if (!type) continue;
-      const blob = await item.getType(type);
-      const ext = type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
-      return new File([blob], `Pasted picture.${ext}`, { type });
-    }
-  } catch { return null; }
-  return null;
-}
-
 export async function pixelSize(blob: Blob): Promise<{ w: number; h: number } | null> {
   try {
     const bm = await createImageBitmap(blob);
