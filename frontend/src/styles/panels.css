@@ -146,3 +146,8 @@
 .fd-panel-marker.is-top::after { top: 8px; }
 .fd-panel-ghost { position: fixed; top: 0; left: 0; z-index: var(--z-context); padding: 6px 12px; border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--text-primary); font-size: var(--fd-13); font-weight: 600; pointer-events: none; box-shadow: var(--glass-shadow); will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .fd-panel-marker { box-shadow: none; } }
+.fd-props-col > .fd-group { position: relative; }
+.fd-group-split { position: absolute; left: 0; right: 0; bottom: -3px; z-index: var(--z-raised); height: 6px; outline: 0; cursor: row-resize; touch-action: none; }
+.fd-group-split[hidden] { display: none; }
+.fd-group-split::after { content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 1px; background: var(--line-0); transform-origin: center top; transition: background-color var(--transition-fast), transform var(--transition-fast); }
+.fd-group-split:hover::after, .fd-group-split.is-dragging::after, .fd-group-split:focus-visible::after { background: var(--accent-color); transform: scaleY(2); }
