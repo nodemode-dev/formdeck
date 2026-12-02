@@ -215,6 +215,7 @@ export function registerCommands(cmds: Commands, h: AppHooks): void {
     { id: 'undo-agent', label: 'Undo Agent Turn', enabled: () => !!E()?.doc.canUndo, run: () => { const ed = E(); if (ed) ed.live.undo(ed.doc.id, 'turn'); } },
     { id: 'cut', label: 'Cut', keys: ['Mod+X'], enabled: () => has() && !editing(), run: () => E()?.copy(true) },
     { id: 'copy', label: 'Copy', keys: ['Mod+C'], enabled: () => has() && !editing(), run: () => E()?.copy(false) },
+    { id: 'copy-slide-picture', label: () => ((E()?.slideSel.length ?? 0) > 1 ? 'Copy Slides as Pictures' : 'Copy Slide as Picture'), keys: ['Alt+Mod+C'], icon: 'copyPicture', enabled: () => has() && E()?.holderKind === 'slide', run: () => E()?.copySlidePicture() },
     { id: 'paste', label: 'Paste', keys: ['Mod+V'], enabled: () => has() && !editing(), run: () => E()?.paste() },
     { id: 'paste-source', label: 'Paste with Source Formatting', enabled: () => has() && !editing() && !!E()?.canPasteSource(), run: () => E()?.pasteSource() },
     { id: 'duplicate', label: 'Duplicate', keys: ['Mod+D'], icon: 'duplicate', enabled: () => has() && !editing(), run: () => { const ed = E(); if (!ed) return; if (ed.selection.length && !ed.slideContext) { ed.copy(false); ed.paste(); } else ed.duplicateSlides(); } },
