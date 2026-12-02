@@ -1,6 +1,6 @@
 import type { Color, Theme } from '../engine/model';
 import { colorCss, colorHex } from '../engine/resolve';
-import { pickColor } from '../ui/colorpop';
+import { paintSwatch, pickColor } from '../ui/colorpop';
 import { el, q, setClass, setDisabled, setHidden, setStyleVar, setTitle, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { watchEditor, type Editor } from './editor';
@@ -50,7 +50,7 @@ export function swatchesHtml(theme: Theme, rows = ROWS.length): string {
     for (const s of SLOTS) {
       const c: Color = r.mod ? { scheme: s, ...r.mod } : s;
       const css = colorCss(c, theme);
-      html += `<button type="button" class="fd-swatch" data-c='${JSON.stringify(c)}' title="${NAMES[s]}${r.label ? `, ${r.label}` : ''}" aria-label="${NAMES[s]}${r.label ? `, ${r.label}` : ''}" style="--swatch:${css};background:${css}"></button>`;
+      html += `<button type="button" class="fd-swatch" data-c='${JSON.stringify(c)}' title="${NAMES[s]}${r.label ? `, ${r.label}` : ''}" aria-label="${NAMES[s]}${r.label ? `, ${r.label}` : ''}" style="--swatch:${css}"></button>`;
     }
   }
   return html;
@@ -59,8 +59,7 @@ export function swatchesHtml(theme: Theme, rows = ROWS.length): string {
 export function paintSwatches(host: HTMLElement, theme: Theme): void {
   for (const b of Array.from(host.querySelectorAll<HTMLElement>('[data-c]'))) {
     const css = colorCss(JSON.parse(b.dataset.c ?? '"lt1"') as Color, theme);
-    setStyleVar(b, '--swatch', css);
-    if (b.style.background !== css) b.style.background = css;
+    paintSwatch(b, css);
   }
 }
 
@@ -73,7 +72,7 @@ export function paintRecent(host: HTMLElement, theme: Theme): void {
     setClass(b, 'is-empty', !c);
     const css = c ? colorCss(c, theme) : '';
     b.dataset.c = c ? JSON.stringify(c) : '';
-    setStyleVar(b, '--swatch', css || 'transparent');
+    paintSwatch(b, css || 'transparent');
     setTitle(b, c ? colorLabel(c, theme) : 'No recent colour yet');
     b.setAttribute('aria-label', c ? `Recent: ${colorLabel(c, theme)}` : 'No recent colour yet');
   });
@@ -302,7 +301,7 @@ export function bgSplit(getEd: () => Editor | null): HTMLElement {
     if (!ed) return;
     const theme = editorTheme(ed);
     const c = recentBgColors()[0];
-    setStyleVar(bar, '--swatch', c ? colorCss(c, theme) : 'transparent');
+    paintSwatch(bar, c ? colorCss(withAlpha(c, fillAlpha(currentBg(ed)), theme), theme) : 'transparent');
     setClass(bar, 'is-empty', !c);
     const label = c ? `Apply ${colorLabel(c, theme)} to the slide background` : 'Choose a slide background colour';
     setTitle(main, label);

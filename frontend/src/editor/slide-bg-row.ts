@@ -2,7 +2,7 @@ import type { Color } from '../engine/model';
 import { el, q, setClass, setDisabled, setHidden, setStyleVar, setTitle, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { boundEditor, bgPainter, colorLabel, openBgPop, paintSwatches } from './slide-bg-menu';
-import { applyBgColor, bgToAll, currentBg, fillAlpha, fillColor, fillCss, fillKind, setBgAlpha, setBgKind, type BgKind } from './slide-bg';
+import { CHECKER, applyBgColor, bgToAll, currentBg, fillAlpha, fillColor, fillCss, fillKind, setBgAlpha, setBgKind, type BgKind } from './slide-bg';
 import { editorTheme } from './master-view';
 
 const KINDS: Array<[BgKind, string, string]> = [['solid', 'Solid colour', '<span class="fd-bgrow-solid" aria-hidden="true"></span>'], ['gradient', 'Gradient', icon('gradient', 14)], ['image', 'Picture', icon('image', 14)], ['pattern', 'Pattern', icon('grid', 14)]];
@@ -84,7 +84,10 @@ ${alphaRow}${acts}</div>`);
     setHidden(this.all, ed.holderKind !== 'slide');
     const kind = fillKind(f);
     if (this.sw) {
-      setStyleVar(q(this.sw, '.fd-bgrow-chip'), '--chip', fillCss(f, theme));
+      const see = f.type !== 'image' && fillAlpha(f) < 0.999;
+      const chip = q(this.sw, '.fd-bgrow-chip');
+      setStyleVar(chip, '--chip', fillCss(f, theme, see ? CHECKER : '#ffffff'));
+      setClass(chip, 'is-translucent', see);
       const label = f.type === 'solid' ? `Background colour: ${colorLabel(f.color, theme)}` : `Background: ${kind === 'image' ? 'picture' : kind}`;
       setTitle(this.sw, label);
       this.sw.setAttribute('aria-label', label);

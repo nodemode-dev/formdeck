@@ -77,11 +77,13 @@ export function fillKind(f: Fill | null): BgKind {
   return !f || f.type === 'none' ? 'solid' : f.type;
 }
 
-export function fillCss(f: Fill | null, theme: Theme): string {
-  if (!f || f.type === 'none') return '#ffffff';
-  if (f.type === 'solid') { const c = colorCss(f.color, theme); return `linear-gradient(${c}, ${c}), #ffffff`; }
-  if (f.type === 'pattern') { const bg = colorCss(f.bg, theme); return cssBackground({ ...f, bg: '#00000000' }, theme, mediaUrl).replace(/, rgba\(0,0,0,0\)$/, `, linear-gradient(${bg}, ${bg}), #ffffff`); }
-  return `${cssBackground(f, theme, mediaUrl)}, #ffffff`;
+export const CHECKER = 'repeating-conic-gradient(var(--cv-checker-b) 0 25%, var(--cv-checker-a) 0 50%) 0 0 / 6px 6px';
+
+export function fillCss(f: Fill | null, theme: Theme, base = '#ffffff'): string {
+  if (!f || f.type === 'none') return base;
+  if (f.type === 'solid') { const c = colorCss(f.color, theme); return `linear-gradient(${c}, ${c}), ${base}`; }
+  if (f.type === 'pattern') { const bg = colorCss(f.bg, theme); return cssBackground({ ...f, bg: '#00000000' }, theme, mediaUrl).replace(/, rgba\(0,0,0,0\)$/, `, linear-gradient(${bg}, ${bg}), ${base}`); }
+  return `${cssBackground(f, theme, mediaUrl)}, ${base}`;
 }
 
 export function colorSwatchCss(c: Color, theme: Theme): string {
