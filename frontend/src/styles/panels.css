@@ -133,3 +133,5 @@
 .fd-layout-card.is-on { border-color: var(--accent-color); color: var(--text-primary); box-shadow: 0 0 0 1px var(--accent-color); }
 .fd-layout-frame { display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-xs); background: var(--surface-1); pointer-events: none; }
 .fd-layout-name { overflow: hidden; font-size: var(--fd-11); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+.fd-group-tab { transition-property: color, background-color, border-color, box-shadow; }

@@ -48,19 +48,27 @@ export class PanelGroup {
     this.setMinimised(!!saved.min, false);
     (this.root.querySelector('.fd-group-min') as HTMLElement).addEventListener('click', () => this.setMinimised(!this.root.classList.contains('is-min')));
     host.appendChild(this.root);
-    new ResizeObserver(() => this.fitTabs()).observe(strip);
+    const fit = new ResizeObserver(() => this.fitTabs());
+    fit.observe(strip);
+    fit.observe(this.root.querySelector('.fd-group-head') as HTMLElement);
     void document.fonts?.ready.then(() => this.fitTabs());
   }
 
   fitTabs(): void {
     const strip = this.root.querySelector('.fd-group-tabs') as HTMLElement;
+    const space = this.root.querySelector(':scope > .fd-group-head > span:not(.fd-group-grip)') as HTMLElement | null;
+    const room = strip.clientWidth + (space?.clientWidth ?? 0);
     if (!strip.clientWidth) return;
+    const shown = [...strip.children].filter((c) => !(c as HTMLElement).hidden) as HTMLElement[];
+    let pick = 'is-tight';
     for (const step of ['', 'is-compact', 'is-tight']) {
       strip.classList.remove('is-compact', 'is-tight');
       if (step) strip.classList.add(step);
-      const need = [...strip.children].reduce((w, c) => w + (c as HTMLElement).scrollWidth, 0) + Math.max(0, strip.children.length - 1) * 2;
-      if (need <= strip.clientWidth - 2) return;
+      const need = shown.reduce((w, c) => w + c.scrollWidth, 0) + Math.max(0, shown.length - 1) * 2;
+      if (need <= room - 2) { pick = step; break; }
     }
+    strip.classList.remove('is-compact', 'is-tight');
+    if (pick) strip.classList.add(pick);
   }
 
   get current(): string { return this.active; }
