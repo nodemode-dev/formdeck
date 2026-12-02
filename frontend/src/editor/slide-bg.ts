@@ -1,9 +1,10 @@
-import type { Color, Fill, SchemeColor, SchemeName, Theme } from '../engine/model';
+import type { Color, Fill, SchemeColor, Theme } from '../engine/model';
 import { slidePath, type Op } from '../engine/ops';
 import { backgroundOf, colorCss, colorHex } from '../engine/resolve';
 import { api } from '../io/api';
 import { cssBackground } from '../render/paint';
 import { mediaUrl } from '../render/slide';
+import { alphaOf as pickerAlpha, withAlpha as pickerWithAlpha } from '../ui/colorpop';
 import { toast } from '../ui/toast';
 import type { Editor } from './editor';
 import { editorTheme } from './master-view';
@@ -29,28 +30,16 @@ export function currentBg(ed: Editor): Fill | null {
 }
 
 export function alphaOf(c: Color | null | undefined): number {
-  if (c === null || c === undefined) return 1;
-  if (typeof c === 'string') return /^#[0-9a-f]{8}$/i.test(c) ? r3(parseInt(c.slice(7, 9), 16) / 255) : 1;
-  return clamp01(c.alpha ?? 1);
+  return r3(pickerAlpha(c));
 }
 
 export function baseColor(c: Color): Color {
-  if (typeof c === 'string') return /^#[0-9a-f]{8}$/i.test(c) ? c.slice(0, 7).toUpperCase() : c;
-  const { alpha: _a, ...rest } = c;
-  void _a;
-  return Object.keys(rest).length === 1 ? rest.scheme : rest;
+  return pickerWithAlpha(c, 1);
 }
 
 export function withAlpha(c: Color, alpha: number, theme: Theme): Color {
-  const a = r3(clamp01(alpha));
-  const base = baseColor(c);
-  if (a >= 0.999) return base;
-  if (typeof base === 'string') {
-    if (SCHEMES.has(base)) return { scheme: base as SchemeName, alpha: a };
-    const hex = base.startsWith('#') && base.length === 7 ? base.toUpperCase() : colorHex(base, theme);
-    return hex + Math.round(a * 255).toString(16).padStart(2, '0').toUpperCase();
-  }
-  return { ...(base as SchemeColor), alpha: a };
+  const known = typeof c !== 'string' || c.startsWith('#') || SCHEMES.has(c);
+  return pickerWithAlpha(known ? c : colorHex(c, theme), alpha);
 }
 
 export function fillAlpha(f: Fill | null): number {
