@@ -43,7 +43,7 @@ Messages are coalesced per deck: at most one every 250 ms. The first message aft
 The engine keeps the last focus of each deck (the 200 most recent decks) while it runs.
 
 - On `{"t": "sub", "deck"}` the engine sends the deck's last `agent.focus` right after the snapshot, so a window that opens a deck, or reconnects, can follow at once.
-- `GET /api/decks/{deck_id}/agent-focus` returns `{"focus": <the message> | null}`, for a window that turns Follow agent on. 404 for an unknown deck.
+- `GET /api/decks/{deck_id}/agent-focus` returns `{"focus": <the message> | null}`, for a window that turns Follow agent on. It takes the window key (`X-Formdeck-Window-Key`, which the window's fetch adds to every `/api/` call) and answers 403 without it. 404 for an unknown deck.
 
 In both, `index` is worked out again from the deck as it is now, and nothing is sent (or `focus` is null) when that slide has been deleted since.
 

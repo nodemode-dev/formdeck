@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from app.core import config, files, ids
+from app.core import config, files, ids, window_key
 from app.routers.exports import _target, deliver
 from app.services import compiler, follow, model, package, templates
 from app.services import ops as opsmod
@@ -145,7 +145,8 @@ async def steps(deck_id: str, body: dict = Body(...)) -> dict:
 
 
 @router.get("/decks/{deck_id}/agent-focus")
-def agent_focus(deck_id: str) -> dict:
+def agent_focus(deck_id: str, request: Request) -> dict:
+    window_key.require(request)
     _session_or_404(deck_id)
     return {"focus": follow.current(deck_id)}
 
