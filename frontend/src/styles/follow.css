@@ -1,0 +1,22 @@
+.fd-st-follow { display: inline-flex; align-items: center; gap: 5px; flex: none; box-sizing: border-box; height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fd-11); white-space: nowrap; cursor: pointer; transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease; }
+.fd-st-follow:hover { background: var(--bg-hover); }
+.fd-st-follow:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.fd-st-follow.is-on { border-color: var(--accent-line); background: var(--accent-wash); color: var(--accent-color); }
+.fd-st-follow.is-on:hover { background: var(--accent-soft); }
+.fd-st-follow:disabled { opacity: 0.5; cursor: default; }
+
+.fd-thumb.is-followed:not(.is-current) .fd-thumb-frame { box-shadow: 0 0 0 2px var(--accent-color), 0 0 0 5px var(--accent-wash); }
+.fd-thumb.is-followed:not(.is-current) .fd-thumb-num { color: var(--accent-color); }
+.fd-sort-card.is-followed .fd-sort-frame { box-shadow: 0 0 0 2px var(--accent-color), 0 0 0 6px var(--accent-glow); }
+.fd-sort-card.is-followed .fd-sort-num { color: var(--accent-color); font-weight: 600; }
+
+.fd-follow-note { position: fixed; right: var(--follow-note-r, 12px); bottom: var(--follow-note-b, 40px); z-index: var(--z-temp); display: flex; align-items: center; gap: var(--space-2); max-width: min(420px, calc(100vw - 24px)); padding: 6px 6px 6px 10px; border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-primary); font-size: var(--fd-12); box-shadow: var(--shadow-lg); }
+.fd-follow-note[hidden] { display: none; }
+.fd-follow-note-icon { display: inline-flex; flex: none; color: var(--accent-color); }
+.fd-follow-note-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-follow-note-go { flex: none; height: 24px; padding: 0 10px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-wash); color: var(--accent-color); font: inherit; font-weight: 600; cursor: pointer; }
+.fd-follow-note-go:hover { background: var(--accent-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-st-follow { transition: none; }
+}
