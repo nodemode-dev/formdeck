@@ -1622,6 +1622,9 @@ async def t_remove_background(a: Agent, args: dict) -> dict:
     ops: list = []
     _register_media(deck, meta["id"], ops, None)
     ops.append({"op": "set", "path": path + ["src"], "value": meta["id"]})
+    before = el.get("bgRemoved") if isinstance(el.get("bgRemoved"), dict) else {}
+    orig = before.get("orig") if before.get("orig") and before.get("cut") == src else src
+    ops.append({"op": "set", "path": path + ["bgRemoved"], "value": {"orig": orig, "cut": meta["id"]}})
     ops += _dirty(deck, [idx])
     await _apply(a, deck["id"], ops, f"remove background on slide {idx + 1}")
     return _ok(f"Slide {idx + 1}: {el['id']} now shows {text}. undo puts the original back.", {**data, "deck": deck["id"], "element": el["id"]})
