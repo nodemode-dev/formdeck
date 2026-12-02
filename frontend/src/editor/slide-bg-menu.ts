@@ -5,7 +5,8 @@ import { el, q, setClass, setDisabled, setHidden, setStyleVar, setTitle, setValu
 import { icon } from '../ui/icons';
 import { watchEditor, type Editor } from './editor';
 import { editorTheme } from './master-view';
-import { alphaOf, applyBg, applyBgColor, baseColor, bgToAll, chooseBgPicture, currentBg, fillAlpha, fillColor, kindFill, recentBgColors, resetBg, setBgAlpha, withAlpha } from './slide-bg';
+import type { Command, Commands } from '../ui/commands';
+import { alphaOf, applyBg, applyBgColor, baseColor, bgToAll, chooseBgPicture, currentBg, fillAlpha, fillColor, kindFill, recentBgColors, rememberBgColor, resetBg, setBgAlpha, withAlpha } from './slide-bg';
 import { COLOUR_SCHEMES, THEME_VARIANTS, activeScheme, applyScheme, applyVariant, themeColors } from './theme-variants';
 import '../styles/slide-bg.css';
 
@@ -369,4 +370,47 @@ export function variantsGallery(getEd: () => Editor | null): HTMLElement {
 export function bgPainter(fn: () => void): () => void {
   painters.add(fn);
   return () => { painters.delete(fn); };
+}
+
+function visibleOpener(): HTMLElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLElement>('.fd-bgsplit-drop, .fd-bgrow [data-bg="pop"]'));
+  return all.find((n) => n.offsetParent !== null && !n.closest('[hidden]')) ?? null;
+}
+
+export function registerBgCommands(cmds: Commands, E: () => Editor | null): void {
+  const has = (): boolean => !!E()?.slide;
+  const inSlides = (): boolean => { const ed = E(); return !!ed?.slide && ed.holderKind === 'slide'; };
+  cmds.add(
+    {
+      id: 'slide-background', label: 'Slide Background...', icon: 'background', enabled: has, group: 'Design', mutates: true,
+      description: 'Set the background colour and its opacity for the selected slides, or for every slide.',
+      when: 'Use when a slide, or every slide, needs a plain background colour, optionally see-through.',
+      params: {
+        color: { type: 'string', format: 'color', description: 'Colour', required: true, example: '#1D5BD8 or accent2' },
+        opacity: { type: 'number', description: 'Opacity (%)', min: 0, max: 100, example: '100' },
+        all: { type: 'boolean', description: 'Apply to all slides' },
+      },
+      run: (p) => {
+        const ed = E();
+        if (!ed?.slide) throw new Error('Open a slide first.');
+        if (!p) {
+          const at = visibleOpener();
+          if (at) openBgPop(at, at, ed); else ed.run('format-background');
+          return undefined;
+        }
+        const color = p.color as Color;
+        const a = typeof p.opacity === 'number' ? Math.max(0, Math.min(100, p.opacity)) / 100 : alphaOf(color);
+        if (p.all === true && ed.holderKind === 'slide') {
+          rememberBgColor(baseColor(color));
+          applyBg(ed, { type: 'solid', color: withAlpha(color, a, editorTheme(ed)) }, { all: true });
+        } else applyBgColor(ed, color, a);
+        return `Background is now ${String(p.color)}${a < 1 ? ` at ${Math.round(a * 100)}% opacity` : ''}${p.all === true ? ' on every slide' : ''}.`;
+      },
+    },
+    { id: 'background-all', label: 'Apply Background to All Slides', icon: 'slides', enabled: inSlides, group: 'Design', mutates: true, when: 'Use when every slide should share the current slide\'s background.', run: () => { const ed = E(); if (ed) bgToAll(ed); } },
+    { id: 'background-reset', label: 'Reset Background', icon: 'refresh', enabled: has, group: 'Design', mutates: true, when: 'Use when the selected slides should go back to their layout\'s background.', run: () => { const ed = E(); if (ed) resetBg(ed); } },
+    { id: 'background-picture', label: 'Background Picture...', icon: 'image', enabled: has, group: 'Design', mutates: true, when: 'Use when a picture from this computer should fill the slide background.', run: () => { const ed = E(); if (ed) chooseBgPicture(ed); } },
+    ...COLOUR_SCHEMES.map((s): Command => ({ id: `theme-colours-${s.id}`, label: `Colours: ${s.label}`, icon: 'palette', enabled: () => !!E(), group: 'Design', mutates: true, when: `Use when the theme should take the ${s.label} colour scheme on every slide of this master.`, run: () => { const ed = E(); if (ed) applyScheme(ed, s.id); } })),
+    ...THEME_VARIANTS.map((v): Command => ({ id: `theme-variant-${v.id}`, label: `Variant: ${v.label}`, icon: 'theme', enabled: () => !!E(), group: 'Design', mutates: true, when: `Use when you want to ${v.title.charAt(0).toLowerCase()}${v.title.slice(1)}.`, run: () => { const ed = E(); if (ed) applyVariant(ed, v.id); } })),
+  );
 }
