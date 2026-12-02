@@ -79,11 +79,11 @@ const SHELL = `<div class="fd-app">
 <div class="fd-title-tools">
 <button class="fd-icon-btn" type="button" data-cmd="undo" title="Undo">${icon('undo', 16)}</button>
 <button class="fd-icon-btn" type="button" data-cmd="redo" title="Redo">${icon('redo', 16)}</button>
-<button class="fd-tt-btn" type="button" data-cmd="preferences" title="Settings" aria-label="Settings">${icon('settings', 16)}</button>
-<span class="fd-sep"></span><button class="fd-tt-btn" type="button" data-cmd="command-palette" title="Find a Command">${icon('commandPalette', 16)}</button><button class="fd-tt-btn" type="button" data-cmd="agent-chat" title="Chat with Claude">${icon('agentChat', 16)}</button><button class="fd-tt-btn" type="button" data-cmd="view-terminal" title="Terminal and Claude Code">${icon('terminal', 16)}</button><button class="fd-tt-btn fd-agent-btn" type="button" data-cmd="agents" title="Agents">${icon('agent', 16)}</button>
+<span class="fd-sep"></span><button class="fd-tt-btn" type="button" data-cmd="command-palette" title="Find a Command">${icon('commandPalette', 16)}</button><button class="fd-tt-btn" type="button" data-cmd="agent-chat" title="Chat with Claude" aria-pressed="false">${icon('agentChat', 16)}</button><button class="fd-tt-btn fd-agent-btn" type="button" data-cmd="agents" title="Agents">${icon('agent', 16)}</button>
 <button class="fd-tt-btn" type="button" data-cmd="add-comment" title="Comment">${icon('comment', 16)}</button>
 <button class="fd-share-btn" type="button" data-act="share">${icon('download', 14)}<span>Export</span></button>
 <div class="fd-present-btn"><button class="fd-present-main" type="button" data-cmd="present-current">${icon('play', 14)}<span>Present</span></button><button class="fd-present-more" type="button" aria-expanded="false" aria-label="Present options" data-act="present-menu">${icon('chevronDown', 14)}</button></div>
+<div class="fd-tt-end"><button class="fd-tt-btn icon-btn fd-tt-agent" type="button" data-cmd="view-terminal" data-dock-toggle title="Agent dock" aria-label="Agent dock" aria-pressed="false">${icon('agentDock', 16)}</button><button class="fd-tt-btn icon-btn fd-tt-prefs" type="button" data-cmd="preferences" data-prefs-open title="Preferences" aria-label="Preferences" aria-haspopup="dialog" aria-expanded="false">${icon('prefsGear', 16)}</button></div>
 </div>
 </header>
 <div class="fd-tabs" role="tablist" aria-label="Open decks"></div>
@@ -430,6 +430,8 @@ export async function startApp(): Promise<void> {
       if (!cmd) continue;
       setDisabled(b, !commands.enabled(cmd));
       setClass(b, 'is-on', !!cmd.checked?.());
+      const pressed = String(!!cmd.checked?.());
+      if (b.hasAttribute('aria-pressed') && b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
     }
     if (!ed) return;
     const i = ed.doc.slideIndex(ed.current);

@@ -51,6 +51,9 @@ body.nm-home #toast-root { z-index: var(--z-home-preview); }
 .fd-tt-btn.is-on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-color); }
 .fd-tt-btn:disabled { opacity: 0.4; cursor: default; }
 .fd-tt-bare { border-color: transparent; background: transparent; }
+.fd-tt-end { display: flex; align-items: center; flex: none; gap: 6px; }
+.fd-tt-end > .icon-btn { width: 30px; height: 30px; }
+.fd-app.is-view-only .fd-tt-end { display: none; }
 .fd-present-btn { display: inline-flex; align-items: stretch; flex: none; height: var(--ctl-md); border-radius: var(--radius-md); background: var(--cta-bg); box-shadow: 0 0 22px rgba(255, 255, 255, 0.09); }
 .fd-present-btn > button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--cta-text); font: inherit; font-size: var(--fd-13); font-weight: 600; cursor: pointer; }
 .fd-present-btn > button:hover { background: var(--cta-bg-hover); }
