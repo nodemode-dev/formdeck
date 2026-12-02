@@ -356,7 +356,7 @@ export class Inspector {
     const slot = anchor.dataset.slot;
     if (!ed || !slot) return;
     const theme = editorTheme(ed);
-    const c = await pickColor(anchor, theme, {});
+    const c = await pickColor(anchor, theme, { current: theme.colors[slot] ?? null, opacity: false });
     if (!c) return;
     const hex = typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : colorHex(c, theme);
     if (hex.toUpperCase() === (theme.colors[slot] ?? '').toUpperCase()) return;

@@ -117,7 +117,7 @@ class SetupShowDialog extends Dialog {
   private async choosePen(): Promise<void> {
     const ed = this.ed;
     if (!ed) return;
-    const c = await pickColor(this.penBtn, ed.doc.deck.theme, { current: this.pen });
+    const c = await pickColor(this.penBtn, ed.doc.deck.theme, { current: this.pen, opacity: false });
     if (!c) return;
     this.pen = (typeof c === 'string' && /^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : colorToHex(ed.doc.deck.theme, c)).toLowerCase();
     this.sync();
