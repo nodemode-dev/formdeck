@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formdeck.formai.studio/"><b>Download FormDeck on formai.studio</b></a> · <a href="#run-it-from-source">Run it from source</a>
+  <a href="https://formdeck.formai.tools/"><b>Download FormDeck on formai.tools</b></a> · <a href="#run-it-from-source">Run it from source</a>
 </p>
 
 <br>
@@ -117,9 +117,9 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormDeck for macOS](https://formai.studio/get/formdeck/macos) | [FormDeck releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdeck-v&expanded=true) |
-| Windows | [Download FormDeck for Windows](https://formai.studio/get/formdeck/windows) | [FormDeck releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdeck-v&expanded=true) |
-| Linux | [Download FormDeck for Linux](https://formai.studio/get/formdeck/linux) | [FormDeck releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdeck-v&expanded=true) |
+| macOS | [Download FormDeck for macOS](https://formai.tools/get/formdeck/macos) | [FormDeck releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdeck-v&expanded=true) |
+| Windows | [Download FormDeck for Windows](https://formai.tools/get/formdeck/windows) | [FormDeck releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdeck-v&expanded=true) |
+| Linux | [Download FormDeck for Linux](https://formai.tools/get/formdeck/linux) | [FormDeck releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formdeck-v&expanded=true) |
 
 All FormDeck builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
