@@ -16,7 +16,8 @@ REPO = WINDOW_DIR.parents[2]
 APP_ID = "formdeck"
 ENGINE_DIR = REPO / "backend"
 ENGINE_CMD = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "{port}"]
-ENGINE_ENV = {"FORMDECK_DATA_DIR": "{data}", "FORMDECK_PORT": "{port}", "FORMDECK_DIST": "{dist}"}
+CLAIM = "window-tests-claim-code-0001"
+ENGINE_ENV = {"FORMDECK_DATA_DIR": "{data}", "FORMDECK_PORT": "{port}", "FORMDECK_DIST": "{dist}", "FORMDECK_WINDOW_CLAIM_CODE": CLAIM, "FORMDECK_WINDOW_CLAIM_PRINT": "1"}
 CLEAR_ENV_PREFIX = "FORMDECK_"
 DIST = REPO / "frontend" / "dist"
 HEALTH_PATH = "/api/health"
@@ -103,7 +104,7 @@ def test_window_loads_throttled_without_shift_errors_or_refusals(engine, path):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("requestfailed", lambda r: failed.append(f"{r.url} {r.failure}") if not ignored(r.url) else None)
         page.on("response", lambda r: failed.append(f"{r.url} {r.status}") if r.status >= 400 and not ignored(r.url) else None)
-        page.goto(engine + path, wait_until="load", timeout=120_000)
+        page.goto(engine + path + "#claim=" + CLAIM, wait_until="load", timeout=120_000)
         page.wait_for_load_state("networkidle", timeout=120_000)
         page.wait_for_timeout(SETTLE_MS)
         cls = page.evaluate("window.__cls")
@@ -129,7 +130,7 @@ def test_every_demo_opens_from_start_as_a_new_deck(engine):
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(engine + "/", wait_until="load", timeout=120_000)
+        page.goto(engine + "/#claim=" + CLAIM, wait_until="load", timeout=120_000)
         page.wait_for_selector(".fd-home:not([hidden]) [data-demo]", timeout=60_000)
         for demo, (title, slides) in DEMOS.items():
             if not page.locator(".fd-home").is_visible():

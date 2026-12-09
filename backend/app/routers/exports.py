@@ -309,10 +309,10 @@ def _target(name: str, raw: str | None) -> tuple[Path, bool]:
     return config.exports_dir() / name, True
 
 
-async def deliver(name: str, raw: str | None, data: bytes) -> dict:
+async def deliver(name: str, raw: str | None, data: bytes, keep: bool = False) -> dict:
     path, fresh = _target(name, raw)
     try:
-        if fresh:
+        if fresh or keep:
             path = await asyncio.to_thread(files.write_new, path.parent, path.name, data)
         else:
             await asyncio.to_thread(files.write_whole, path, data)
@@ -373,7 +373,7 @@ async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"),
         data, name = await asyncio.to_thread(compose_bytes, deck_id, fmt, info, blobs, aligned)
     except Exception as exc:
         raise HTTPException(400, f"Could not compose the {fmt}: {exc}")
-    return await deliver(name, info.get("path"), data)
+    return await deliver(name, info.get("path"), data, keep=info.get("keep") is True)
 
 
 @router.get("/exports/{name}")

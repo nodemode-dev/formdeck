@@ -70,7 +70,6 @@ interface Waiting { request: ConsentRequest; settle(answer: ConsentAnswer | null
 const waiting = new Map<string, Waiting>();
 const adders: Array<(r: ConsentRequest) => void> = [];
 const withdrawers: Array<(id: string) => void> = [];
-let always: () => void = () => undefined;
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 export const outsideAgents = {
@@ -102,7 +101,6 @@ export const outsideAgents = {
   answer(id: string, choice: ConsentChoice): Promise<void> {
     const w = waiting.get(id);
     if (!w) return Promise.resolve();
-    if (choice === 'always') always();
     w.settle(choice === 'deny' ? { allowed: false } : choice === 'once' ? { allowed: true, once: true } : { allowed: true });
     return Promise.resolve();
   },
@@ -139,11 +137,10 @@ const mod = (e: KeyboardEvent): boolean => (isMac ? e.metaKey && !e.ctrlKey : e.
 const inDock = (e: KeyboardEvent): boolean => e.target instanceof Element && e.target.closest('.ft-dock') !== null;
 
 export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
-  always = () => host.choose('allowed');
   const words = { app: 'formdeck', noun: 'deck', start: './formdeck boot' };
   return {
     words: { ...words, example: 'tighten the wording on this slide', lead: 'Chat with an assistant about this deck' },
-    strings: { chatPlaceholder: 'Ask about your {noun} (Enter to send)', askLabel: 'Ask about your {noun}', send: 'Send', tourChatBody: 'Type what you want in this line, for example "{example}", and press Enter. Your assistant does it in {app}.' },
+    strings: { chatPlaceholder: 'Ask about your {noun} (Enter to send)', askLabel: 'Ask about your {noun}', send: 'Send', tourChatBody: 'Type what you want in this line, for example "{example}", and press Enter. Your assistant does it in {app}.', consentAlwaysAll: 'Always allow this tool, for any outside agent, until {app} restarts' },
     placement: {
       mode: 'own',
       storage: { key: DOCK_KEY, legacy: { keys: DOCK_OLD_KEYS, read: readOldDock } },

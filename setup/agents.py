@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -34,6 +36,10 @@ def caller() -> Path:
     return Path(raw).resolve() if raw else ROOT
 
 
+def _command_line(parts: list[str]) -> str:
+    return subprocess.list2cmdline(parts) if os.name == "nt" else " ".join(shlex.quote(part) for part in parts)
+
+
 def entries(portable: bool) -> dict:
     script = "${CLAUDE_PROJECT_DIR:-.}/setup/mcp_stdio.py" if portable else str(ROOT / "setup" / "mcp_stdio.py")
     cursor = "${workspaceFolder}/setup/mcp_stdio.py" if portable else str(ROOT / "setup" / "mcp_stdio.py")
@@ -41,8 +47,9 @@ def entries(portable: bool) -> dict:
         codex = 'command = "sh"\nargs = ["-c", "exec python3 \\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/setup/mcp_stdio.py\\""]\n'
     else:
         codex = f"command = {json.dumps(PY)}\nargs = [{json.dumps(str(ROOT / 'setup' / 'mcp_stdio.py'))}]\n"
+    helper = f'{PY} "${{CLAUDE_PROJECT_DIR:-.}}/setup/mcp_stdio.py" --headers' if portable else _command_line([PY, str(ROOT / "setup" / "mcp_stdio.py"), "--headers"])
     return {
-        "claude": {"formdeck": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp"}, "formdeck-stdio": {"type": "stdio", "command": PY, "args": [script]}},
+        "claude": {"formdeck": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp", "headersHelper": helper}, "formdeck-stdio": {"type": "stdio", "command": PY, "args": [script]}},
         "codex": "[mcp_servers.formdeck]\n" + codex + "startup_timeout_sec = 30\ntool_timeout_sec = 300\n",
         "cursor": {"formdeck": {"command": PY, "args": [cursor]}},
         "antigravity": {"formdeck": {"command": PY, "args": [str(ROOT / "setup" / "mcp_stdio.py")]}},
@@ -174,7 +181,7 @@ def manifest_data() -> dict:
     tools, read_only = [], []
     for call in _assigned(tree, "TOOLS").elts:
         tools.append(call.args[0].value)
-        if any(k.arg == "read" and isinstance(k.value, ast.Constant) and k.value.value is True for k in call.keywords):
+        if any(k.arg == "readOnlyHint" and isinstance(k.value, ast.Constant) and k.value.value is True for k in call.keywords):
             read_only.append(call.args[0].value)
     gated = {e.value for e in _assigned(tree, "MUTATING").elts}
     for fn in tree.body:
@@ -229,7 +236,9 @@ Next:
   1. Start formdeck: ./formdeck (the window at http://localhost:5197; the engine at http://127.0.0.1:{PORT}).
   2. Open Claude Code, Codex, Cursor or Antigravity in {where} and approve the formdeck MCP server
      (Claude Code: /mcp; the formdeck-stdio entry starts the engine itself when it is not running).
-  3. Ask: "Build a 10 slide deck from ./notes in the studio template". The first edit asks you once, in the formdeck window, to allow agents.""")
+  3. Ask: "Build a 10 slide deck from ./notes in the studio template". formdeck asks in its window before an agent changes anything
+     (deny, once, or always for that tool) and before it reads files outside formdeck's Agent folder.
+     The http entry and the stdio bridge read formdeck's agent key from mcp-agent.key in formdeck's data folder.""")
     return 0
 
 

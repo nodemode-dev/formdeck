@@ -183,6 +183,9 @@ class MediaStore:
         return meta
 
     def put_file(self, path: Path, mime: str | None = None) -> dict:
+        from app.services import agent_paths
+
+        agent_paths.check(path)
         return self.put(Path(path).read_bytes(), Path(path).name, mime)
 
     def path(self, media_id: str) -> Path | None:

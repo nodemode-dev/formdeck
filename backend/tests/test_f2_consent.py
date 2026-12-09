@@ -14,10 +14,12 @@ def consent_reset():
     from app.routers import mcp
 
     set_agents_allowed(False)
-    mcp._declined[0] = 0.0
+    mcp._declined.clear()
+    mcp.ALWAYS_TOOLS.clear()
     yield
     set_agents_allowed(False)
-    mcp._declined[0] = 0.0
+    mcp._declined.clear()
+    mcp.ALWAYS_TOOLS.clear()
 
 
 @pytest.fixture()
@@ -92,15 +94,18 @@ def test_declined_ask_refuses_and_the_window_is_not_asked_again_during_the_coold
     assert second["isError"] and ASKED in tool_text(second)
 
 
-def test_allowed_ask_lets_the_tool_run_and_is_remembered(client, window):
+def test_allowed_ask_lets_the_tool_run_and_is_remembered_for_that_tool_only(client, window):
     from app.core import config
 
     thread, out = agent_call(client, CHANGING_TOOL)
     result = settle(window, thread, out, True)
     assert NO_DECK in tool_text(result)
-    assert config.read_settings()["agentsAllowed"] is True
+    assert not config.read_settings().get("agentsAllowed")
     again = call_without_ask(client, window, CHANGING_TOOL)
     assert NO_DECK in tool_text(again)
+    thread, out = agent_call(client, ("apply_template", {"deck": "d_00000000", "template": "x"}))
+    other = settle(window, thread, out, False)
+    assert other["isError"] and ASKED in tool_text(other)
 
 
 def test_allowed_setting_skips_the_ask(client, window):

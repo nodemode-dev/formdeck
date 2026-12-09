@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import json
+import os
 import re
 import time
 import uuid
@@ -10,7 +11,7 @@ from fastapi import APIRouter, Request, Response
 
 from app.core import config, files
 from app.routers.live import local_origin
-from app.services import bridge, claude_code, compiler, follow, model, templates
+from app.services import agent_paths, bridge, claude_code, compiler, follow, model, templates
 from app.services import equations
 from app.services import text_effects
 from app.services import intake as intake_mod
@@ -28,7 +29,7 @@ router = APIRouter()
 VERSIONS = ["2026-07-28", "2025-11-25"]
 LEGACY = ["2025-06-18", "2025-03-26", "2024-11-05"]
 TURN_GAP = 90.0
-CONSENT_WAIT = 120.0
+CONSENT_WAIT = 90.0
 CONSENT_RETURN = 15.0
 CONSENT_ANSWERS = ("deny", "once", "always")
 CONSENT_ALWAYS = "all"
@@ -140,51 +141,82 @@ class Agent:
 
 SESSIONS: dict[str, Agent] = {}
 _tasks: set = set()
-_declined = [0.0]
+_declined: dict[str, float] = {}
+ALWAYS_TOOLS: set[str] = set()
 _consent_lock: list = []
 
 
-def _tool(name: str, description: str, props: dict, required: list[str] | None = None, read: bool = False, destructive: bool = False) -> dict:
-    return {"name": name, "description": description, "inputSchema": {"type": "object", "properties": props, "required": required or []},
-            "annotations": {"readOnlyHint": read, "destructiveHint": destructive, "openWorldHint": False}}
+HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+
+
+def _tool(name: str, title: str, description: str, props: dict, required: list[str] | None = None, *,
+          readOnlyHint: bool, destructiveHint: bool, idempotentHint: bool, openWorldHint: bool) -> dict:
+    hints = {"readOnlyHint": readOnlyHint, "destructiveHint": destructiveHint, "idempotentHint": idempotentHint, "openWorldHint": openWorldHint}
+    bad = [k for k, v in hints.items() if not isinstance(v, bool)]
+    if bad:
+        raise TypeError(f"tool {name}: {', '.join(bad)} must be true or false")
+    if readOnlyHint and destructiveHint:
+        raise ValueError(f"tool {name} cannot be both read-only and destructive")
+    if not isinstance(title, str) or not title.strip() or title == name:
+        raise ValueError(f"tool {name} needs a human title")
+    unknown = sorted(set(required or []) - set(props))
+    if unknown:
+        raise ValueError(f"tool {name} requires arguments it does not list: {', '.join(unknown)}")
+    return {"name": name, "title": title, "description": description,
+            "inputSchema": {"type": "object", "properties": props, "required": required or [], "additionalProperties": False},
+            "annotations": {"title": title, **hints}}
 
 
 _S = {"type": "string"}
 _DECK = {"type": "string", "description": "Deck id (d_...)"}
-_SLIDE = {"type": "string", "description": "Slide id (s3) or 1-based number"}
-_SLIDES = {"type": "array", "items": {"type": "string"}, "description": "Slide ids or 1-based numbers"}
+_SLIDE = {"type": ["string", "integer"], "description": "Slide id (s3) or 1-based number"}
+_SLIDES = {"type": "array", "items": {"type": ["string", "integer"]}, "description": "Slide ids or 1-based numbers"}
+_PATHS = {"type": ["array", "string"], "items": _S, "description": "Absolute paths"}
 _INT = {"type": "integer"}
 TOOLS = [
-    _tool("get_context", "Engine, window and agent status, the deck and slide the person is looking at, open decks, templates and the workflow.", {}, read=True),
-    _tool("list_templates", "Templates, one line each: id · name · category · fonts · tags.", {"category": _S, "query": _S}, read=True),
-    _tool("ingest", "Reads files and folders (absolute paths: md, txt, pdf, docx, pptx, csv, xlsx, images, gifs, meeting notes) into an intake; returns its digest.",
-          {"paths": {"type": "array", "items": _S}, "intake": {"type": "string", "description": "Existing intake id to add to"}, "notes": {"type": "string", "description": "Pasted text or meeting notes"},
-           "brief": {"type": "string", "description": "What the deck is for"}}, ["paths"]),
-    _tool("get_source", "More text of one intake source: lines (pages for pdf, slides for pptx), or a table id for its rows.",
-          {"intake": _S, "source": {"type": "string", "description": "src1, t1 or a1"}, "start": _INT, "end": _INT}, ["intake", "source"], read=True),
-    _tool("draft_spec", "A first-draft markdown slide script from an intake (not built yet): edit it, then build_deck.",
-          {"intake": _S, "template": _S, "brief": _S, "slides": {"type": "integer", "description": "Target slide count"}, "title": _S}, ["intake"], read=True),
-    _tool("build_deck", "Compiles a slide script (or JSON spec) into a new deck in a template, stores it and opens it in the window; returns the outline.",
+    _tool("get_context", "Read the window and deck context", "Engine, window and agent status, the deck and slide the person is looking at, open decks, templates and the workflow.", {},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("list_templates", "List the templates", "Templates, one line each: id · name · category · fonts · tags.", {"category": _S, "query": _S},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("ingest", "Read files into an intake", "Reads files and folders (absolute paths: md, txt, pdf, docx, pptx, csv, xlsx, images, gifs, meeting notes) into an intake; returns its digest.",
+          {"paths": _PATHS, "intake": {"type": "string", "description": "Existing intake id to add to"}, "notes": {"type": "string", "description": "Pasted text or meeting notes"},
+           "brief": {"type": "string", "description": "What the deck is for"}}, ["paths"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("get_source", "Read more of an intake source", "More text of one intake source: lines (pages for pdf, slides for pptx), or a table id for its rows.",
+          {"intake": _S, "source": {"type": "string", "description": "src1, t1 or a1"}, "start": _INT, "end": _INT}, ["intake", "source"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("draft_spec", "Draft a slide script from an intake", "A first-draft markdown slide script from an intake (not built yet): edit it, then build_deck.",
+          {"intake": _S, "template": _S, "brief": _S, "slides": {"type": "integer", "description": "Target slide count"}, "title": _S}, ["intake"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("build_deck", "Build a new deck from a slide script", "Compiles a slide script (or JSON spec) into a new deck in a template, stores it and opens it in the window; returns the outline.",
           {"script": {"type": "string", "description": "Markdown slide script (formdeck://guide)"}, "spec": {"type": "object"}, "template": _S, "title": _S, "intake": _S,
-           "size": {"type": "string", "description": "16:9 (default), 4:3, 16:10, a4, letter, square, story, or WxH points"}, "open": {"type": "boolean", "default": True}}),
-    _tool("add_slides", "Compiles script slides into an existing deck at a 1-based position (default the end).",
-          {"deck": _DECK, "script": _S, "spec": {"type": "object"}, "at": _INT, "intake": _S}, ["deck"]),
-    _tool("get_deck", "A deck as an outline (default), element text (ids and short text) or raw JSON for named slides.",
-          {"deck": _DECK, "detail": {"type": "string", "enum": ["outline", "text", "json"]}, "slides": _SLIDES}, ["deck"], read=True),
-    _tool("update_slide", "Rebuilds one slide in place from a script chunk or spec, changes its layout, or sets its notes.",
+           "size": {"type": "string", "description": "16:9 (default), 4:3, 16:10, a4, letter, square, story, or WxH points"}, "open": {"type": "boolean", "default": True}},
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("add_slides", "Add slides to a deck", "Compiles script slides into an existing deck at a 1-based position (default the end).",
+          {"deck": _DECK, "script": _S, "spec": {"type": "object"}, "at": _INT, "intake": _S}, ["deck"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("get_deck", "Read a deck", "A deck as an outline (default), element text (ids and short text) or raw JSON for named slides.",
+          {"deck": _DECK, "detail": {"type": "string", "enum": ["outline", "text", "json"]}, "slides": _SLIDES}, ["deck"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("update_slide", "Rebuild one slide", "Rebuilds one slide in place from a script chunk or spec, changes its layout, or sets its notes.",
           {"deck": _DECK, "slide": _SLIDE, "script": _S, "spec": {"type": "object"}, "layout": {"type": "string", "description": "Semantic layout name or layout id"}, "notes": _S, "intake": _S},
-          ["deck", "slide"]),
-    _tool("set_text", "Sets one element's text (element id, or a slot: title, subtitle, body, caption...) from inline markdown; '- ' lines are bullets, two spaces per level. Equations are LaTeX: \\( ... \\) inline in a line, a line of $$ ... $$ (or \\[ ... \\]) is a centred display equation.",
-          {"deck": _DECK, "slide": _SLIDE, "element": _S, "text": _S}, ["deck", "slide", "element", "text"]),
-    _tool("edit_elements", "Adds, updates (x, y, w, h, rot, fill, line, alt, text...; null removes a key; Text Art: warp (a prstTxWarp preset such as textArchUp, textWave1, or {preset, adj}) and textEffects ({fill, ln, fx, color} on every run)), deletes or restacks elements on one slide.",
+          ["deck", "slide"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("set_text", "Set an element's text", "Sets one element's text (element id, or a slot: title, subtitle, body, caption...) from inline markdown; '- ' lines are bullets, two spaces per level. Equations are LaTeX: \\( ... \\) inline in a line, a line of $$ ... $$ (or \\[ ... \\]) is a centred display equation.",
+          {"deck": _DECK, "slide": _SLIDE, "element": _S, "text": _S}, ["deck", "slide", "element", "text"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("edit_elements", "Add, change or delete elements on a slide", "Adds, updates (x, y, w, h, rot, fill, line, alt, text...; null removes a key; Text Art: warp (a prstTxWarp preset such as textArchUp, textWave1, or {preset, adj}) and textEffects ({fill, ln, fx, color} on every run)), deletes or restacks elements on one slide.",
           {"deck": _DECK, "slide": _SLIDE, "changes": {"type": "array", "items": {"type": "object", "description": "{op: add, element} | {op: update, id, set} | {op: delete, id} | {op: z, id, to: front|back|forward|backward}"}}},
-          ["deck", "slide", "changes"]),
-    _tool("apply_ops", "Applies raw deck ops (set, ins, del, move; formdeck://guide) as one undoable step.", {"deck": _DECK, "ops": {"type": "array", "items": {"type": "object"}}, "label": _S}, ["deck", "ops"]),
-    _tool("slides", "Moves (to a 1-based position), deletes, duplicates, hides or shows slides, or sets one layout on all of them (action layout): each slide's title, text and picture go into the layout's "
+          ["deck", "slide", "changes"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("apply_ops", "Apply raw deck operations", "Applies raw deck ops (set, ins, del, move; formdeck://guide) as one undoable step.", {"deck": _DECK, "ops": {"type": "array", "items": {"type": "object"}}, "label": _S}, ["deck", "ops"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("slides", "Move, delete, duplicate, hide or relayout slides", "Moves (to a 1-based position), deletes, duplicates, hides or shows slides, or sets one layout on all of them (action layout): each slide's title, text and picture go into the layout's "
           "placeholders, in one undoable step.",
           {"deck": _DECK, "action": {"type": "string", "enum": ["move", "delete", "duplicate", "hide", "show", "layout"]}, "slides": _SLIDES, "to": _INT,
-           "layout": {"type": "string", "description": "For action layout: a semantic layout name or a layout id"}}, ["deck", "action", "slides"], destructive=True),
-    _tool("animate", "Lists, adds, updates, removes, reorders or clears one slide's animations (entrance, emphasis, exit, motion paths); they play in the show and export to PowerPoint.",
+           "layout": {"type": "string", "description": "For action layout: a semantic layout name or a layout id"}}, ["deck", "action", "slides"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("animate", "List or change a slide's animations", "Lists, adds, updates, removes, reorders or clears one slide's animations (entrance, emphasis, exit, motion paths); they play in the show and export to PowerPoint.",
           {"deck": _DECK, "slide": _SLIDE, "action": {"type": "string", "enum": ["list", "add", "update", "remove", "move", "clear"]},
            "element": {"type": "string", "description": "add (or retarget on update): a top-level element id or slot (title, body...)"},
            "effect": {"type": "string", "description": "entr: appear fadeIn flyIn floatIn riseUp wipeIn split zoomIn growTurn swivel wheel bounce; emph: pulse colorPulse teeter spin grow transparency; exit: disappear fadeOut flyOut floatOut wipeOut splitOut zoomOut shrinkTurn swivel wheel; path: line arc turn circle custom"},
@@ -195,69 +227,91 @@ TOOLS = [
            "rotate": {"type": "boolean", "description": "class path: turn the element to follow the path (plays in formdeck only)"},
            "reverse": {"type": "boolean", "description": "class path: travel from the path's end back to its start"},
            "byParagraph": {"type": "boolean"}, "id": {"type": "string", "description": "Animation id (update, remove, move)"}, "to": {"type": "integer", "description": "1-based position (move, or add)"}},
-          ["deck", "slide", "action"]),
-    _tool("apply_template", "Restyles a deck with another template, keeping its content.", {"deck": _DECK, "template": _S}, ["deck", "template"]),
-    _tool("set_theme", "Changes theme colours (dk1, lt1, dk2, lt2, accent1..6, hlink as #RRGGBB) or fonts (major titles, minor body); master targets one slide master's theme (default the first).",
+          ["deck", "slide", "action"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("apply_template", "Restyle a deck with another template", "Restyles a deck with another template, keeping its content.", {"deck": _DECK, "template": _S}, ["deck", "template"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("set_theme", "Change the theme colours or fonts", "Changes theme colours (dk1, lt1, dk2, lt2, accent1..6, hlink as #RRGGBB) or fonts (major titles, minor body); master targets one slide master's theme (default the first).",
           {"deck": _DECK, "colors": {"type": "object"}, "fonts": {"type": "object", "properties": {"major": _S, "minor": _S}},
-           "master": {"type": "string", "description": "Slide master id (m2) or name; get_deck lists them"}}, ["deck"]),
-    _tool("masters", "Lists a deck's slide masters with their layouts and themes, or adds one (blank, or a template's design kept beside the current one), duplicates, renames, deletes (slides move to matching layouts of the first remaining master) or preserves one.",
+           "master": {"type": "string", "description": "Slide master id (m2) or name; get_deck lists them"}}, ["deck"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("masters", "List or change the slide masters", "Lists a deck's slide masters with their layouts and themes, or adds one (blank, or a template's design kept beside the current one), duplicates, renames, deletes (slides move to matching layouts of the first remaining master) or preserves one.",
           {"deck": _DECK, "action": {"type": "string", "enum": ["list", "add", "duplicate", "rename", "delete", "preserve"]},
            "master": {"type": "string", "description": "Master id (m2) or name (duplicate, rename, delete, preserve)"}, "template": {"type": "string", "description": "add: a template id from list_templates (omitted: a blank master)"},
-           "name": _S, "preserve": {"type": "boolean", "description": "preserve: true keeps the master when no slide uses it (default true)"}}, ["deck", "action"]),
-    _tool("add_media", "Adds pictures or videos at absolute paths to the media library; returns media ids for scripts and elements.", {"paths": {"type": "array", "items": _S}}, ["paths"]),
-    _tool("remove_background", "Removes a picture's background with formdeck's local U2-Net model (CPU, nothing leaves the machine) and returns a new PNG media id with transparency. "
+           "name": _S, "preserve": {"type": "boolean", "description": "preserve: true keeps the master when no slide uses it (default true)"}}, ["deck", "action"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("add_media", "Add pictures or videos to the media library", "Adds pictures or videos at absolute paths to the media library; returns media ids for scripts and elements.", {"paths": _PATHS}, ["paths"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("remove_background", "Remove a picture's background", "Removes a picture's background with formdeck's local U2-Net model (CPU, nothing leaves the machine) and returns a new PNG media id with transparency. "
           "Give media (a media id) or path (an absolute picture path); or deck, slide and element (an image element) to put the cut-out in that picture's place as one undoable step. "
           "The model (176 MB, Apache-2.0) is installed once: when it is missing the call says so; pass install true only when the person agreed to the download.",
           {"media": {"type": "string", "description": "Media id (img_...) of a PNG, JPEG, WebP, GIF, BMP or TIFF picture"}, "path": {"type": "string", "description": "Absolute path of a picture file"},
            "deck": _DECK, "slide": _SLIDE, "element": {"type": "string", "description": "Image element id on the slide (get_deck detail text)"},
-           "install": {"type": "boolean", "description": "Download the model first when it is not installed (default false)"}}),
-    _tool("lint_deck", "Checks a deck (measured in the window when it is open): issues per slide with a fix each, and a score.", {"deck": _DECK, "slides": _SLIDES}, ["deck"], read=True),
-    _tool("render_slides", "Contact-sheet images of slides, rendered by the formdeck window.", {"deck": _DECK, "slides": _SLIDES, "width": {"type": "integer", "description": "Cell width px (default 320)"}, "cols": _INT},
-          ["deck"], read=True),
-    _tool("export_deck", "Writes a deck as pptx, potx, fdec (formdeck's own file; fsld is accepted as an older name), odp (OpenDocument for LibreOffice Impress), pdf, png, gif (animated, one frame per slide, slide timings or 3 s each), txt or rtf (the outline: "
-          "titles and indented bullets, notes with notes=true) to an absolute path (default the Exports folder, under a new name such as \"Title (2).pptx\" when the name is taken, with the served url in the result).",
+           "install": {"type": "boolean", "description": "Download the model first when it is not installed (default false)"}},
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True),
+    _tool("lint_deck", "Check a deck for layout problems", "Checks a deck (measured in the window when it is open): issues per slide with a fix each, and a score.", {"deck": _DECK, "slides": _SLIDES}, ["deck"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("render_slides", "Render slides as a contact sheet", "Contact-sheet images of slides, rendered by the formdeck window.", {"deck": _DECK, "slides": _SLIDES, "width": {"type": "integer", "description": "Cell width px (default 320)"}, "cols": _INT},
+          ["deck"],
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("export_deck", "Export a deck to a file", "Writes a deck as pptx, potx, fdec (formdeck's own file; fsld is accepted as an older name), odp (OpenDocument for LibreOffice Impress), pdf, png, gif (animated, one frame per slide, slide timings or 3 s each), txt or rtf (the outline: "
+          "titles and indented bullets, notes with notes=true) to an absolute path in a folder agents may use (default the Exports folder), under a new name such as \"Title (2).pptx\" when the name is taken unless overwrite is true; the served url is in the result.",
           {"deck": _DECK, "format": {"type": "string", "enum": ["pptx", "potx", "fdec", "fsld", "odp", "pdf", "png", "gif", "txt", "rtf"]}, "path": _S, "slides": _SLIDES,
+           "overwrite": {"type": "boolean", "description": "Replace a file already at path (default false: a free name such as \"Title (2).pptx\" is used instead)"},
            "notes": {"type": "boolean"}, "width": _INT,
            "clean": {"type": "boolean", "description": "fdec only: a copy to share, without the path the deck was saved to, agent handoff notes, slide scripts that no longer match their slide, and media no slide, layout or master uses"},
            "embedFonts": {"type": "string", "enum": ["used", "all"], "description": "pptx and potx: embed the deck's fonts like PowerPoint's Embed fonts in the file; used embeds only the characters in the deck, all embeds every character"}},
-          ["deck", "format"]),
-    _tool("open_file", "Opens a .pptx, .potx, .odp, .fdec or older .fsld at an absolute path as a deck (or saves it as a template).", {"path": _S, "asTemplate": {"type": "boolean"}}, ["path"]),
-    _tool("comments", "Lists, adds, replies to or resolves review comments, with @mentions and assignees. list shows each comment's mentions and assignee; "
+          ["deck", "format"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("open_file", "Open a presentation file as a deck", "Opens a .pptx, .potx, .odp, .fdec or older .fsld at an absolute path as a deck (or saves it as a template).", {"path": _S, "asTemplate": {"type": "boolean"}}, ["path"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("comments", "List, add, reply to or resolve comments", "Lists, adds, replies to or resolves review comments, with @mentions and assignees. list shows each comment's mentions and assignee; "
           "filter mine lists the open comments that mention you or are assigned to you. add and reply read @Name in the text and take mentions and assignee.",
           {"deck": _DECK, "action": {"type": "string", "enum": ["list", "add", "reply", "resolve"]}, "slide": _SLIDE, "element": _S, "text": _S, "id": _S,
            "mentions": {"type": "array", "items": _S, "description": "add, reply: names to mention (also read from @Name in text)"},
            "assignee": {"type": "string", "description": "add, reply: assign the comment to this person"},
-           "filter": {"type": "string", "enum": ["open", "all", "mine"], "description": "list: open (default), all, or mine (mentions you or assigned to you)"}}, ["deck", "action"]),
-    _tool("handoff", "Tells the person where your work stands, per slide: working (still on it), ready (done, for them to look at) or question (you need their input, say what in note). "
+           "filter": {"type": "string", "enum": ["open", "all", "mine"], "description": "list: open (default), all, or mine (mentions you or assigned to you)"}}, ["deck", "action"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("handoff", "Report where your work stands", "Tells the person where your work stands, per slide: working (still on it), ready (done, for them to look at) or question (you need their input, say what in note). "
           "This is your report to the person and shows in their Agent tab; it is not review. clear removes your handoff from the slides. With no state, lists the current handoff.",
-          {"deck": _DECK, "slides": _SLIDES, "state": {"type": "string", "enum": ["working", "ready", "question", "clear"]}, "note": {"type": "string", "description": "One short line for the person"}}, ["deck"]),
-    _tool("review", "Human review between people sharing a deck. With no status, the counts. Only when the person turned review on for the deck can you set status, and only "
+          {"deck": _DECK, "slides": _SLIDES, "state": {"type": "string", "enum": ["working", "ready", "question", "clear"]}, "note": {"type": "string", "description": "One short line for the person"}}, ["deck"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("review", "Read or set the review status", "Human review between people sharing a deck. With no status, the counts. Only when the person turned review on for the deck can you set status, and only "
           "draft or review (submit for review); approved and changes are the people's verdicts. To report your own work, use handoff.",
-          {"deck": _DECK, "slides": _SLIDES, "status": {"type": "string", "enum": ["draft", "review"]}}, ["deck"]),
-    _tool("undo", "Undoes your last turn (default) or last step on a deck.", {"deck": _DECK, "scope": {"type": "string", "enum": ["turn", "step"]}}, ["deck"], destructive=True),
-    _tool("chat_inbox", "Reads new messages the person typed in the formdeck chat panel (Agent tab) that nobody has answered yet; with wait, holds the call open up to that many seconds for one to arrive. "
+          {"deck": _DECK, "slides": _SLIDES, "status": {"type": "string", "enum": ["draft", "review"]}}, ["deck"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("undo", "Undo your last turn or step", "Undoes your last turn (default) or last step on a deck.", {"deck": _DECK, "scope": {"type": "string", "enum": ["turn", "step"]}}, ["deck"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("chat_inbox", "Read new chat messages", "Reads new messages the person typed in the formdeck chat panel (Agent tab) that nobody has answered yet; with wait, holds the call open up to that many seconds for one to arrive. "
           "Call it in a loop to stay available, and answer each message with chat_reply.",
-          {"deck": {"type": "string", "description": "Only messages from this deck's conversation (default all)"}, "wait": {"type": "integer", "minimum": 0, "maximum": 55, "description": "Seconds to wait for a message when none is waiting (default 0)"}}),
-    _tool("chat_reply", "Posts a reply in the formdeck chat panel. final true (default) completes the reply; final false streams a partial: later calls append to the same reply until one is final.",
+          {"deck": {"type": "string", "description": "Only messages from this deck's conversation (default all)"}, "wait": {"type": "integer", "minimum": 0, "maximum": 55, "description": "Seconds to wait for a message when none is waiting (default 0)"}},
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("chat_reply", "Reply in the chat panel", "Posts a reply in the formdeck chat panel. final true (default) completes the reply; final false streams a partial: later calls append to the same reply until one is final.",
           {"text": _S, "deck": {"type": "string", "description": "Deck id of the conversation (as chat_inbox returned; default the one you last read)"}, "final": {"type": "boolean", "default": True},
-           "to": {"type": "string", "description": "Message id being answered (m...)"}}, ["text"]),
-    _tool("layout_ideas_reply", "Answers a layout request that chat_inbox returned (only when the person turned on Agent layout ideas in Preferences). ideas lists layouts of the slide's master, best first: "
+           "to": {"type": "string", "description": "Message id being answered (m...)"}}, ["text"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("layout_ideas_reply", "Answer a layout ideas request", "Answers a layout request that chat_inbox returned (only when the person turned on Agent layout ideas in Preferences). ideas lists layouts of the slide's master, best first: "
           "{layout, note, place: [{element, slot: {type, idx}} or {element, frame: {x, y, w, h}}]}. formdeck does no scoring or ranking itself; the order and the placements are yours. Contract: docs/LAYOUT_IDEAS.md.",
-          {"id": {"type": "string", "description": "Request id (i...) from chat_inbox"}, "ideas": {"type": "array", "items": {"type": "object"}, "description": "Layout ideas, best first"}}, ["id", "ideas"]),
-    _tool("list_commands", "The editor's command catalogue, the same commands as the ribbon, menus and shortcuts: id, label, group, what it does and when to use it. "
+          {"id": {"type": "string", "description": "Request id (i...) from chat_inbox"}, "ideas": {"type": "array", "items": {"type": "object"}, "description": "Layout ideas, best first"}}, ["id", "ideas"],
+          readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    _tool("list_commands", "List the editor's commands", "The editor's command catalogue, the same commands as the ribbon, menus and shortcuts: id, label, group, what it does and when to use it. "
           "text narrows by words (all must match), group by one group; id returns one command with its parameters.",
-          {"text": _S, "group": _S, "id": _S, "limit": {"type": "integer", "description": "Most rows to return (default 60)"}}, read=True),
-    _tool("run_command", "Runs one editor command in the open formdeck window, on the deck in front (or the deck you name) and its current selection, as one undoable step, exactly as the person's click would. "
+          {"text": _S, "group": _S, "id": _S, "limit": {"type": "integer", "description": "Most rows to return (default 60)"}},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("run_command", "Run an editor command in the window", "Runs one editor command in the open formdeck window, on the deck in front (or the deck you name) and its current selection, as one undoable step, exactly as the person's click would. "
           "Use list_commands to find the id. A command marked risky cannot be undone; pass confirm true for it.",
           {"id": {"type": "string", "description": "Command id from list_commands, such as align-center or format-painter"}, "params": {"type": "object", "description": "Parameters the command lists, if any"},
-           "confirm": {"type": "boolean"}, "deck": {"type": "string", "description": "The deck to run on; the window brings it to the front first. Omit to use the deck in front"}}, ["id"]),
-    _tool("extensions_list", "The Form extensions formdeck found (installed by FormPortal or run from a folder by form.ext): id, name, version, source, state (ready, needs-permission, refused with the reason) and the commands each contributes.",
-          {}, read=True),
-    _tool("extension_command", "Runs a command an extension contributes, in the open formdeck window, as the person's click on it in the Extensions menu would; the person is asked to allow the extension the first time. "
+           "confirm": {"type": "boolean"}, "deck": {"type": "string", "description": "The deck to run on; the window brings it to the front first. Omit to use the deck in front"}}, ["id"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+    _tool("extensions_list", "List the Form extensions", "The Form extensions formdeck found (installed by FormPortal or run from a folder by form.ext): id, name, version, source, state (ready, needs-permission, refused with the reason) and the commands each contributes.",
+          {},
+          readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    _tool("extension_command", "Run an extension's command", "Runs a command an extension contributes, in the open formdeck window, as the person's click on it in the Extensions menu would; the person is asked to allow the extension the first time. "
           "id and command come from extensions_list.",
           {"id": {"type": "string", "description": "Extension id"}, "command": {"type": "string", "description": "Command id the extension contributes"}, "args": {"type": "object", "description": "Arguments passed to the extension with the command"},
            "deck": {"type": "string", "description": "The deck to run on; the window brings it to the front first. Omit to use the deck in front"}},
-          ["id", "command"]),
+          ["id", "command"],
+          readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
 ]
 NAMES = {t["name"] for t in TOOLS}
 MUTATING = {"build_deck", "add_slides", "update_slide", "set_text", "edit_elements", "apply_ops", "slides", "apply_template", "set_theme", "undo", "open_file", "run_command", "extension_command"}
@@ -320,12 +374,39 @@ def _turn(a: Agent) -> str:
     return a.turn
 
 
-def _asked(name: str, args: dict) -> str:
-    if name == "run_command" and args.get("id"):
-        return f"run the command {_clip(str(args.get('id')), 80)}"
-    if name == "extension_command" and args.get("command"):
-        return f"run the extension command {_clip(str(args.get('command')), 80)}"
-    return f"use {name.replace('_', ' ')}" if name else "edit decks"
+ASK_ARGS_MAX = 20_000
+NO_ALWAYS = frozenset({"run_command", "extension_command"})
+
+
+def _shown(value) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", lambda m: f"\\u{ord(m.group(0)):04x}", text)
+
+
+def _ask_name(a: Agent) -> str:
+    return f"{a.name} (outside agent)" if claude_code.INAPP_NAME.lower() in a.name.lower() else a.name
+
+
+def _decline_key(name: str, paths: list[Path] | None) -> str:
+    return f"{name} outside" if paths else name
+
+
+def _describe_args(args: dict) -> str:
+    parts = [f"{_shown(k)}={_shown(v)}" for k, v in args.items()]
+    return ", ".join(parts) if parts else "no arguments"
+
+
+def _asked(name: str, args: dict, paths: list[Path] | None = None) -> str:
+    if paths:
+        shown = ", ".join(_shown(os.path.realpath(p)) for p in paths)
+        head = f"use {name.replace('_', ' ')} on files outside the folders agents may use ({shown})"
+    elif name == "run_command" and args.get("id"):
+        head = f"run the command {_clip(str(args.get('id')), 80)}"
+    elif name == "extension_command" and args.get("command"):
+        head = f"run the extension command {_clip(str(args.get('command')), 80)}"
+    else:
+        head = f"use {name.replace('_', ' ')}" if name else "edit decks"
+    return f"{head} (tool {name}: {_describe_args(args)})" if name else head
 
 
 def _withdraw(request: str, reason: str) -> None:
@@ -341,22 +422,30 @@ def _withdraw(request: str, reason: str) -> None:
     task.add_done_callback(_tasks.discard)
 
 
-async def _consent(a: Agent, name: str = "", args: dict | None = None) -> str | None:
-    if config.read_settings().get("agentsBlocked"):
+async def _consent(a: Agent, name: str = "", args: dict | None = None, paths: list[Path] | None = None) -> str | None:
+    settings = config.read_settings()
+    if settings.get("agentsBlocked"):
         return "The person has blocked agents in formdeck. They can change it in Preferences."
-    if a.inapp or config.read_settings().get("agentsAllowed") or any(c.agents for c in bridge.windows()):
+    if a.inapp:
+        return None
+    if not paths and (name in ALWAYS_TOOLS or settings.get("agentsAllowed") or any(c.agents for c in bridge.windows())):
         return None
     if not bridge.window_connected():
+        if paths:
+            return f"{name} would use files outside the folders agents may use, and no formdeck window is open to ask the person. Use files in formdeck's Agent folder, or ask the person to open formdeck, then retry."
         return "No formdeck window is open to ask the person whether you may edit decks. Ask them to open formdeck and allow agents to edit (the question in the window, or Preferences), then retry."
-    if time.monotonic() < _declined[0]:
-        return "The person did not allow agents to edit in formdeck just now. Ask them to allow it (the question in the formdeck window, or Preferences), then retry."
+    if time.monotonic() < _declined.get(_decline_key(name, paths), 0.0):
+        return f"The person did not allow agents to use {name} in formdeck just now. Do not retry unless they ask you to."
     if not _consent_lock:
         _consent_lock.append(asyncio.Lock())
     async with _consent_lock[0]:
-        if config.read_settings().get("agentsAllowed"):
+        if not paths and (name in ALWAYS_TOOLS or config.read_settings().get("agentsAllowed")):
             return None
+        what = _asked(name, args or {}, paths)
+        if len(what) > ASK_ARGS_MAX:
+            return f"The arguments to {name} are too long to show the person in full in one question ({len(what):,} characters, at most {ASK_ARGS_MAX:,}). Split the work into smaller calls, then retry."
         request = "q" + uuid.uuid4().hex[:10]
-        ask = {"agent": a.name, "request": request, "tool": name, "what": _asked(name, args or {}), "answers": list(CONSENT_ANSWERS),
+        ask = {"agent": _ask_name(a), "request": request, "tool": name, "what": what, "answers": ["deny", "once"] if paths or name in NO_ALWAYS else list(CONSENT_ANSWERS),
                "alwaysScope": CONSENT_ALWAYS, "expires": int((time.time() + CONSENT_WAIT) * 1000)}
         started, reason = time.monotonic(), "dropped"
         try:
@@ -376,14 +465,14 @@ async def _consent(a: Agent, name: str = "", args: dict | None = None) -> str | 
         if res is None:
             return "No formdeck window answered the question whether you may edit decks. Ask the person to open formdeck, then retry."
         if res.get("isError"):
-            return "formdeck is still asking the person in its window whether you may edit decks; nobody has answered yet. Tell them to choose Allow in the formdeck window, then retry."
+            return "formdeck is still asking the person in its window; nobody has answered yet. Tell them to answer the question in the formdeck window, then retry."
         answer = res.get("structuredContent") or {}
         if answer.get("allowed"):
-            if not answer.get("once"):
-                config.write_settings({"agentsAllowed": True})
+            if not answer.get("once") and not paths and name not in NO_ALWAYS:
+                ALWAYS_TOOLS.add(name)
             return None
-        _declined[0] = time.monotonic() + 120
-        return "The person did not allow agents to edit decks in formdeck. Ask them to allow it in the formdeck window, then retry."
+        _declined[_decline_key(name, paths)] = time.monotonic() + 120
+        return f"The person did not allow agents to use {name} in the formdeck window. Do not retry unless they ask you to."
 
 
 def _focus(deck_id: str, slide: str | None = None) -> None:
@@ -652,7 +741,7 @@ async def t_get_context(a: Agent, args: dict) -> dict:
     allowed = bool(s.get("agentsAllowed")) or any(c.agents for c in wins)
     lines = [f"formdeck {config.VERSION} · engine at /mcp · client {a.name}"]
     if wins:
-        lines.append("Window: connected · agents " + ("allowed" if allowed else "not yet allowed (your first edit asks the person)"))
+        lines.append("Window: connected · agents " + ("allowed" if allowed else "not yet allowed (each change asks the person: deny, once, or always for that tool)"))
     else:
         lines.append("Window: none open (headless: edits go to the library; render_slides, pdf/png export and measured lint need the window: ask the person to run ./formdeck)")
     focus = next((getattr(c, "focus", None) for c in wins if getattr(c, "focus", None)), None)
@@ -701,6 +790,7 @@ async def t_get_context(a: Agent, args: dict) -> dict:
             if recent:
                 lines.append(f"Recent activity on {d['id']}: " + " · ".join(f"{str(e.get('at', ''))[11:16]} {e.get('who')}: {_clip(re.sub(r'^Agent:\s*', '', e.get('label', '')), 50)}" + (f" (slide {', '.join(str(pos[x]) for x in e.get('slides', [])[:3] if x in pos)})" if any(x in pos for x in e.get("slides", [])) else "") for e in recent))
     cat = templates.catalog()
+    lines.append("Agent folders (files you may read and write without a question): " + " · ".join(str(p) for p in agent_paths.granted()))
     lines.append(f"Templates: {len(cat['templates'])} · default {s.get('defaultTemplate') or cat['default']}" + (f" · last used {s['lastTemplate']}" if s.get("lastTemplate") else "") + " (list_templates)")
     unread = chat_convo.unread_count()
     lines.append(f"Chat panel: {unread} unread message{'s' if unread != 1 else ''} (chat_inbox {{wait: 30}} reads them, chat_reply answers; poll it so the person can reach you)")
@@ -1680,16 +1770,26 @@ async def t_render_slides(a: Agent, args: dict) -> dict:
     return res if res is not None else _fail("The formdeck window closed before rendering; ask the person to reopen it.")
 
 
-async def _export_write(raw, name: str, data: bytes) -> tuple[Path, bool]:
-    if not raw:
-        return await asyncio.to_thread(files.write_new, config.exports_dir(), name, data), True
+def _export_target(raw, name: str) -> Path:
     p = _abs(raw, must_exist=False)
     if p.is_dir():
         p = p / name
     elif not p.parent.is_dir():
         raise ToolError(f"The folder {p.parent} does not exist.")
-    await asyncio.to_thread(files.write_whole, p, data)
-    return p, False
+    return p
+
+
+async def _export_write(raw, name: str, data: bytes, overwrite: bool = False) -> tuple[Path, bool]:
+    if not raw:
+        return await asyncio.to_thread(files.write_new, config.exports_dir(), name, data), True
+    p = _export_target(raw, name)
+    agent_paths.check(p)
+    if overwrite is True:
+        if p.is_symlink():
+            raise ToolError(f"{p} is a link; formdeck does not replace a file through a link. Give the real path.")
+        await asyncio.to_thread(files.write_whole, p, data)
+        return p, False
+    return await asyncio.to_thread(files.write_new, p.parent, p.name, data), False
 
 
 def _written(p: Path, data: bytes, served: bool) -> dict:
@@ -1706,7 +1806,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         notes: list[str] = []
         clean = bool(args.get("clean")) and fmt in package.FORMATS
         data, name, _ = await asyncio.to_thread(export_bytes, package.clean_copy(deck) if clean else deck, fmt, None, embed, notes)
-        p, served = await _export_write(args.get("path"), name, data)
+        p, served = await _export_write(args.get("path"), name, data, args.get("overwrite") is True)
         extra = [n for n in notes if "font" in n]
         return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), _written(p, data, served))
     if fmt in ("pdf", "png", "jpeg", "jpg"):
@@ -1717,6 +1817,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
             payload["slides"] = [deck["slides"][i]["id"] for i in _sel(deck, args["slides"])]
         if args.get("path"):
             payload["path"] = str(_abs(args["path"], must_exist=False))
+            payload["keep"] = args.get("overwrite") is not True
         res = await bridge.window_call("export_raster", payload, deck["id"], 300)
         return res if res is not None else _fail("The formdeck window closed before the export finished.")
     if fmt in ("txt", "rtf", "gif"):
@@ -1729,7 +1830,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
             picked = {**deck, "slides": [deck["slides"][i] for i in _sel(deck, args["slides"])]} if args.get("slides") else deck
             data, name = await asyncio.to_thread(exports.outline_bytes, picked, fmt, bool(args.get("notes")), bool(args.get("slides")))
             n = len([s for s in picked["slides"] if args.get("slides") or not s.get("hidden")])
-        p, served = await _export_write(args.get("path"), name, data)
+        p, served = await _export_write(args.get("path"), name, data, args.get("overwrite") is True)
         return _ok(f"Wrote {p} ({max(1, len(data) // 1024):,} KB, {n} slides).", _written(p, data, served))
     raise ToolError("format is pptx, potx, fdec, odp, pdf, png, gif, txt or rtf.")
 
@@ -2098,11 +2199,62 @@ def _follow_target(name: str, args: dict, out: dict) -> tuple[str, str] | None:
     return (deck["id"], deck["slides"][idxs[0]]["id"]) if len(idxs) == 1 else None
 
 
+_JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
+PATH_TOOLS = {"ingest": "paths", "add_media": "paths", "remove_background": "path", "open_file": "path", "export_deck": "path"}
+
+
+def _type_ok(value, wanted) -> bool:
+    for t in wanted if isinstance(wanted, list) else [wanted]:
+        if t in ("integer", "number") and isinstance(value, bool):
+            continue
+        if isinstance(value, _JSON_TYPES.get(t, object)):
+            return True
+    return False
+
+
+def _bad_args(name: str, args: dict) -> str | None:
+    schema = next(t["inputSchema"] for t in TOOLS if t["name"] == name)
+    props, required = schema["properties"], schema.get("required") or []
+    takes = ", ".join(props) or "no arguments"
+    unknown = sorted(k for k in args if k not in props)
+    if unknown:
+        return f"{name} does not take {', '.join(unknown)}. It takes: {takes}."
+    missing = [k for k in required if args.get(k) is None]
+    if missing:
+        return f"{name} needs {', '.join(missing)}. It takes: {takes}."
+    for key, value in args.items():
+        spec = props[key]
+        if value is None:
+            continue
+        if "type" in spec and not _type_ok(value, spec["type"]):
+            wanted = spec["type"] if isinstance(spec["type"], list) else [spec["type"]]
+            return f"{name}: {key} must be {' or '.join(wanted)}."
+        if "enum" in spec and value not in spec["enum"]:
+            return f"{name}: {key} is one of {', '.join(str(x) for x in spec['enum'])}."
+    return None
+
+
+def _touched(name: str, args: dict) -> list[Path]:
+    key = PATH_TOOLS.get(name)
+    raw = args.get(key) if key else None
+    if not raw:
+        return []
+    return [_abs(p, must_exist=False) for p in (raw if isinstance(raw, list) else [raw])]
+
+
 async def call_tool(a: Agent, name: str, args: dict) -> dict:
-    if _mutating(name, args):
-        refused = await _consent(a, name, args)
+    bad = _bad_args(name, args)
+    if bad:
+        return _fail(bad)
+    try:
+        away = [] if a.inapp else agent_paths.outside(_touched(name, args))
+    except ToolError as exc:
+        return _fail(str(exc))
+    if away or _mutating(name, args):
+        refused = await _consent(a, name, args, away)
         if refused:
             return _fail(refused)
+    gated = None if a.inapp else agent_paths.gate([*agent_paths.granted(), *_touched(name, args)])
     named = follow.begin(name)
     try:
         out = await HANDLERS[name](a, args)
@@ -2120,7 +2272,7 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
             if note and out.get("content"):
                 out["content"][0]["text"] += note
         return out
-    except ToolError as exc:
+    except (ToolError, agent_paths.OutsideAgentFolders) as exc:
         return _fail(str(exc))
     except (ValueError, TypeError, KeyError) as exc:
         return _fail(f"{name}: bad arguments ({type(exc).__name__}: {_clip(str(exc), 200)}).")
@@ -2128,6 +2280,8 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
         return _fail(f"{name} failed: {type(exc).__name__}: {_clip(str(exc), 300)}")
     finally:
         follow.end(named)
+        if gated is not None:
+            agent_paths.ungate(gated)
 
 
 def prompt_text(args: dict) -> str:

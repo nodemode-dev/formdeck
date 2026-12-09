@@ -1,9 +1,10 @@
+import os
 import platform
 import re
 import sys
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app.core import config, window_key
 from app.core.local_guard import from_window
@@ -22,13 +23,30 @@ def _available(module: str) -> bool:
 
 
 @router.post("/window/key")
-def claim_window_key() -> dict:
+async def claim_window_key(request: Request) -> dict:
     if window_key.stdout_mode():
         raise HTTPException(404, "Not Found")
-    key = window_key.claim()
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    code = body.get("code") if isinstance(body, dict) else None
+    if not window_key.STATE["claimed"] and not window_key.claim_printable():
+        raise HTTPException(404, window_key.CLAIM_CLOSED)
+    key = window_key.claim(code)
     if key is None:
-        raise HTTPException(409, "Another window already holds this engine's window key; use that window, or restart formdeck")
+        if window_key.STATE["claimed"] and isinstance(code, str) and code:
+            raise HTTPException(409, "Another window already holds this engine's window key; use that window, or restart formdeck")
+        raise HTTPException(403, window_key.CLAIM_CLOSED)
     return {"key": key}
+
+
+@router.post("/window/cookie")
+def window_cookie(request: Request) -> JSONResponse:
+    window_key.require(request)
+    out = JSONResponse({"ok": True})
+    out.set_cookie(window_key.COOKIE, window_key.new_cookie(), httponly=True, samesite="strict", path="/")
+    return out
 
 
 @router.post("/window/ticket")
@@ -86,7 +104,10 @@ def get_settings(request: Request) -> dict:
 def set_settings(patch: dict, request: Request) -> dict:
     if ("agentsAllowed" in patch or "agentsBlocked" in patch) and not from_window(request.headers.get("origin"), request.headers.get("host", ""), config.cors_origins()):
         raise HTTPException(403, "only formdeck's own window changes agent access")
-    allowed = {k: v for k, v in patch.items() if k in {"agentsAllowed", "agentsBlocked", "author", "defaultTemplate", "autosave", "units", "recent", "lastTemplate", "dictionary", "proofingLanguage", "chat", "captions", "stock", "aiImages", "addins", "claude", "codexBin", "cursorBin", "antigravityBin", "keys", "defaultSize", "defaultFonts", "marquee", "pinned", "recentHidden", "ui", "posterSecondFrame", "agentLayoutIdeas", "crafterPlainThumbnails"} and (k not in ("claude", "keys", "defaultFonts") or isinstance(v, dict))}
+    folders = patch.get("agentFolders")
+    if "agentFolders" in patch and not (isinstance(folders, list) and len(folders) <= 50 and all(isinstance(f, str) and os.path.isabs(os.path.expanduser(f)) for f in folders)):
+        raise HTTPException(400, "agentFolders is a list of absolute folder paths")
+    allowed = {k: v for k, v in patch.items() if k in {"agentFolders", "agentsAllowed", "agentsBlocked", "author", "defaultTemplate", "autosave", "units", "recent", "lastTemplate", "dictionary", "proofingLanguage", "chat", "captions", "stock", "aiImages", "addins", "claude", "codexBin", "cursorBin", "antigravityBin", "keys", "defaultSize", "defaultFonts", "marquee", "pinned", "recentHidden", "ui", "posterSecondFrame", "agentLayoutIdeas", "crafterPlainThumbnails"} and (k not in ("claude", "keys", "defaultFonts") or isinstance(v, dict))}
     for key in ("pinned", "recentHidden"):
         if key in allowed:
             allowed[key] = [str(i)[:80] for i in allowed[key] if isinstance(i, str)][:500] if isinstance(allowed[key], list) else []

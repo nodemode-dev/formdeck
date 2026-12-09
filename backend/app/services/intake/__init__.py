@@ -30,8 +30,16 @@ def _now() -> str:
 def _expand(paths) -> list[Path]:
     out: list[Path] = []
 
+    from app.services import agent_paths
+
     def ok(p: Path) -> bool:
-        return not p.name.startswith((".", "~$")) and p.name.lower() not in _SKIP
+        if p.name.startswith((".", "~$")) or p.name.lower() in _SKIP:
+            return False
+        try:
+            agent_paths.check(p)
+        except agent_paths.OutsideAgentFolders:
+            return False
+        return True
 
     def listing(d: Path) -> list[Path]:
         try:

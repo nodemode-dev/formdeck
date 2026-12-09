@@ -45,12 +45,13 @@ def test_window_only_write_works_with_the_key(client, method, path, body):
 def test_bootstrap_answers_once_then_refuses(bare, monkeypatch):
     from app.core import window_key
 
+    monkeypatch.setenv(window_key.CLAIM_PRINT_ENV, "1")
     monkeypatch.setitem(window_key.STATE, "claimed", False)
     monkeypatch.setitem(window_key.STATE, "secondClaim", False)
-    first = bare.post("/api/window/key")
+    first = bare.post("/api/window/key", json={"code": window_key.CLAIM_CODE})
     assert first.status_code == 200 and first.json()["key"] == window_key.KEY
-    assert bare.post("/api/window/key").status_code == 409
-    assert bare.get("/api/capabilities").json()["secondWindowClaim"] is True
+    assert bare.post("/api/window/key", json={"code": window_key.CLAIM_CODE}).status_code == 409
+    assert bare.get("/api/capabilities", headers={window_key.HEADER: window_key.KEY}).json()["secondWindowClaim"] is True
 
 
 def test_bootstrap_does_not_exist_when_the_shell_reads_the_key(bare, monkeypatch):
@@ -210,7 +211,7 @@ def test_engine_prints_no_key_line_when_the_shell_did_not_ask(tmp_path):
 
 def run_cli(engine, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("FORMDECK_")}
-    env.update(FORMDECK_URL=engine["base"], HOME=str(engine["data"]))
+    env.update(FORMDECK_URL=engine["base"], FORMDECK_DATA_DIR=str(engine["data"]), HOME=str(engine["data"]))
     return subprocess.run([sys.executable, str(REPO / "setup" / "catalogue.py"), *args], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=120)
 
 

@@ -36,7 +36,7 @@ A deck that passed the visual-qa gate (or a request that only needs export, undo
 
 ### Export
 
-`export_deck {deck, format, path}`. Formats: pptx (PowerPoint and Google Slides import), potx (a PowerPoint template), fdec (formdeck's own package with media), pdf (each slide a full-page picture at deck size, with an invisible searchable text layer and one outline entry per slide), png (one slide is a .png, several are a .zip). `path` is an absolute file path or an existing folder; without it the file goes to the formdeck Exports folder. pdf and png are drawn by the window, so they need it open; pptx, potx and fdec do not. `slides` limits pdf and png to named slides; hidden slides are skipped by default. Report the exact path from the result.
+`export_deck {deck, format, path}`. Formats: pptx (PowerPoint and Google Slides import), potx (a PowerPoint template), fdec (formdeck's own package with media), pdf (each slide a full-page picture at deck size, with an invisible searchable text layer and one outline entry per slide), png (one slide is a .png, several are a .zip). `path` is an absolute file path or an existing folder; without it the file goes to the formdeck Exports folder under a name no earlier export holds (`Title (2).pptx` and so on). pdf and png are drawn by the window, so they need it open; pptx, potx and fdec do not. `slides` limits pdf and png to named slides; hidden slides are skipped by default. Report the exact path from the result.
 
 ### Open an existing file
 

@@ -18,10 +18,12 @@ def consent_reset():
     from app.routers import mcp
 
     set_agents_allowed(False)
-    mcp._declined[0] = 0.0
+    mcp._declined.clear()
+    mcp.ALWAYS_TOOLS.clear()
     yield
     set_agents_allowed(False)
-    mcp._declined[0] = 0.0
+    mcp._declined.clear()
+    mcp.ALWAYS_TOOLS.clear()
 
 
 def connect(client, name):
@@ -89,10 +91,10 @@ def test_the_ask_says_who_what_which_answers_and_until_when(client, window):
     args = message["args"]
     assert args["agent"] == "family-test-agent"
     assert args["request"] and isinstance(args["request"], str)
-    assert args["tool"] == "set_text" and args["what"] == "use set text"
+    assert args["tool"] == "set_text" and args["what"] == "use set text (tool set_text: deck=d_00000000, slide=1, element=title, text=x)"
     assert args["answers"] == ["deny", "once", "always"]
     assert args["alwaysScope"] == "all"
-    assert before + 100_000 < args["expires"] <= message["until"] + 1000
+    assert before + 85_000 < args["expires"] <= before + 92_000
     answer(window, message, allowed=False)
     finish(thread, out)
 
@@ -100,8 +102,8 @@ def test_the_ask_says_who_what_which_answers_and_until_when(client, window):
 def test_a_command_is_named_in_what_was_asked():
     from app.routers import mcp
 
-    assert mcp._asked("run_command", {"id": "align-center"}) == "run the command align-center"
-    assert mcp._asked("extension_command", {"id": "ext", "command": "tidy"}) == "run the extension command tidy"
+    assert mcp._asked("run_command", {"id": "align-center"}) == "run the command align-center (tool run_command: id=align-center)"
+    assert mcp._asked("extension_command", {"id": "ext", "command": "tidy"}) == "run the extension command tidy (tool extension_command: id=ext, command=tidy)"
     assert mcp._asked("", {}) == "edit decks"
 
 

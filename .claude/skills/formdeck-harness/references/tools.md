@@ -58,6 +58,8 @@ Returns: one JPEG contact sheet per 12 slides, each cell numbered, then a text l
 
 ## Material
 
+Paths: every path argument is absolute. Files in formdeck's agent folders (get_context lists them: its Agent folder, its Exports folder and any the person added) are used without a question; any other path is asked about in the window on each call. Pictures named by path in a slide script, a spec or an element change must be in those folders (or added first with add_media, which asks, and then used by media id). Unknown arguments are refused with the list of arguments the tool takes.
+
 ### ingest
 - paths (required): array of absolute file or folder paths. Pass `[]` when you only have notes.
 - intake: string, an existing intake id to add to
@@ -192,7 +194,8 @@ Returns: `Undo Agent: theme (11 steps) · deck now 8 slides`. Refuses when the n
 
 ### export_deck
 - deck, format (required): pptx | potx | odp | fdec | pdf | png | gif | txt | rtf
-- path: absolute file or existing folder (default the Exports folder in the formdeck data folder; there an earlier export is never replaced, the new file takes the next free name such as `Title (2).pptx`, and the result carries its served `url`)
+- path: absolute file or existing folder (default the Exports folder in the formdeck data folder, and then the result carries its served `url`). An existing file is never replaced: the new file takes the next free name such as `Title (2).pptx`
+- overwrite: boolean, replace the file at path instead
 - slides: array (pdf, png and gif)
 - notes: boolean, txt and rtf include the speaker notes
 - width: integer, gif frame width in pixels

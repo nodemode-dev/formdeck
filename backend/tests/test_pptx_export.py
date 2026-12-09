@@ -5,14 +5,14 @@ from PIL import Image
 from pptx import Presentation
 
 from conftest import call_tool, tool_text
-from test_f6_fdec import download, make_png
+from test_f6_fdec import agent_folder, download, make_png
 
 TITLES = ["Quarterly review", "Where we stand", "The new studio", "Revenue", "Thank you"]
 
 
 @pytest.fixture(scope="module")
-def exported(client, tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("pptx")
+def exported(client):
+    tmp = agent_folder("pptx")
     png = make_png(tmp / "photo.png", (20, 90, 200), (640, 400))
     script = f"""# {TITLES[0]}
 ## Board meeting

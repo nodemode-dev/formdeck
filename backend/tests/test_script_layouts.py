@@ -1,7 +1,7 @@
 import pytest
 
 from conftest import call_tool, tool_text
-from test_f6_fdec import make_png
+from test_f6_fdec import agent_folder, make_png
 
 
 def slides_for(a, b):
@@ -34,8 +34,8 @@ ORDER = ["title", "section", "agenda", "content", "twoContent", "comparison", "i
 
 
 @pytest.fixture(scope="module")
-def semantics(client, tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("layouts")
+def semantics(client):
+    tmp = agent_folder("layouts")
     parts = slides_for(make_png(tmp / "a.png"), make_png(tmp / "b.png", (30, 30, 200)))
     parts["closing"] = "# Thank you"
     script = "\n\n---\n".join(parts[name] for name in ORDER)

@@ -72,7 +72,10 @@ Every formdeck error names the next step. Read it, do that, retry once.
 | --- | --- | --- |
 | No formdeck tools at all | The MCP server is not connected in this client | Ask the person to run `./formdeck agents install` in the formdeck folder (or approve the formdeck server in `/mcp`), start formdeck with `./formdeck`, then restart the client |
 | Connection refused on the formdeck server | The engine is not running | Ask the person to run `./formdeck` (or open the formdeck app); the `formdeck-stdio` entry starts the engine itself |
-| "did not allow agents to edit" | The person answered Not now in the window | Ask them to allow agents (the question in the window, or Preferences), then retry; refusals are cached for 120 seconds |
+| "did not allow agents to use ..." | The person answered Deny in the window | Do not retry unless they ask you to; a refusal holds that tool for 120 seconds |
+| "outside the folders agents may use" | A path argument is outside formdeck's Agent folder, its Exports folder and the folders the person added | Ask the person to answer the question in the window, or put the files in formdeck's Agent folder (get_context names it) |
+| "does not take ..." or "... must be ..." | An argument the tool does not list, or the wrong type | Use the arguments the message names |
+| "needs its agent key" | The client reached /mcp without formdeck's agent key | Use the `formdeck-stdio` entry, or run `./formdeck agents install` again so the http entry reads the key |
 | "needs the formdeck window" | render_slides, measured lint or pdf/png export with no window | Ask the person to open formdeck; meanwhile `get_deck {detail: "text"}` and `lint_deck` (static) still work |
 | "There is no deck / slide / element ..." | A stale or mistyped id | `get_context` or `get_deck {detail: "text"}` and use the ids it gives |
 | "No tool named ..." | A near-miss tool name | Use the exact names in `references/tools.md` |
@@ -90,4 +93,4 @@ To tell a usage problem from a server problem, call `get_context` directly. If t
 
 ## Setup, for the person
 
-In the formdeck folder: `./formdeck agents install` writes `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` and copies this skill for Claude Code, Codex and Cursor; `./formdeck` starts the engine (127.0.0.1:8197) and the window (http://localhost:5197). Claude Code alone: `claude mcp add --transport http formdeck http://127.0.0.1:8197/mcp`. The first edit asks the person once, in the window, to allow agents.
+In the formdeck folder: `./formdeck agents install` writes `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` and copies this skill for Claude Code, Codex and Cursor; `./formdeck` starts the engine (127.0.0.1:8197) and the window (http://localhost:5197). Claude Code alone: `claude mcp add formdeck -- python3 <formdeck folder>/setup/mcp_stdio.py` (the bridge sends formdeck's agent key). formdeck asks the person in its window before each change (deny, once, or always for that tool) and before it reads or writes files outside its agent folders.

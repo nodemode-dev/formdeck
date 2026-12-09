@@ -2,11 +2,19 @@
 set -e
 source "$(dirname "$0")/lib.sh"
 cd "$FORMDECK_ROOT"
+FORMDECK_WINDOW_URL="${FORMDECK_WINDOW_URL:-http://localhost:5197}"
+export FORMDECK_WINDOW_URL
+window="${FORMDECK_WINDOW_URL} (no terminal: open the formdeck app instead)"
+if [ -t 1 ] && [ -t 2 ]; then
+  FORMDECK_WINDOW_CLAIM_CODE="${FORMDECK_WINDOW_CLAIM_CODE:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')}"
+  export FORMDECK_WINDOW_CLAIM_CODE
+  window="${FORMDECK_WINDOW_URL}/#claim=${FORMDECK_WINDOW_CLAIM_CODE}"
+fi
 pids=()
 ( cd backend && ./boot_backend ) &
 pids+=($!)
 ( cd frontend && ./boot_frontend ) &
 pids+=($!)
 trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
-fd_say "frontend http://localhost:5197 · backend http://127.0.0.1:${FORMDECK_PORT:-8197}"
+fd_say "window ${window} · backend http://127.0.0.1:${FORMDECK_PORT:-8197}"
 wait
