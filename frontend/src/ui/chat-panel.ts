@@ -3,6 +3,7 @@ import { icon } from './icons';
 import { toast } from './toast';
 import { pickFrom } from '../editor/components';
 import { guest } from '../io/guest';
+import { signedUrl } from '../io/signed-url';
 
 type Role = 'user' | 'assistant' | 'tool' | 'note';
 type Mode = 'connected' | 'claudecode' | 'anthropic' | 'openai' | 'ollama';
@@ -162,7 +163,7 @@ export class ChatPanel {
       this.msgs = [];
       this.reconcile();
     }
-    const src = new EventSource(`/api/chat/${encodeURIComponent(cid)}/events`);
+    const src = new EventSource(signedUrl(`/api/chat/${encodeURIComponent(cid)}/events`));
     this.source = src;
     src.onmessage = (e) => { try { this.onEvent(JSON.parse(e.data) as Record<string, unknown>); } catch { return; } };
     src.onerror = () => {

@@ -12,9 +12,10 @@ import { activeWarp, drawTextFx, needsOverlay } from './text-fx';
 import { cssTransform3d, depthSteps, fx3Of, layers3d } from './fx3d';
 import { canvasSpec, hydrateModels, modelLive, viewOf } from './model3d';
 import { requestStill, stillUrl, watchStills } from './video-still';
+import { signedUrl } from '../io/signed-url';
 
 export type RenderMode = 'edit' | 'thumb' | 'show' | 'print';
-export const mediaUrl = (id: string): string => `/api/media/${id}`;
+export const mediaUrl = (id: string): string => signedUrl(`/api/media/${id}`);
 let editorMediaControls = false;
 export function setEditorMediaControls(on: boolean): void { editorMediaControls = on; }
 export const editorMediaControlsOn = (): boolean => editorMediaControls;

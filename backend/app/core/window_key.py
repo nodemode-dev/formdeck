@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import json
@@ -14,10 +15,8 @@ from fastapi import HTTPException, Request
 from app.core.local_guard import EXTENSION_FILES
 
 HEADER = "x-formdeck-window-key"
-COOKIE = "formdeck-window"
-COOKIE_PATH = "/api/"
-COOKIE_SITES = ("same-origin", "none")
-COOKIE_READS = (
+SIGNED_MAX = 1860
+SIGNED_READS = (
     re.compile(r"/api/media/[a-z]{3}_[0-9a-f]{8,16}(/still)?"),
     re.compile(r"/api/exports/[^/]+"),
     re.compile(r"/api/decks/[A-Za-z0-9_-]+/(thumb|download)"),
@@ -26,7 +25,6 @@ COOKIE_READS = (
     re.compile(r"/api/chat/[^/]+/events"),
 )
 PACKAGE_FILES = re.compile(r"/api/addins/[^/]+/files/.+")
-LOOPBACK = ("127.0.0.1", "localhost", "[::1]", "::1")
 STDOUT_ENV = "FORMDECK_WINDOW_KEY_STDOUT"
 CLAIM_ENV = "FORMDECK_WINDOW_CLAIM_CODE"
 CLAIM_PRINT_ENV = "FORMDECK_WINDOW_CLAIM_PRINT"
@@ -59,7 +57,7 @@ KEY = _new_key()
 _CLAIM_GIVEN = os.environ.pop(CLAIM_ENV, "").strip()
 CLAIM_CODE = _CLAIM_GIVEN or secrets.token_urlsafe(18)
 STATE = {"claimed": False, "secondClaim": False}
-_DIGESTS: dict[str, bytes | None] = {"key": _digest(KEY), "cookie": None}
+_DIGESTS: dict[str, bytes] = {"key": _digest(KEY)}
 _SESSION: dict[str, Path | None] = {"path": None}
 TICKETS: dict[str, float] = {}
 
@@ -76,16 +74,25 @@ def valid(value) -> bool:
     return _same(value, _DIGESTS["key"])
 
 
-def cookie_valid(value) -> bool:
-    digest = _DIGESTS["cookie"]
-    return digest is not None and _same(value, digest)
+def sign(path: str, exp: int) -> str:
+    digest = hmac.new(_DIGESTS["key"], f"{int(exp)}\n{path}".encode("utf-8"), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
-def new_cookie() -> str:
-    value = secrets.token_urlsafe(32)
-    _DIGESTS["cookie"] = _digest(value)
-    _save()
-    return value
+def _signed_read(scope) -> bool:
+    path = str(scope.get("path", ""))
+    if not any(rule.fullmatch(path) for rule in SIGNED_READS):
+        return False
+    from urllib.parse import parse_qs
+
+    query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+    try:
+        exp = int((query.get("fdx") or [""])[-1])
+    except ValueError:
+        return False
+    given = (query.get("fds") or [""])[-1]
+    now = time.time()
+    return now <= exp <= now + SIGNED_MAX and bool(given) and hmac.compare_digest(sign(path, exp), given)
 
 
 def _save() -> None:
@@ -113,7 +120,7 @@ def restore(data: Path) -> bool:
         if not hmac.compare_digest(bytes.fromhex(record["code"]), _digest(CLAIM_CODE)):
             target.unlink(missing_ok=True)
             return False
-        _DIGESTS.update(key=bytes.fromhex(record["key"]), cookie=bytes.fromhex(record["cookie"]) if record.get("cookie") else None)
+        _DIGESTS.update(key=bytes.fromhex(record["key"]))
     except (OSError, ValueError, KeyError, TypeError):
         return False
     STATE["claimed"] = True
@@ -186,40 +193,6 @@ def _headers(scope) -> dict[str, str]:
     return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
 
 
-def cookie_name(port: int) -> str:
-    return f"{COOKIE}-{int(port)}"
-
-
-def _port(scope) -> int:
-    server = scope.get("server") or ("", 0)
-    return int(server[1] or 0)
-
-
-def _host_name(value: str) -> str:
-    value = value.strip().lower()
-    if value.startswith("["):
-        return value[: value.find("]") + 1]
-    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
-
-
-def _cookie_read(scope, headers: dict[str, str]) -> bool:
-    if headers.get("sec-fetch-site") not in COOKIE_SITES or _host_name(headers.get("host", "")) not in LOOPBACK:
-        return False
-    origin = headers.get("origin")
-    if origin and _host_name(origin.split("://", 1)[-1]) not in LOOPBACK:
-        return False
-    path = str(scope.get("path", ""))
-    return any(rule.fullmatch(path) for rule in COOKIE_READS) and cookie_valid(_cookie(headers, cookie_name(_port(scope))))
-
-
-def _cookie(headers: dict[str, str], name: str) -> str | None:
-    for part in headers.get("cookie", "").split(";"):
-        key, _, value = part.strip().partition("=")
-        if key == name:
-            return value
-    return None
-
-
 def bearer(headers: dict[str, str]) -> str | None:
     scheme, _, value = headers.get("authorization", "").partition(" ")
     return value.strip() if scheme.lower() == "bearer" and value.strip() else None
@@ -244,7 +217,7 @@ class WindowKeyGuard:
             if self.tab_token is not None and self.tab_token(headers):
                 return "tab"
             return None
-        if method in READS and _cookie_read(scope, headers):
+        if method in READS and _signed_read(scope):
             return "window"
         if method in READS and any(path == p or path.startswith(p + "/") for p in AGENT_READS):
             from app.core import agent_key

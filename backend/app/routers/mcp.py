@@ -388,6 +388,10 @@ def _shown(value) -> str:
     return "".join(f"\\u{{{ord(ch):04x}}}" if unicodedata.category(ch) in HIDDEN else ch for ch in text)
 
 
+def _shown_path(path: str) -> str:
+    return "".join(f"\\u{{{ord(ch):04x}}}" if unicodedata.category(ch).startswith("M") else ch for ch in _shown(path))
+
+
 def _ask_name(a: Agent) -> str:
     if a.inapp:
         return a.name
@@ -406,7 +410,7 @@ def _describe_args(args: dict) -> str:
 
 def _asked(name: str, args: dict, paths: list[Path] | None = None) -> str:
     if paths:
-        shown = ", ".join(_shown(os.path.realpath(p)) for p in paths)
+        shown = ", ".join(_shown_path(os.path.realpath(p)) for p in paths)
         head = f"use {name.replace('_', ' ')} on files outside the folders agents may use ({shown})"
     elif name == "run_command" and args.get("id"):
         head = f"run the command {_clip(str(args.get('id')), 80)}"
@@ -979,7 +983,7 @@ def _rebuild(deck: dict, idx: int, sp: dict, it: dict | None) -> tuple[list, lis
     if "notes" not in sp and old.get("notes"):
         sp["notes"] = old["notes"]
     section = sp.pop("section", None)
-    new, warnings = compiler.compile_into(work, [sp], intake=it, start_index=idx)
+    new, warnings = compiler.compile_into(work, [sp], intake=it, start_index=idx, files=True)
     if section:
         new[0].setdefault("spec", {})["section"] = section
     first = new[0]
@@ -1778,43 +1782,65 @@ async def t_render_slides(a: Agent, args: dict) -> dict:
     return res if res is not None else _fail("The formdeck window closed before rendering; ask the person to reopen it.")
 
 
-def _export_target(raw, name: str) -> Path:
-    p = _abs(raw, must_exist=False)
-    if p.is_dir():
-        p = p / name
-    elif not p.parent.is_dir():
-        raise ToolError(f"The folder {p.parent} does not exist.")
-    return p
+EXPORT_EXT = {"pptx": "pptx", "potx": "potx", "odp": "odp", "fdec": "fdec", "fsld": "fdec", "pdf": "pdf", "png": "png", "jpeg": "jpg", "jpg": "jpg", "gif": "gif", "txt": "txt", "rtf": "rtf"}
+RASTER = ("pdf", "png", "jpeg", "jpg")
+EXPORT_PLAN = "__export_plan"
 
 
-RASTER_EXT = {"pdf": "pdf", "png": "png", "jpeg": "jpg", "jpg": "jpg"}
+def _picked_count(deck: dict, args: dict) -> int:
+    if args.get("slides"):
+        return len(_sel(deck, args["slides"]))
+    return len([s for s in deck["slides"] if not s.get("hidden")])
 
 
-def _raster_target(deck: dict, raw, fmt: str, overwrite: bool, many: bool = False) -> Path:
+def _export_final(deck: dict, args: dict) -> Path | None:
+    from fastapi import HTTPException
+
     from app.routers import exports
 
-    asked = _abs(raw, must_exist=False)
-    if many:
-        parent = asked if asked.is_dir() else asked.parent
-        agent_paths.check(parent / exports._title(deck["id"]))
-        return asked
-    final, _ = exports._target(f"{exports._title(deck['id'])}.{RASTER_EXT[fmt]}", str(asked))
-    final = agent_paths.check_write(final, overwrite)
-    if not overwrite and final.exists():
-        final = next(final.parent / n for n in files.new_names(final.name) if not (final.parent / n).exists())
-        final = agent_paths.check_write(final, False)
+    if not args.get("path"):
+        return None
+    fmt = str(args.get("format") or "pptx").lower()
+    if fmt not in EXPORT_EXT:
+        raise ToolError("format is pptx, potx, fdec, odp, pdf, png, gif, txt or rtf.")
+    asked = _abs(args["path"], must_exist=False)
+    title = exports._title(deck["id"])
+    many = fmt in ("png", "jpeg", "jpg") and _picked_count(deck, args) > 1
+    name = f"{title}-slides.zip" if many else f"{title}.{EXPORT_EXT[fmt]}"
+    if fmt in RASTER:
+        try:
+            final, _ = exports._target(name, str(asked))
+        except HTTPException as exc:
+            raise ToolError(str(exc.detail))
+    else:
+        final = asked / name if asked.is_dir() else asked
+    if not final.parent.is_dir():
+        raise ToolError(f"The folder {final.parent} does not exist.")
+    final = agent_paths.real(final.parent) / final.name
+    if args.get("overwrite") is not True and os.path.lexists(final):
+        final = next((final.parent / n for n in files.new_names(final.name) if not os.path.lexists(final.parent / n)), final)
     return final
 
 
-async def _export_write(raw, name: str, data: bytes, overwrite: bool = False) -> tuple[Path, bool]:
-    if not raw:
+def _export_plan(deck: dict, args: dict) -> tuple[Path | None, tuple[str, int, int] | None]:
+    plan = args.get(EXPORT_PLAN)
+    if plan:
+        return plan
+    final = _export_final(deck, args)
+    return final, (agent_paths.identity(final.parent) if final else None)
+
+
+async def _export_write(plan: tuple, name: str, data: bytes, overwrite: bool = False) -> tuple[Path, bool]:
+    final, parent = plan
+    if final is None:
         return await asyncio.to_thread(files.write_new, config.exports_dir(), name, data), True
-    p = _export_target(raw, name)
-    agent_paths.check_write(p, overwrite is True)
-    if overwrite is True:
-        await asyncio.to_thread(files.write_whole, p, data)
-        return p, False
-    return await asyncio.to_thread(files.write_new, p.parent, p.name, data), False
+    agent_paths.check_write(final, overwrite)
+    try:
+        return await asyncio.to_thread(files.write_in, parent, final.name, data, overwrite), False
+    except FileExistsError:
+        raise ToolError(f"{final} appeared while formdeck was exporting; nothing was written. Retry, or pass overwrite: true.")
+    except OSError as exc:
+        raise ToolError(f"Could not write {final}: {exc}")
 
 
 def _written(p: Path, data: bytes, served: bool) -> dict:
@@ -1831,7 +1857,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         notes: list[str] = []
         clean = bool(args.get("clean")) and fmt in package.FORMATS
         data, name, _ = await asyncio.to_thread(export_bytes, package.clean_copy(deck) if clean else deck, fmt, None, embed, notes)
-        p, served = await _export_write(args.get("path"), name, data, args.get("overwrite") is True)
+        p, served = await _export_write(_export_plan(deck, args), name, data, args.get("overwrite") is True)
         extra = [n for n in notes if "font" in n]
         return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), _written(p, data, served))
     if fmt in ("pdf", "png", "jpeg", "jpg"):
@@ -1840,12 +1866,11 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         payload = {"deck": deck["id"], "format": "jpeg" if fmt == "jpg" else fmt}
         if args.get("slides"):
             payload["slides"] = [deck["slides"][i]["id"] for i in _sel(deck, args["slides"])]
-        if args.get("path"):
-            many = fmt != "pdf" and len(payload.get("slides") or [s for s in deck["slides"] if not s.get("hidden")]) > 1
-            payload["path"] = str(_raster_target(deck, args["path"], fmt, args.get("overwrite") is True, many))
-            payload["keep"] = args.get("overwrite") is not True
-            payload["agent"] = True
-        res = await bridge.window_call("export_raster", payload, deck["id"], 300)
+        final, parent = _export_plan(deck, args)
+        if final is not None:
+            agent_paths.check_write(final, args.get("overwrite") is True)
+        target = {"target": final, "keep": args.get("overwrite") is not True, "parent": parent}
+        res = await bridge.window_call("export_raster", payload, deck["id"], 300, call=target)
         return res if res is not None else _fail("The formdeck window closed before the export finished.")
     if fmt in ("txt", "rtf", "gif"):
         from app.routers import exports
@@ -1857,7 +1882,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
             picked = {**deck, "slides": [deck["slides"][i] for i in _sel(deck, args["slides"])]} if args.get("slides") else deck
             data, name = await asyncio.to_thread(exports.outline_bytes, picked, fmt, bool(args.get("notes")), bool(args.get("slides")))
             n = len([s for s in picked["slides"] if args.get("slides") or not s.get("hidden")])
-        p, served = await _export_write(args.get("path"), name, data, args.get("overwrite") is True)
+        p, served = await _export_write(_export_plan(deck, args), name, data, args.get("overwrite") is True)
         return _ok(f"Wrote {p} ({max(1, len(data) // 1024):,} KB, {n} slides).", _written(p, data, served))
     raise ToolError("format is pptx, potx, fdec, odp, pdf, png, gif, txt or rtf.")
 
@@ -2273,8 +2298,14 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
     bad = _bad_args(name, args)
     if bad:
         return _fail(bad)
+    plan = None
     try:
-        touched = [agent_paths.real(p) for p in _touched(name, args)]
+        if name == "export_deck" and args.get("path"):
+            final = _export_final(_deck(args.get("deck")), args)
+            plan = (final, agent_paths.identity(final.parent))
+            touched = [final]
+        else:
+            touched = [agent_paths.real(p) for p in _touched(name, args)]
     except ToolError as exc:
         return _fail(str(exc))
     away = agent_paths.outside(touched)
@@ -2285,6 +2316,8 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
         refused = await _consent(a, name, args, away)
         if refused:
             return _fail(refused)
+    if plan is not None:
+        args = {**args, EXPORT_PLAN: plan}
     gated = agent_paths.gate(agent_paths.granted(), approved)
     named = follow.begin(name)
     try:

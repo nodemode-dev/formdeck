@@ -5,6 +5,7 @@ import { cssBackground, uid } from './paint';
 import { cssTransform3d, depthSteps, extrudeVec, layers3d, litPixels, shade, softFilter, softPixels, type Fx3 } from './fx3d';
 import WARPS from './text-warps.json?raw';
 import '../styles/text-effects.css';
+import { signedUrl } from '../io/signed-url';
 
 export interface FxShadow { x: number; y: number; blur: number; color: string }
 export type FxFill = { k: 'n' } | { k: 's'; c: string } | { k: 'l' | 'r'; a: number; s: Array<[number, string]> } | { k: 'i'; src: string; m: string; a?: number };
@@ -72,7 +73,7 @@ export function fxSpec(r: Run, theme: Theme): FxSpec | null {
     if (f.type === 'none') spec.f = { k: 'n' };
     else if (f.type === 'solid') spec.f = { k: 's', c: colorCss(f.color, theme) };
     else if (f.type === 'gradient') spec.f = { k: f.kind === 'radial' ? 'r' : 'l', a: f.angle ?? 90, s: [...f.stops].sort((a, b) => a.pos - b.pos).map((s) => [rnd(s.pos), colorCss(s.color, theme)]) };
-    else if (f.type === 'image') spec.f = { k: 'i', src: MEDIA + f.src, m: f.mode ?? 'cover', ...(f.alpha !== undefined ? { a: f.alpha } : {}) };
+    else if (f.type === 'image') spec.f = { k: 'i', src: signedUrl(MEDIA + f.src), m: f.mode ?? 'cover', ...(f.alpha !== undefined ? { a: f.alpha } : {}) };
   }
   const ln: Line | undefined = r.ln;
   if (ln && ln.type !== 'none') spec.l = { w: ln.width ?? 0.75, c: colorCss(ln.color ?? 'tx1', theme), d: ln.dash ?? 'solid' };
@@ -89,7 +90,7 @@ export function fxCss(r: Run, spec: FxSpec | null, theme: Theme): string {
   const parts: string[] = [];
   if (spec.f?.k === 'n') parts.push('-webkit-text-fill-color:transparent');
   else if (spec.f?.k === 's') parts.push(`-webkit-text-fill-color:${spec.f.c}`);
-  else if (spec.f && r.fill) parts.push(`background:${cssBackground(r.fill, theme, (id) => MEDIA + id).replace(/"/g, "'")}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-text-fill-color:transparent', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+  else if (spec.f && r.fill) parts.push(`background:${cssBackground(r.fill, theme, (id) => signedUrl(MEDIA + id)).replace(/"/g, "'")}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-text-fill-color:transparent', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
   if (spec.l) parts.push(`-webkit-text-stroke:${rnd(spec.l.w)}px ${spec.l.c}`, 'paint-order:stroke fill');
   if (spec.sh?.length) parts.push(`text-shadow:${spec.sh.map((s) => `${s.x}px ${s.y}px ${s.blur}px ${s.color}`).join(',')}`);
   return parts.join(';');

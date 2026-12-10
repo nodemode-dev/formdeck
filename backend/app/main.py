@@ -16,6 +16,7 @@ from app.core.window_key import WindowKeyGuard
 from app.routers import addins, ai_images, captions, chat, commands, decks, exports, extensions, intake, live, mcp, media, share, stock, system, terminal, workbooks
 from app.routers import background
 from app.services import claude_code, relay
+from app.services import agent_calls
 from app.services import share as sharing
 from app.services import terminal as terminals
 
@@ -65,6 +66,7 @@ async def lifespan(this: FastAPI):
 
 
 app = FastAPI(title=config.APP_NAME, version=config.VERSION, lifespan=lifespan)
+app.add_middleware(agent_calls.AgentCallGate)
 app.add_middleware(WindowKeyGuard, tab_token=lambda headers: claude_code.is_inapp(headers.get(claude_code.INAPP_HEADER)))
 app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(share.ShareGate)

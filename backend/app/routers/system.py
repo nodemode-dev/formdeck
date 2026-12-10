@@ -41,14 +41,6 @@ async def claim_window_key(request: Request) -> dict:
     return {"key": key}
 
 
-@router.post("/window/cookie")
-def window_cookie(request: Request) -> JSONResponse:
-    window_key.require(request)
-    out = JSONResponse({"ok": True})
-    out.set_cookie(window_key.cookie_name(request.scope.get("server", ("", 0))[1] or 0), window_key.new_cookie(), httponly=True, samesite="strict", path=window_key.COOKIE_PATH)
-    return out
-
-
 @router.post("/window/ticket")
 def window_ticket(request: Request) -> dict:
     window_key.require(request)

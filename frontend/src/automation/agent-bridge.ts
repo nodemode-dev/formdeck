@@ -13,7 +13,7 @@ type Content = { type: 'text'; text: string } | { type: 'image'; data: string; m
 export interface ToolResult { content: Content[]; structuredContent?: Record<string, unknown>; isError?: boolean }
 export type IssueKind = 'overflow' | 'shrunk' | 'offslide' | 'overlap' | 'tiny' | 'empty';
 export interface Issue { slide: string; n: number; element: string; kind: IssueKind; detail: string; scale?: number }
-interface ExportOpts { format: 'pdf' | 'png' | 'jpeg'; slides?: string[]; scale?: number; path?: string; keep?: boolean; agent?: boolean; pdf?: { publish?: 'slides' | 'handouts' | 'notes'; perPage?: number; order?: 'horizontal' | 'vertical'; frame?: boolean; paper?: 'a4' | 'letter'; comments?: boolean } }
+interface ExportOpts { format: 'pdf' | 'png' | 'jpeg'; slides?: string[]; scale?: number; path?: string; keep?: boolean; call?: string; pdf?: { publish?: 'slides' | 'handouts' | 'notes'; perPage?: number; order?: 'horizontal' | 'vertical'; frame?: boolean; paper?: 'a4' | 'letter'; comments?: boolean } }
 type Args = Record<string, unknown>;
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -266,7 +266,7 @@ export class AgentBridge {
       const label = format === 'pdf' ? 'PDF' : format.toUpperCase();
       this.h.activity(`Agent exported ${label}`, 'agent');
       this.h.notice(`Exporting ${plural(ids.length, 'slide')} as ${label} for an agent`);
-      const r = await this.compose(deck, { format, slides: ids, scale: args.scale === undefined ? undefined : num(args.scale, 2), path: str(args.path) || undefined, keep: args.keep === true, agent: true });
+      const r = await this.compose(deck, { format, slides: ids, scale: args.scale === undefined ? undefined : num(args.scale, 2), call: str(args.call) || undefined });
       this.h.notice(`Exported ${label} to ${r.path}`);
       return ok(`Exported ${plural(ids.length, 'slide')} as ${label}: ${r.path} (${r1(r.bytes / 1048576)} MB).${r.url ? ` Download: ${r.url}` : ''}`, { path: r.path, bytes: r.bytes, url: r.url });
     });
@@ -293,10 +293,10 @@ export class AgentBridge {
     }
     const fd = new FormData();
     fd.append('format', opts.format);
-    fd.append('meta', JSON.stringify({ size: deck.size, title: deck.title, lang: typeof deck.meta.lang === 'string' ? deck.meta.lang : '', slides, ...(opts.path ? { path: opts.path } : {}), ...(opts.keep ? { keep: true } : {}), ...(opts.agent ? { agent: true } : {}), ...(pdf && opts.pdf ? { publish: opts.pdf.publish ?? 'slides', perPage: opts.pdf.perPage, order: opts.pdf.order, frame: !!opts.pdf.frame, notes: opts.pdf.publish === 'notes', ...(opts.pdf.paper ? { paper: opts.pdf.paper } : {}), ...(opts.pdf.comments ? { comments: true } : {}) } : {}) }));
+    fd.append('meta', JSON.stringify({ size: deck.size, title: deck.title, lang: typeof deck.meta.lang === 'string' ? deck.meta.lang : '', slides, ...(opts.path ? { path: opts.path } : {}), ...(opts.keep ? { keep: true } : {}), ...(pdf && opts.pdf ? { publish: opts.pdf.publish ?? 'slides', perPage: opts.pdf.perPage, order: opts.pdf.order, frame: !!opts.pdf.frame, notes: opts.pdf.publish === 'notes', ...(opts.pdf.paper ? { paper: opts.pdf.paper } : {}), ...(opts.pdf.comments ? { comments: true } : {}) } : {}) }));
     files.forEach((b, i) => fd.append('images', b, `slide-${String(slides[i].n).padStart(3, '0')}.${ext}`));
     bares.forEach((b, i) => { if (b) fd.append('bares', b, `bare-${String(slides[i].n).padStart(3, '0')}.${ext}`); });
-    const res = await fetch(`/api/decks/${encodeURIComponent(deck.id)}/compose`, { method: 'POST', body: fd });
+    const res = await fetch(`/api/decks/${encodeURIComponent(deck.id)}/compose`, { method: 'POST', body: fd, ...(opts.call ? { headers: { 'x-formdeck-agent-call': opts.call } } : {}) });
     if (!res.ok) {
       let detail = res.statusText;
       try { const j = await res.json() as { detail?: unknown }; if (j.detail) detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch { void 0; }

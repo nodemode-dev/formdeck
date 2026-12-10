@@ -1,6 +1,7 @@
 import type { Deck, SlideElement } from '../engine/model';
+import { signedUrl } from '../io/signed-url';
 
-export const stillUrl =(src: string, t: number): string => `/api/media/${src}/still?ms=${Math.max(0, Math.round(t * 1000))}&v=${STILL_VERSION}`;
+export const stillUrl =(src: string, t: number): string => signedUrl(`/api/media/${src}/still?ms=${Math.max(0, Math.round(t * 1000))}&v=${STILL_VERSION}`);
 const STILL_VERSION = 2;
 
 const known = new Map<string, Promise<boolean>>();
@@ -74,7 +75,7 @@ async function capture(src: string, t: number): Promise<Blob | null> {
   v.muted = true;
   v.playsInline = true;
   v.preload = 'auto';
-  v.src = `/api/media/${src}#t=${t}`;
+  v.src = signedUrl(`/api/media/${src}#t=${t}`);
   try {
     v.setAttribute('style', 'position:fixed;left:0;top:0;width:4px;height:4px;opacity:0;pointer-events:none');
     v.setAttribute('aria-hidden', 'true');
@@ -102,7 +103,7 @@ export async function secondFrame(src: string): Promise<Blob | null> {
   v.muted = true;
   v.playsInline = true;
   v.preload = 'auto';
-  v.src = `/api/media/${src}`;
+  v.src = signedUrl(`/api/media/${src}`);
   try {
     v.setAttribute('style', 'position:fixed;left:0;top:0;width:4px;height:4px;opacity:0;pointer-events:none');
     v.setAttribute('aria-hidden', 'true');
@@ -159,7 +160,7 @@ export function prepareStills(deck: Deck): void {
       if (e.type === 'group') walk(e.children);
       else if (e.type === 'media' && e.kind === 'video') {
         requestStill(`${e.src}|${e.start ?? 0}`);
-        if (e.poster) hold(`/api/media/${e.poster}`);
+        if (e.poster) hold(signedUrl(`/api/media/${e.poster}`));
       }
     }
   };

@@ -54,17 +54,13 @@ async function claimKey(): Promise<void> {
   if (!code) return;
   try {
     const res = await fetch('/api/window/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+    try { sessionStorage.removeItem(CLAIM_STORE); } catch { void 0; }
     const body = res.ok ? await res.json() as { key?: unknown } : {};
     if (typeof body.key === 'string' && body.key) {
       key = body.key;
       remember(key);
-      try { sessionStorage.removeItem(CLAIM_STORE); } catch { void 0; }
     }
   } catch { key = ''; }
-}
-
-async function windowCookie(): Promise<void> {
-  try { await fetch('/api/window/cookie', { method: 'POST', headers: { [HEADER]: key } }); } catch { return; }
 }
 
 export async function loadWindowKey(): Promise<void> {
@@ -76,7 +72,6 @@ export async function loadWindowKey(): Promise<void> {
   else await claimKey();
   if (!key) return;
   attach();
-  await windowCookie();
 }
 
 export const windowKey = (): string => key;

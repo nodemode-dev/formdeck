@@ -42,66 +42,74 @@ def test_reads_of_decks_media_and_exports_need_the_window(bare, path):
     assert bare.get(path).status_code == 403
 
 
-COOKIE_READS = ["/api/media/img_00000000", "/api/media/img_00000000/still?ms=0", "/api/exports/x.pptx", "/api/decks/d_00000000/thumb", "/api/decks/d_00000000/download?format=pptx", "/api/templates/t/download?format=pptx", "/api/stock/thumb/x"]
-NEVER_BY_COOKIE = ["/api/settings", "/api/decks", "/api/decks/trash", "/api/intake", "/api/chat/config", "/api/templates", "/api/media", "/api/system"]
+SIGNED_READS = ["/api/media/img_00000000", "/api/media/img_00000000/still?ms=0", "/api/exports/x.pptx", "/api/decks/d_00000000/thumb", "/api/decks/d_00000000/download?format=pptx", "/api/templates/t/download?format=pptx", "/api/stock/thumb/x"]
+NEVER_SIGNED = ["/api/settings", "/api/decks", "/api/decks/trash", "/api/intake", "/api/chat/config", "/api/templates", "/api/media", "/api/system"]
 
 
-def cookie_header(bare, value: str, site: str | None = "same-origin") -> dict:
+def signed(path: str, exp: int | None = None, sign_as: str | None = None) -> str:
+    import hashlib
+    import hmac as hm
+    import time
+    from base64 import urlsafe_b64encode
+
     from app.core import window_key
 
-    port = int(bare.base_url.port or 80)
-    return {"cookie": f"{window_key.cookie_name(port)}={value}", **({"sec-fetch-site": site} if site else {})}
+    exp = int(time.time()) + 300 if exp is None else exp
+    bare_path, _, query = path.partition("?")
+    digest = hm.new(hashlib.sha256(window_key.KEY.encode()).digest(), f"{exp}\n{sign_as or bare_path}".encode(), hashlib.sha256).digest()
+    sig = urlsafe_b64encode(digest).decode().rstrip("=")
+    return f"{bare_path}?{query + '&' if query else ''}fdx={exp}&fds={sig}"
 
 
-@pytest.mark.parametrize("path", COOKIE_READS)
-def test_the_window_cookie_lets_pictures_and_downloads_load(client, bare, path):
+@pytest.mark.parametrize("path", SIGNED_READS)
+def test_a_signed_url_lets_pictures_and_downloads_load(bare, path):
+    assert bare.get(signed(path)).status_code != 403
+    assert bare.get(path).status_code == 403
+
+
+@pytest.mark.parametrize("path", NEVER_SIGNED)
+def test_a_signed_url_never_opens_settings_or_json_reads(bare, path):
+    assert bare.get(signed(path)).status_code == 403
+
+
+def test_a_signed_url_opens_the_chat_stream():
     from app.core import window_key
 
+    path, _, query = signed("/api/chat/c1/events").partition("?")
+    assert window_key._signed_read({"path": path, "query_string": query.encode()})
+    assert not window_key._signed_read({"path": path, "query_string": b""})
+
+
+def test_a_signature_is_bound_to_its_path(bare):
+    assert bare.get(signed("/api/media/img_00000000", sign_as="/api/media/img_11111111")).status_code == 403
+
+
+def test_a_signed_url_expires_and_cannot_be_made_long_lived(bare):
+    import time
+
+    from app.core import window_key
+
+    now = int(time.time())
+    assert bare.get(signed("/api/media/img_00000000", exp=now - 1)).status_code == 403
+    assert bare.get(signed("/api/media/img_00000000", exp=now + window_key.SIGNED_MAX + 60)).status_code == 403
+
+
+def test_a_signed_url_never_unlocks_a_write(bare):
+    assert bare.post(signed("/api/settings"), json={"author": "x"}).status_code == 403
+    assert bare.delete(signed("/api/media/img_00000000")).status_code == 403
+
+
+def test_the_window_has_no_cookie_any_more(client, bare):
     made = client.post("/api/window/cookie")
-    assert made.status_code == 200
-    port = int(bare.base_url.port or 80)
-    assert f"{window_key.cookie_name(port)}=" in made.headers["set-cookie"] and "httponly" in made.headers["set-cookie"].lower()
-    assert bare.get(path, headers=cookie_header(bare, window_key.new_cookie())).status_code != 403
-    assert bare.get(path, headers=cookie_header(bare, "x" * 43)).status_code == 403
+    assert "set-cookie" not in made.headers
+    assert bare.get("/api/media/img_00000000", headers={"cookie": "formdeck-window=x", "sec-fetch-site": "same-origin"}).status_code == 403
 
 
-@pytest.mark.parametrize("path", NEVER_BY_COOKIE)
-def test_the_cookie_never_opens_settings_or_json_reads(bare, path):
+def test_the_server_signature_matches_the_window(bare):
     from app.core import window_key
 
-    assert bare.get(path, headers=cookie_header(bare, window_key.new_cookie())).status_code == 403
-
-
-@pytest.mark.parametrize("site", [None, "same-site", "cross-site"])
-def test_the_cookie_needs_a_same_origin_request(bare, site):
-    from app.core import window_key
-
-    assert bare.get("/api/media/img_00000000", headers=cookie_header(bare, window_key.new_cookie(), site)).status_code == 403
-
-
-def test_the_cookie_name_belongs_to_this_engine_port():
-    from app.core import window_key
-
-    assert window_key.cookie_name(8197) != window_key.cookie_name(8198)
-    assert window_key.cookie_name(8197).startswith("formdeck-window")
-
-
-def test_the_cookie_needs_a_loopback_host(bare):
-    from app.core import window_key
-
-    headers = {**cookie_header(bare, window_key.new_cookie()), "host": "evil.example"}
-    assert bare.get("/api/media/img_00000000", headers=headers).status_code in (400, 403)
-
-
-def test_the_cookie_never_unlocks_a_write(bare):
-    from app.core import window_key
-
-    r = bare.post("/api/settings", json={"author": "x"}, headers=cookie_header(bare, window_key.new_cookie()))
-    assert r.status_code == 403
-
-
-def test_the_cookie_is_only_given_to_the_window(bare):
-    assert bare.post("/api/window/cookie").status_code == 403
+    url = signed("/api/media/img_00000000", exp=1700000000)
+    assert url.endswith("fds=" + window_key.sign("/api/media/img_00000000", 1700000000))
 
 
 def test_health_and_the_window_page_stay_open(bare):
@@ -466,14 +474,6 @@ def test_an_export_does_not_overwrite_through_a_link(client, deck_from_script, t
     assert victim.read_text() == "keep me"
 
 
-def test_a_new_cookie_retires_the_old_one(bare):
-    from app.core import window_key
-
-    old = window_key.new_cookie()
-    window_key.new_cookie()
-    assert bare.get("/api/media/img_00000000", headers=cookie_header(bare, old)).status_code == 403
-
-
 def test_extension_files_load_in_their_sandboxed_frame(bare):
     assert bare.get("/api/extensions/files/none/index.html").status_code != 403
     assert bare.post("/api/extensions/files/none/index.html").status_code == 403
@@ -528,37 +528,7 @@ def test_an_outside_agent_cannot_pass_for_the_agent_tab():
     assert mcp._ask_name(mcp.Agent("k", claude_code.INAPP_NAME)) == f"Outside agent: {claude_code.INAPP_NAME}"
 
 
-def test_an_agent_raster_export_never_writes_through_a_link(tmp_path):
-    import asyncio
-
-    from fastapi import HTTPException
-
-    from app.routers import exports
-
-    victim = tmp_path / "victim.pdf"
-    victim.write_bytes(b"keep me")
-    link = tmp_path / "deck.pdf"
-    try:
-        link.symlink_to(victim)
-    except OSError:
-        pytest.skip("symlinks are not available")
-    with pytest.raises(HTTPException):
-        asyncio.run(exports.deliver("deck.pdf", str(link), b"new", keep=False, agent=True))
-    assert victim.read_bytes() == b"keep me"
-
-
-def test_an_agent_raster_export_must_name_the_exact_file(tmp_path):
-    import asyncio
-
-    from fastapi import HTTPException
-
-    from app.routers import exports
-
-    with pytest.raises(HTTPException):
-        asyncio.run(exports.deliver("deck.pdf", str(tmp_path / "deck.pptx"), b"new", keep=True, agent=True))
-
-
-def test_the_raster_target_is_the_final_file_and_gated(client, deck_from_script, tmp_path):
+def test_an_export_plan_steps_around_a_link_and_stays_in_the_folders(client, deck_from_script, tmp_path):
     from app.core import config
     from app.routers import mcp
     from app.services import agent_paths
@@ -567,19 +537,18 @@ def test_the_raster_target_is_the_final_file_and_gated(client, deck_from_script,
     granted = tmp_path / "granted"
     granted.mkdir()
     config.write_settings({"agentFolders": [str(granted)]})
+    final = mcp._export_final(deck, {"format": "pdf", "path": str(granted)})
+    assert final.parent == granted.resolve() and final.suffix == ".pdf"
+    victim = tmp_path / "victim.pdf"
+    victim.write_bytes(b"keep me")
+    final.symlink_to(victim)
+    assert mcp._export_final(deck, {"format": "pdf", "path": str(granted)}).name != final.name
     token = agent_paths.gate(agent_paths.granted())
     try:
-        final = mcp._raster_target(deck, str(granted), "pdf", False)
-        assert final.parent == granted.resolve() and final.suffix == ".pdf"
-        (granted / final.name).write_bytes(b"old")
-        assert mcp._raster_target(deck, str(granted), "pdf", False).name != final.name
-        victim = tmp_path / "victim.pdf"
-        victim.write_bytes(b"keep me")
-        (granted / "link.pdf").symlink_to(victim)
-        with pytest.raises((mcp.ToolError, agent_paths.OutsideAgentFolders)):
-            mcp._raster_target(deck, str(granted / "link.pdf"), "pdf", True)
         with pytest.raises(agent_paths.OutsideAgentFolders):
-            mcp._raster_target(deck, str(tmp_path / "elsewhere.pdf"), "pdf", False)
+            agent_paths.check_write(final, True)
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            agent_paths.check_write(mcp._export_final(deck, {"format": "pdf", "path": str(tmp_path / "elsewhere.pdf")}), False)
     finally:
         agent_paths.ungate(token)
 

@@ -22,6 +22,7 @@ import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
 import { fidelityReport } from './report-dialog';
+import { signedUrl } from '../io/signed-url';
 
 type Catalog = { categories: string[]; templates: TemplateSummary[]; default: string };
 type Settings = Record<string, unknown>;
@@ -62,7 +63,7 @@ function ago(iso: string): string {
 
 function download(url: string): void {
   const a = document.createElement('a');
-  a.href = url;
+  a.href = signedUrl(url);
   a.download = '';
   a.rel = 'noopener';
   a.hidden = true;

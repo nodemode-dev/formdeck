@@ -1,5 +1,6 @@
 import os
 import stat
+import sys
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,6 +78,35 @@ def gate(folders: list[Path], approved: tuple[tuple[str, int, int], ...] = ()):
     return _GATE.set(Gate(tuple(real(f) for f in folders), tuple(approved)))
 
 
+def gate_with(g: Gate):
+    return _GATE.set(g)
+
+
+def current() -> Gate | None:
+    return _GATE.get()
+
+
+F_GETPATH = 50
+MAXPATHLEN = 1024
+
+
+def fd_path(fd: int) -> Path | None:
+    if sys.platform == "darwin":
+        import fcntl
+
+        try:
+            raw = fcntl.fcntl(fd, F_GETPATH, b"\0" * MAXPATHLEN)
+        except OSError:
+            return None
+        return Path(os.fsdecode(raw.split(b"\0", 1)[0]))
+    if sys.platform.startswith("linux"):
+        try:
+            return Path(os.readlink(f"/proc/self/fd/{fd}"))
+        except OSError:
+            return None
+    return None
+
+
 def ungate(token) -> None:
     _GATE.reset(token)
 
@@ -145,6 +175,9 @@ def read_bytes(path) -> bytes:
         except OSError:
             now = None
         if real(path) != target or now is None or (now.st_dev, now.st_ino) != (st.st_dev, st.st_ino) or not _allowed(target, st, g):
+            raise _refused(path, f"{path} changed while formdeck was reading it; agents may not read it now.")
+        opened = fd_path(fd)
+        if opened is not None and not _allowed(opened, st, g):
             raise _refused(path, f"{path} changed while formdeck was reading it; agents may not read it now.")
         chunks = []
         while True:

@@ -1,3 +1,4 @@
+import { signedUrl } from '../io/signed-url';
 type Sheet = { default: string };
 type Loader = () => Promise<Sheet | Sheet[]>;
 
@@ -77,7 +78,7 @@ function registerMediaFonts(media: Record<string, { mime?: string; family?: stri
   for (const [id, m] of Object.entries(media)) {
     if (!m.family || !m.mime?.startsWith('font/') || mediaFaces.has(id) || FAMILIES[m.family]) continue;
     mediaFaces.add(id);
-    const face = new FontFace(m.family, `url(/api/media/${id})`, { weight: m.style?.startsWith('bold') ? '700' : '400', style: m.style?.endsWith('talic') ? 'italic' : 'normal' });
+    const face = new FontFace(m.family, `url(${signedUrl(`/api/media/${id}`)})`, { weight: m.style?.startsWith('bold') ? '700' : '400', style: m.style?.endsWith('talic') ? 'italic' : 'normal' });
     document.fonts.add(face);
     face.load().catch(() => undefined);
   }
