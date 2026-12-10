@@ -41,6 +41,12 @@ async def claim_window_key(request: Request) -> dict:
     return {"key": key}
 
 
+@router.post("/window/signing-key")
+def window_signing_key(request: Request) -> dict:
+    window_key.require(request)
+    return {"key": window_key.signing_key()}
+
+
 @router.post("/window/ticket")
 def window_ticket(request: Request) -> dict:
     window_key.require(request)

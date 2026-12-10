@@ -46,18 +46,26 @@ SIGNED_READS = ["/api/media/img_00000000", "/api/media/img_00000000/still?ms=0",
 NEVER_SIGNED = ["/api/settings", "/api/decks", "/api/decks/trash", "/api/intake", "/api/chat/config", "/api/templates", "/api/media", "/api/system"]
 
 
-def signed(path: str, exp: int | None = None, sign_as: str | None = None) -> str:
+def canonical(query: str) -> str:
+    from urllib.parse import parse_qsl
+
+    pairs = sorted([k, v] for k, v in parse_qsl(query, keep_blank_values=True) if k not in ("fdx", "fds"))
+    return json.dumps(pairs, ensure_ascii=False, separators=(",", ":"))
+
+
+def signed(path: str, exp: int | None = None, sign_as: str | None = None, key: bytes | None = None) -> str:
+    import base64
     import hashlib
     import hmac as hm
     import time
-    from base64 import urlsafe_b64encode
 
     from app.core import window_key
 
     exp = int(time.time()) + 300 if exp is None else exp
     bare_path, _, query = path.partition("?")
-    digest = hm.new(hashlib.sha256(window_key.KEY.encode()).digest(), f"{exp}\n{sign_as or bare_path}".encode(), hashlib.sha256).digest()
-    sig = urlsafe_b64encode(digest).decode().rstrip("=")
+    signing = key if key is not None else window_key.SIGNING_KEY
+    digest = hm.new(signing, f"{exp}\n{sign_as or bare_path}\n{canonical(query)}".encode(), hashlib.sha256).digest()
+    sig = base64.urlsafe_b64encode(digest).decode().rstrip("=")
     return f"{bare_path}?{query + '&' if query else ''}fdx={exp}&fds={sig}"
 
 
@@ -108,8 +116,59 @@ def test_the_window_has_no_cookie_any_more(client, bare):
 def test_the_server_signature_matches_the_window(bare):
     from app.core import window_key
 
-    url = signed("/api/media/img_00000000", exp=1700000000)
-    assert url.endswith("fds=" + window_key.sign("/api/media/img_00000000", 1700000000))
+    url = signed("/api/media/img_00000000?b=2&a=1", exp=1700000000)
+    assert url.endswith("fds=" + window_key.sign("/api/media/img_00000000", 1700000000, "b=2&a=1"))
+
+
+def test_the_saved_session_cannot_sign_urls(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    monkeypatch.setattr(window_key, "_SESSION", {"path": tmp_path / window_key.SESSION_FILE})
+    monkeypatch.setattr(window_key, "STATE", {"claimed": True, "secondClaim": False})
+    window_key._save()
+    record = json.loads((tmp_path / window_key.SESSION_FILE).read_text())
+    for value in record.values():
+        assert window_key.SIGNING_KEY.hex() not in value
+        assert not window_key._signed_read(_scope(signed("/api/media/img_00000000", key=bytes.fromhex(value))))
+
+
+def _scope(url: str) -> dict:
+    path, _, query = url.partition("?")
+    return {"path": path, "query_string": query.encode()}
+
+
+def test_the_signing_key_is_given_only_to_the_window(client, bare):
+    import base64
+
+    assert bare.get("/api/window/signing-key").status_code == 403
+    assert bare.post("/api/window/signing-key").status_code == 403
+    got = client.post("/api/window/signing-key")
+    assert got.status_code == 200
+    key = base64.urlsafe_b64decode(got.json()["key"] + "==")
+    assert bare.get(signed("/api/media/img_00000000", key=key)).status_code != 403
+
+
+def test_a_signature_with_odd_characters_is_refused_not_an_error(bare):
+    import time
+
+    assert bare.get(f"/api/media/img_00000000?fdx={int(time.time()) + 300}&fds=%C3%A9").status_code == 403
+
+
+def test_the_query_is_signed_too(bare):
+    url = signed("/api/decks/d_00000000/download?format=pptx")
+    assert bare.get(url).status_code != 403
+    assert bare.get(url.replace("format=pptx", "format=fdec")).status_code == 403
+    assert bare.get(url + "&title=other").status_code == 403
+
+
+def test_the_access_log_never_shows_a_signature():
+    import logging
+
+    from app.core import window_key
+
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("127.0.0.1:1", "GET", "/api/media/img_00000000?fdx=1&fds=SECRETSIG", "1.1", 200), None)
+    window_key.HideSignatures().filter(record)
+    assert "SECRETSIG" not in record.getMessage()
 
 
 def test_health_and_the_window_page_stay_open(bare):

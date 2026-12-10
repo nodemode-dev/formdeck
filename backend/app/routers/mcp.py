@@ -1866,6 +1866,8 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         payload = {"deck": deck["id"], "format": "jpeg" if fmt == "jpg" else fmt}
         if args.get("slides"):
             payload["slides"] = [deck["slides"][i]["id"] for i in _sel(deck, args["slides"])]
+        else:
+            payload["slides"] = [s["id"] for s in deck["slides"] if not s.get("hidden")]
         final, parent = _export_plan(deck, args)
         if final is not None:
             agent_paths.check_write(final, args.get("overwrite") is True)

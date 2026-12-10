@@ -219,3 +219,23 @@ def test_an_agent_export_to_a_folder_writes_the_file_it_asked_about(client, deck
     assert not out.get("isError"), tool_text(out)
     written = Path(out["structuredContent"]["path"])
     assert written.parent == Path(os.path.realpath(tmp_path)) and written.is_file()
+
+
+def test_a_picture_export_names_its_slides_so_the_window_renders_what_was_planned(client, deck_from_script, tmp_path, monkeypatch):
+    from app.core import config
+    from app.routers import mcp
+    from app.services import bridge
+
+    deck = deck_from_script("# Deck\n\n---\n\n# One\n- a\n\n---\n\n# Two\n- b")
+    config.write_settings({"agentFolders": [str(tmp_path)]})
+    seen = {}
+
+    async def window_call(name, payload, deck_id=None, timeout=60, call=None):
+        seen["payload"] = payload
+        return {"content": [{"type": "text", "text": "ok"}]}
+
+    monkeypatch.setattr(bridge, "window_connected", lambda: True)
+    monkeypatch.setattr(bridge, "window_call", window_call)
+    call_tool(client, "export_deck", {"deck": deck, "format": "png", "path": str(tmp_path)})
+    ids = [s["id"] for s in mcp._deck(deck)["slides"] if not s.get("hidden")]
+    assert seen["payload"].get("slides") == ids

@@ -1101,3 +1101,13 @@ A second independent review of the branch found these; each is fixed with a test
 - The window cookie is gone: browsers send a localhost cookie to every port whatever its name, and a local process could replay it. The window signs the URLs page elements load (media, stills, fonts, downloads, thumbnails, the chat stream) with HMAC-SHA-256 over `expiry\npath`, keyed by the SHA-256 of its window key (which the engine keeps across a reload); expiries fall on 15 minute steps, at most 31 minutes ahead (`SIGNED_MAX`). Settings and JSON reads still need the header. A video played past its link's expiry needs a fresh link (the element is redrawn with a new one).
 
 Ran: `backend/tests` 489 passed; `frontend/tests/window` 3 passed; build passes. The window's SHA-256 and HMAC were checked against Python's on fixed inputs.
+
+## mcp-standard third review (after 0.49.0). A per-boot signing key, a signed query, quieter logs · (core/window_key.py SIGNING_KEY, canonical_query, sign, signing_key, _signed_read, HideSignatures; routers/system.py window_signing_key; routers/mcp.py t_export_deck)
+
+- The URL signing key was the SHA-256 of the window key, which `window-session.json` holds for restore, so anyone who could read that file could sign URLs. The engine now makes a random 32-byte signing key at each start and never writes it anywhere; the window fetches it from `POST /api/window/signing-key` (window key header required) once it holds its key. After a `--reload` the window needs a page reload to fetch the new one.
+- The query string is now signed: the message is `expiry\npath\n<sorted [name, value] pairs, minus fdx and fds, as compact JSON>`, so a signed download cannot be switched to another format, title or font setting.
+- A signature that is not ASCII is refused instead of raising inside `hmac.compare_digest`.
+- `HideSignatures` on the `uvicorn.access` logger replaces the `fds` value in access log lines.
+- An agent's picture export without `slides` sends the visible slide ids it planned with, so the window cannot render a different count (one picture against a zip) than the file the person approved.
+
+Ran: `backend/tests` 495 passed (26 of the new and changed cases fail on the previous commit); `frontend/tests/window` 3 passed; build passes. The window's query signature matches the engine's on a query with `+`, `%20` and a non-ASCII value.

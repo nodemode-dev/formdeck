@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import os
 import secrets
@@ -74,9 +75,25 @@ def valid(value) -> bool:
     return _same(value, _DIGESTS["key"])
 
 
-def sign(path: str, exp: int) -> str:
-    digest = hmac.new(_DIGESTS["key"], f"{int(exp)}\n{path}".encode("utf-8"), hashlib.sha256).digest()
+SIGNING_KEY = secrets.token_bytes(32)
+SIGNATURE_PARAMS = ("fdx", "fds")
+
+
+def canonical_query(query: str) -> str:
+    from urllib.parse import parse_qsl
+
+    pairs = sorted([k, v] for k, v in parse_qsl(query, keep_blank_values=True) if k not in SIGNATURE_PARAMS)
+    return json.dumps(pairs, ensure_ascii=False, separators=(",", ":"))
+
+
+def sign(path: str, exp: int, query: str = "") -> str:
+    message = f"{int(exp)}\n{path}\n{canonical_query(query)}".encode("utf-8")
+    digest = hmac.new(SIGNING_KEY, message, hashlib.sha256).digest()
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def signing_key() -> str:
+    return base64.urlsafe_b64encode(SIGNING_KEY).decode("ascii").rstrip("=")
 
 
 def _signed_read(scope) -> bool:
@@ -85,14 +102,29 @@ def _signed_read(scope) -> bool:
         return False
     from urllib.parse import parse_qs
 
-    query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+    raw = scope.get("query_string", b"").decode("latin-1")
+    query = parse_qs(raw)
     try:
         exp = int((query.get("fdx") or [""])[-1])
     except ValueError:
         return False
     given = (query.get("fds") or [""])[-1]
     now = time.time()
-    return now <= exp <= now + SIGNED_MAX and bool(given) and hmac.compare_digest(sign(path, exp), given)
+    if not (now <= exp <= now + SIGNED_MAX) or not given or not given.isascii():
+        return False
+    return hmac.compare_digest(sign(path, exp, raw).encode("ascii"), given.encode("ascii"))
+
+
+class HideSignatures(logging.Filter):
+    PATTERN = re.compile(r"([?&]fds=)[^&\s]*")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self.PATTERN.sub(r"\1-", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideSignatures())
 
 
 def _save() -> None:

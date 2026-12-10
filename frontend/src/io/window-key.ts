@@ -3,6 +3,7 @@ const STORE = 'formdeck-window-key';
 const CLAIM_STORE = 'formdeck-window-claim';
 
 let key = '';
+let signing: Uint8Array | null = null;
 
 function remembered(): string {
   try { return sessionStorage.getItem(STORE) ?? ''; } catch { return ''; }
@@ -72,7 +73,20 @@ export async function loadWindowKey(): Promise<void> {
   else await claimKey();
   if (!key) return;
   attach();
+  await loadSigningKey();
 }
+
+async function loadSigningKey(): Promise<void> {
+  try {
+    const res = await fetch('/api/window/signing-key', { method: 'POST' });
+    const body = res.ok ? await res.json() as { key?: unknown } : {};
+    if (typeof body.key !== 'string' || !body.key) return;
+    const raw = atob(body.key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (body.key.length % 4)) % 4));
+    signing = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  } catch { signing = null; }
+}
+
+export const signingKey = (): Uint8Array | null => signing;
 
 export const windowKey = (): string => key;
 
