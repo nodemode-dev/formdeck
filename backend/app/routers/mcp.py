@@ -2297,6 +2297,15 @@ def _touched(name: str, args: dict) -> list[Path]:
 
 
 async def call_tool(a: Agent, name: str, args: dict) -> dict:
+    pins: list = []
+    try:
+        return await _call_pinned(a, name, args, pins)
+    finally:
+        for pin in pins:
+            agent_paths.release(pin)
+
+
+async def _call_pinned(a: Agent, name: str, args: dict, pins: list) -> dict:
     bad = _bad_args(name, args)
     if bad:
         return _fail(bad)
@@ -2304,7 +2313,9 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
     try:
         if name == "export_deck" and args.get("path"):
             final = _export_final(_deck(args.get("deck")), args)
-            plan = (final, agent_paths.identity(final.parent))
+            parent = agent_paths.approve([final.parent])
+            pins.append(parent)
+            plan = (final, parent[0])
             touched = [final]
         else:
             touched = [agent_paths.real(p) for p in _touched(name, args)]
@@ -2314,6 +2325,7 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
     if name == "export_deck" and args.get("overwrite") is True and touched:
         away = list(dict.fromkeys([*away, *touched]))
     approved = agent_paths.approve(away)
+    pins.append(approved)
     if away or (_mutating(name, args) and not a.inapp):
         refused = await _consent(a, name, args, away)
         if refused:

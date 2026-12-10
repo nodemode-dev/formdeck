@@ -239,3 +239,19 @@ def test_a_picture_export_names_its_slides_so_the_window_renders_what_was_planne
     call_tool(client, "export_deck", {"deck": deck, "format": "png", "path": str(tmp_path)})
     ids = [s["id"] for s in mcp._deck(deck)["slides"] if not s.get("hidden")]
     assert seen["payload"].get("slides") == ids
+
+
+def test_an_approved_file_is_held_open_until_the_call_ends(tmp_path):
+    from app.services import agent_paths
+
+    approved = tmp_path / "notes.md"
+    approved.write_text("approved words")
+    held = agent_paths.approve([approved, tmp_path])
+    assert len(held.fds) == 2
+    for fd in held.fds:
+        os.fstat(fd)
+    fds = held.fds
+    agent_paths.release(held)
+    for fd in fds:
+        with pytest.raises(OSError):
+            os.fstat(fd)

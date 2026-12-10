@@ -70,8 +70,40 @@ def identity(path) -> tuple[str, int, int]:
     return str(target), st.st_dev, st.st_ino
 
 
-def approve(paths: list[Path]) -> tuple[tuple[str, int, int], ...]:
-    return tuple(identity(p) for p in paths)
+class Approved(tuple):
+    fds: tuple[int, ...] = ()
+
+
+# O_PATH (Linux) holds the inode without opening the file for reading, so a
+# device or a FIFO is never touched; elsewhere a non-blocking read-only open.
+HOLD = (getattr(os, "O_PATH", 0) or (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))) | NOFOLLOW | CLOEXEC
+
+
+def _pinned(path) -> tuple[tuple[str, int, int], int | None]:
+    target = real(path)
+    try:
+        fd = os.open(target, HOLD)
+    except OSError:
+        return identity(path), None
+    st = os.fstat(fd)
+    return (str(target), st.st_dev, st.st_ino), fd
+
+
+def approve(paths: list[Path]) -> Approved:
+    pinned = [_pinned(p) for p in paths]
+    out = Approved(ident for ident, _ in pinned)
+    out.fds = tuple(fd for _, fd in pinned if fd is not None)
+    return out
+
+
+def release(approved) -> None:
+    for fd in getattr(approved, "fds", ()):
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    if isinstance(approved, Approved):
+        approved.fds = ()
 
 
 def gate(folders: list[Path], approved: tuple[tuple[str, int, int], ...] = ()):
