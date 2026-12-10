@@ -6,6 +6,7 @@ import logging
 import re
 import os
 import secrets
+import stat
 import sys
 import time
 from collections.abc import Callable
@@ -127,11 +128,18 @@ class HideSignatures(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(HideSignatures())
 
 
+SESSION_TAG = b"formdeck-window-session\n"
+
+
+def _seal(key_digest: bytes) -> str:
+    return hmac.new(CLAIM_CODE.encode("utf-8"), SESSION_TAG + key_digest, hashlib.sha256).hexdigest()
+
+
 def _save() -> None:
     target = _SESSION["path"]
-    if target is None or not STATE["claimed"]:
+    if target is None or not STATE["claimed"] or not _CLAIM_GIVEN:
         return
-    record = {"code": _digest(CLAIM_CODE).hex(), **{k: v.hex() for k, v in _DIGESTS.items() if v is not None}}
+    record = {"key": _DIGESTS["key"].hex(), "mac": _seal(_DIGESTS["key"])}
     temp = target.with_name(f".{SESSION_FILE}.{secrets.token_hex(6)}")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
@@ -142,19 +150,41 @@ def _save() -> None:
         temp.unlink(missing_ok=True)
 
 
+def _private_record(target: Path) -> str | None:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(target, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        if hasattr(os, "getuid") and (st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & 0o077):
+            return None
+        with os.fdopen(os.dup(fd), "r", encoding="utf-8") as handle:
+            return handle.read(4096)
+    finally:
+        os.close(fd)
+
+
 def restore(data: Path) -> bool:
     if not _CLAIM_GIVEN or stdout_mode():
         return False
     target = Path(data) / SESSION_FILE
     _SESSION["path"] = target
+    text = _private_record(target)
     try:
-        record = json.loads(target.read_text(encoding="utf-8"))
-        if not hmac.compare_digest(bytes.fromhex(record["code"]), _digest(CLAIM_CODE)):
+        record = json.loads(text) if text else None
+        key = bytes.fromhex(record["key"]) if isinstance(record, dict) else None
+        good = key is not None and len(key) == 32 and hmac.compare_digest(_seal(key), str(record.get("mac", "")))
+    except (ValueError, KeyError, TypeError):
+        good = False
+    if not good:
+        if os.path.lexists(target):
             target.unlink(missing_ok=True)
-            return False
-        _DIGESTS.update(key=bytes.fromhex(record["key"]))
-    except (OSError, ValueError, KeyError, TypeError):
         return False
+    _DIGESTS.update(key=key)
     STATE["claimed"] = True
     return True
 

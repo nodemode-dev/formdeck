@@ -125,11 +125,14 @@ def test_the_saved_session_cannot_sign_urls(tmp_path, monkeypatch):
 
     monkeypatch.setattr(window_key, "_SESSION", {"path": tmp_path / window_key.SESSION_FILE})
     monkeypatch.setattr(window_key, "STATE", {"claimed": True, "secondClaim": False})
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", "sign-claim-code-0123456789")
+    monkeypatch.setattr(window_key, "CLAIM_CODE", "sign-claim-code-0123456789")
     window_key._save()
     record = json.loads((tmp_path / window_key.SESSION_FILE).read_text())
     for value in record.values():
         assert window_key.SIGNING_KEY.hex() not in value
         assert not window_key._signed_read(_scope(signed("/api/media/img_00000000", key=bytes.fromhex(value))))
+    assert set(record) == {"key", "mac"}
 
 
 def _scope(url: str) -> dict:
@@ -746,3 +749,86 @@ def test_extension_pages_are_sandboxed_by_their_csp():
     from app.services import formext_host
 
     assert "sandbox" in formext_host.headers_for("text/html", "")["Content-Security-Policy"]
+
+
+def _fresh_engine(window_key, monkeypatch, code: str) -> None:
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", code)
+    monkeypatch.setattr(window_key, "CLAIM_CODE", code)
+    monkeypatch.setattr(window_key, "STATE", {"claimed": False, "secondClaim": False})
+    monkeypatch.setattr(window_key, "_DIGESTS", {"key": window_key._digest("this-process-key")})
+    monkeypatch.setattr(window_key, "_SESSION", {"path": None})
+
+
+def _plant(path, record: dict) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump(record, handle)
+
+
+def test_a_planted_session_record_does_not_make_a_window(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    code = "planted-claim-code-0123456789"
+    _fresh_engine(window_key, monkeypatch, code)
+    attacker = window_key._digest("attacker-key")
+    _plant(tmp_path / window_key.SESSION_FILE, {"code": window_key._digest(code).hex(), "key": attacker.hex()})
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid("attacker-key")
+    assert window_key.claim(code)
+
+
+def test_the_session_record_holds_no_digest_of_the_claim_code(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    code = "record-claim-code-0123456789"
+    _fresh_engine(window_key, monkeypatch, code)
+    window_key.restore(tmp_path)
+    assert window_key.claim(code)
+    text = (tmp_path / window_key.SESSION_FILE).read_text()
+    assert window_key._digest(code).hex() not in text
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes")
+def test_a_session_record_others_can_read_is_not_restored(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    code = "mode-claim-code-0123456789"
+    _fresh_engine(window_key, monkeypatch, code)
+    window_key.restore(tmp_path)
+    key = window_key.claim(code)
+    saved = tmp_path / window_key.SESSION_FILE
+    os.chmod(saved, 0o644)
+    _fresh_engine(window_key, monkeypatch, code)
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid(key)
+
+
+def test_a_session_record_that_is_a_link_is_not_restored(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    code = "link-claim-code-0123456789"
+    _fresh_engine(window_key, monkeypatch, code)
+    window_key.restore(tmp_path)
+    key = window_key.claim(code)
+    saved = tmp_path / window_key.SESSION_FILE
+    real = tmp_path / "elsewhere.json"
+    os.rename(saved, real)
+    try:
+        saved.symlink_to(real)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    _fresh_engine(window_key, monkeypatch, code)
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid(key)
+
+
+def test_no_claim_code_means_no_restore(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    code = "nocode-claim-code-0123456789"
+    _fresh_engine(window_key, monkeypatch, code)
+    window_key.restore(tmp_path)
+    key = window_key.claim(code)
+    _fresh_engine(window_key, monkeypatch, "")
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid(key)

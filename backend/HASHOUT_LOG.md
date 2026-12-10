@@ -1111,3 +1111,9 @@ Ran: `backend/tests` 489 passed; `frontend/tests/window` 3 passed; build passes.
 - An agent's picture export without `slides` sends the visible slide ids it planned with, so the window cannot render a different count (one picture against a zip) than the file the person approved.
 
 Ran: `backend/tests` 495 passed (26 of the new and changed cases fail on the previous commit); `frontend/tests/window` 3 passed; build passes. The window's query signature matches the engine's on a query with `+`, `%20` and a non-ASCII value.
+
+## The window session record is sealed with the claim code (after 0.49.0) · (core/window_key.py SESSION_TAG, _seal, _save, _private_record, restore)
+
+A family-wide review found that `restore` trusted `window-session.json` on its own: it held a plain SHA-256 of the claim code and the key digest, so anything able to write the data folder could copy the code digest, put its own key digest beside it, and become the window after the next reload. The record now holds only the key digest and `mac`, an HMAC-SHA-256 keyed by the claim code (which the launcher keeps in the environment across `--reload` and which is never written) over a fixed tag and the key digest. `restore` opens the file with O_NOFOLLOW, reads it only when it is a regular file owned by this user with no group or other permission bits, checks the HMAC, and otherwise deletes the record and restores nothing. With no claim code (desktop builds, which use the stdout hand-off) nothing is saved or restored.
+
+Ran: `backend/tests` 500 passed. The planted record, the code digest, the mode and the link cases fail on the previous commit (5).
