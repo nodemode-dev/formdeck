@@ -8,6 +8,7 @@ import { delayedIndicator, el, q, setClass, setDisabled, setHidden, setText } fr
 import { icon } from './icons';
 import { toast } from './toast';
 import '../styles/stock.css';
+import { signedUrl } from '../io/signed-url';
 
 interface Item {
   id: string; title: string; creator: string; creatorUrl: string; license: string; licenseVersion: string; licenseLabel: string; licenseUrl: string;
@@ -207,7 +208,7 @@ class StockDlg {
         b.dataset.k = it.id;
         setClass(b, 'is-broken', false);
         img.onerror = () => setClass(b, 'is-broken', true);
-        img.src = `/api/stock/thumb/${encodeURIComponent(it.id)}`;
+        img.src = signedUrl(`/api/stock/thumb/${encodeURIComponent(it.id)}`);
         setText(q(b, '.fd-stock-lic'), it.licenseLabel);
         const label = `${it.title}${it.creator ? `, by ${it.creator}` : ''}, ${it.licenseLabel}`;
         b.setAttribute('aria-label', label);

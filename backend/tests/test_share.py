@@ -11,6 +11,8 @@ from conftest import BACKEND, DATA_ENV, PORT_ENV, _SANDBOX, free_port, get_json
 
 MCP_INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t"}}}
 
+CLAIM_CODE = "share-tests-claim-code-0001"
+
 
 def listening(port):
     with socket.socket() as s:
@@ -32,7 +34,7 @@ def sharing():
     port, lan = free_port(), free_port()
     data = _SANDBOX / "share-data"
     data.mkdir()
-    env = dict(os.environ, **{DATA_ENV: str(data), PORT_ENV: str(port), "FORMDECK_LAN_PORT": str(lan)})
+    env = dict(os.environ, **{DATA_ENV: str(data), PORT_ENV: str(port), "FORMDECK_LAN_PORT": str(lan), "FORMDECK_WINDOW_CLAIM_CODE": CLAIM_CODE, "FORMDECK_WINDOW_CLAIM_PRINT": "1"})
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)], cwd=BACKEND, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 60
@@ -43,7 +45,7 @@ def sharing():
         except OSError:
             time.sleep(0.25)
     window = httpx.Client(base_url=base, headers={"origin": base}, timeout=20)
-    window.headers["x-formdeck-window-key"] = window.post("/api/window/key").json()["key"]
+    window.headers["x-formdeck-window-key"] = window.post("/api/window/key", json={"code": CLAIM_CODE}).json()["key"]
     assert window.post("/api/settings", json={"agentsAllowed": True}).status_code == 200
     init = window.post("/mcp", json=MCP_INIT)
     sid = init.headers["mcp-session-id"]

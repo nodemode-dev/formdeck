@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8197
+AGENT_KEY_FILE = "mcp-agent.key"
 STATE = {"session": None, "version": None, "started": False}
 
 
@@ -37,6 +38,18 @@ def port() -> int:
         return int(json.loads((data_dir() / "engine.json").read_text(encoding="utf-8")).get("port") or DEFAULT_PORT)
     except (OSError, ValueError, TypeError):
         return DEFAULT_PORT
+
+
+def agent_key() -> str:
+    try:
+        return (data_dir() / AGENT_KEY_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def agent_headers() -> dict:
+    token = agent_key()
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def base() -> str:
@@ -91,7 +104,7 @@ def start_engine() -> bool:
 
 def post(line: str, msg: dict) -> tuple[str, dict]:
     version = ((msg.get("params") or {}).get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion") or STATE["version"] or (msg.get("params") or {}).get("protocolVersion") or "2025-11-25"
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": version}
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": version, **agent_headers()}
     if STATE["session"] and msg.get("method") != "initialize":
         headers["Mcp-Session-Id"] = STATE["session"]
     req = urllib.request.Request(base() + "/mcp", data=line.encode("utf-8"), method="POST", headers=headers)
@@ -132,6 +145,9 @@ def forward(line: str) -> str | None:
 
 
 def main() -> None:
+    if "--headers" in sys.argv[1:]:
+        print(json.dumps(agent_headers()))
+        return
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8")
         sys.stdout.reconfigure(encoding="utf-8")

@@ -135,8 +135,14 @@ def test_an_agent_export_with_no_path_keeps_the_earlier_export(client, deck_from
 def test_an_agent_export_to_a_chosen_path_has_no_served_url(client, deck_from_script, tmp_path):
     from conftest import call_tool
 
+    from app.core import config
+
     deck = deck_from_script("# Chosen\n\n## One\n- a")
-    out = call_tool(client, "export_deck", {"deck": deck, "format": "pptx", "path": str(tmp_path / "mine.pptx")})["structuredContent"]
+    config.write_settings({"agentFolders": [str(tmp_path)]})
+    try:
+        out = call_tool(client, "export_deck", {"deck": deck, "format": "pptx", "path": str(tmp_path / "mine.pptx")})["structuredContent"]
+    finally:
+        config.write_settings({"agentFolders": []})
     assert out["path"] == str(tmp_path / "mine.pptx")
     assert "url" not in out
 

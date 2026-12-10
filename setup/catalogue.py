@@ -24,12 +24,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from mcp_stdio import agent_headers
+
 URL = (os.environ.get("FORMDECK_URL") or f"http://127.0.0.1:{os.environ.get('FORMDECK_PORT', '8197')}").rstrip("/")
 
 
 def call(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(URL + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(URL + path, data=data, method=method, headers={"Content-Type": "application/json", **agent_headers()})
     try:
         with urllib.request.urlopen(req, timeout=180) as r:
             return r.status, json.loads(r.read().decode() or "{}")
@@ -45,7 +47,7 @@ def call(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
 
 def tool(name: str, arguments: dict) -> tuple[bool, str]:
     def rpc(rid: int, method: str, params: dict, session: str = "") -> tuple[dict, str]:
-        headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": "2025-11-25"}
+        headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": "2025-11-25", **agent_headers()}
         if session:
             headers["Mcp-Session-Id"] = session
         data = json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}).encode()

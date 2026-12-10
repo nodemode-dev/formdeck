@@ -19,7 +19,7 @@ A real run of the loop against formdeck 0.2.0 with the window open: one markdown
 
 ```
 formdeck 0.2.0 · engine at /mcp · client claude-code
-Window: connected · agents not yet allowed (your first edit asks the person)
+Window: connected · agents not yet allowed (each change asks the person)
 Templates: 67 · default studio (list_templates)
 ```
 

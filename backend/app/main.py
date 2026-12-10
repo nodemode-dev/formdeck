@@ -10,12 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import config
+from app.core import agent_key, config, window_key
 from app.core.local_guard import LocalGuard
 from app.core.window_key import WindowKeyGuard
 from app.routers import addins, ai_images, captions, chat, commands, decks, exports, extensions, intake, live, mcp, media, share, stock, system, terminal, workbooks
 from app.routers import background
 from app.services import claude_code, relay
+from app.services import agent_calls
 from app.services import share as sharing
 from app.services import terminal as terminals
 
@@ -45,6 +46,9 @@ def _clear_discovery() -> None:
 @asynccontextmanager
 async def lifespan(this: FastAPI):
     _write_discovery()
+    agent_key.issue(config.data_dir())
+    window_key.restore(config.data_dir())
+    window_key.announce(config.env("WINDOW_URL") or f"http://127.0.0.1:{int(config.env('PORT') or config.BACKEND_PORT)}")
     claude_code.sweep()
     terminals.bind(asyncio.get_running_loop())
     try:
@@ -57,11 +61,13 @@ async def lifespan(this: FastAPI):
     await sharing.stop()
     terminals.close_all()
     claude_code.revoke_all()
+    agent_key.withdraw()
     _clear_discovery()
 
 
 app = FastAPI(title=config.APP_NAME, version=config.VERSION, lifespan=lifespan)
-app.add_middleware(WindowKeyGuard)
+app.add_middleware(agent_calls.AgentCallGate)
+app.add_middleware(WindowKeyGuard, tab_token=lambda headers: claude_code.is_inapp(headers.get(claude_code.INAPP_HEADER)))
 app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(share.ShareGate)
 app.add_middleware(LocalGuard, origins=config.cors_origins(), skip=sharing.is_lan)

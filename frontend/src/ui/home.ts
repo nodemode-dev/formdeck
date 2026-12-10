@@ -10,6 +10,7 @@ import { el, escapeHtml, patchList, q, setClass, setHidden, setText, setTitle } 
 import { icon } from './icons';
 import { barFloor, MENU_CARD, menuCap, moreHint } from './menu';
 import { dismissToast, pushToast, toast } from './toast';
+import { signedUrl } from '../io/signed-url';
 
 export interface HomeHooks {
   openDeck(id: string): void;
@@ -612,7 +613,7 @@ export class Home {
       const blank = (): void => { img.remove(); (n.querySelector('.fd-card-preview') as HTMLElement).classList.add('is-blank'); (n.querySelector('.fd-card-preview') as HTMLElement).innerHTML = icon('slides', 28); };
       if (d.thumb === false) { blank(); return n; }
       img.onerror = blank;
-      img.src = `/api/decks/${d.id}/thumb?v=${encodeURIComponent(d.modified ?? '')}`;
+      img.src = signedUrl(`/api/decks/${d.id}/thumb?v=${encodeURIComponent(d.modified ?? '')}`);
       return n;
     };
     const update = (n: HTMLElement, d: DeckSummary): void => {

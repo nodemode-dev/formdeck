@@ -20,7 +20,7 @@ def build(spec_or_script, *, template: str | None = None, intake: dict | None = 
     tid = template or spec.get("template") or config.read_settings().get("lastTemplate") or templates.DEFAULT_ID
     first_title = next((s.get("title") for s in spec["slides"] if isinstance(s, dict) and s.get("title")), None)
     deck = templates.new_deck(title or spec.get("title") or first_title or "Untitled deck", tid, size or spec.get("size"), first_slide=False)
-    slides, warnings = compile_into(deck, spec["slides"], intake=intake, base_dir=base_dir)
+    slides, warnings = compile_into(deck, spec["slides"], intake=intake, base_dir=base_dir, files=True)
     deck["slides"] = slides
     if spec.get("author"):
         deck["meta"]["author"] = spec["author"]
@@ -32,7 +32,7 @@ def slides_ops(deck: dict, slides_spec: list, *, at: int | None = None, intake: 
     before_media = set(work.get("media", {}))
     before_sections = len(work.get("sections", []))
     index = len(work["slides"]) if at is None else max(0, min(len(work["slides"]), at))
-    slides, warnings = compile_into(work, slides_spec, intake=intake, base_dir=base_dir, start_index=index)
+    slides, warnings = compile_into(work, slides_spec, intake=intake, base_dir=base_dir, start_index=index, files=True)
     ops = []
     for n, s in enumerate(slides):
         ops.append({"op": "ins", "path": ["slides"], "index": index + n, "value": s})

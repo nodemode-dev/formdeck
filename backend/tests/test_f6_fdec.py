@@ -10,13 +10,21 @@ from conftest import call_tool, tool_text
 STAMPS = ("modified", "created", "sourceCreated", "sourceModified", "file", "importWarnings")
 
 
+def agent_folder(name):
+    from app.services import agent_paths
+
+    folder = agent_paths.agent_dir() / name
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def make_png(path, color=(200, 30, 30), size=(320, 200)):
     Image.new("RGB", size, color).save(path)
     return str(path)
 
 
 def build(client, tmp_path, extra=""):
-    png = make_png(tmp_path / "red.png")
+    png = make_png(agent_folder("f6") / "red.png")
     script = f"""---
 title: Round trip
 ---

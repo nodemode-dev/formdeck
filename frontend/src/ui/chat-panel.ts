@@ -3,6 +3,9 @@ import { icon } from './icons';
 import { toast } from './toast';
 import { pickFrom } from '../editor/components';
 import { guest } from '../io/guest';
+import { signedUrl } from '../io/signed-url';
+
+const STREAM_RETRY_MS = 2000;
 
 type Role = 'user' | 'assistant' | 'tool' | 'note';
 type Mode = 'connected' | 'claudecode' | 'anthropic' | 'openai' | 'ollama';
@@ -60,6 +63,7 @@ export class ChatPanel {
   private nodes = new Map<string, HTMLElement>();
   private cid = '';
   private source: EventSource | null = null;
+  private retry = 0;
   private status: Status = { busy: false, listening: 0, lastPoll: 0 };
   private stick = true;
   private auto = false;
@@ -145,12 +149,13 @@ export class ChatPanel {
   private tick(): void {
     const visible = this.root.offsetParent !== null;
     const want = visible ? this.deckId() ?? 'general' : '';
-    if (!want) { if (this.source) this.close(); return; }
+    if (!want) { this.close(); return; }
     if (want !== this.cid || !this.source) this.connect(want);
     if (this.cfg?.provider === 'connected') this.paintHead();
   }
 
   private close(): void {
+    window.clearTimeout(this.retry);
     this.source?.close();
     this.source = null;
   }
@@ -162,11 +167,15 @@ export class ChatPanel {
       this.msgs = [];
       this.reconcile();
     }
-    const src = new EventSource(`/api/chat/${encodeURIComponent(cid)}/events`);
+    const src = new EventSource(signedUrl(`/api/chat/${encodeURIComponent(cid)}/events`));
     this.source = src;
     src.onmessage = (e) => { try { this.onEvent(JSON.parse(e.data) as Record<string, unknown>); } catch { return; } };
     src.onerror = () => {
-      if (src.readyState === EventSource.CLOSED && this.source === src) this.source = null;
+      if (this.source !== src) return;
+      src.close();
+      this.source = null;
+      window.clearTimeout(this.retry);
+      this.retry = window.setTimeout(() => { if (!this.source && this.cid === cid) this.connect(cid); }, STREAM_RETRY_MS);
     };
   }
 

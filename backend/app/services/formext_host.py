@@ -226,5 +226,5 @@ def file_for(extensions: list[Extension], ext_id: str, version: str, rel: str) -
 def headers_for(content_type: str, base: str) -> dict[str, str]:
     h = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*"}
     if content_type.startswith("text/html"):
-        h["Content-Security-Policy"] = csp_for(base)
+        h["Content-Security-Policy"] = csp_for(base) + "; sandbox allow-scripts"
     return h

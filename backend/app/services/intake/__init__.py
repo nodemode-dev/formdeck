@@ -1,11 +1,15 @@
+import contextlib
 import copy
 import json
+import os
 import re
+import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.core import config, ids
+from app.services import agent_paths
 
 from . import digest as _digest
 from . import images, numbers
@@ -31,7 +35,13 @@ def _expand(paths) -> list[Path]:
     out: list[Path] = []
 
     def ok(p: Path) -> bool:
-        return not p.name.startswith((".", "~$")) and p.name.lower() not in _SKIP
+        if p.name.startswith((".", "~$")) or p.name.lower() in _SKIP:
+            return False
+        try:
+            agent_paths.check(p)
+        except agent_paths.OutsideAgentFolders:
+            return False
+        return True
 
     def listing(d: Path) -> list[Path]:
         try:
@@ -111,15 +121,28 @@ def detect(path: Path, head: bytes) -> str:
     return "markdown" if _looks_markdown(text) else "text"
 
 
-def _handle(kind: str, path: Path, ctx: Ctx, sid: str) -> dict:
+@contextlib.contextmanager
+def _snapshot(path: Path, data: bytes):
+    if not agent_paths.active():
+        yield path
+        return
+    with tempfile.TemporaryDirectory(prefix="fd-ingest-") as folder:
+        copy_ = Path(folder) / path.name
+        fd = os.open(copy_, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        yield copy_
+
+
+def _handle(kind: str, path: Path, ctx: Ctx, sid: str, base: Path | None = None) -> dict:
     if kind == "markdown":
         from . import markdown
 
-        return markdown.read(path, ctx, sid)
+        return markdown.read(path, ctx, sid, base)
     if kind == "text":
         from . import text
 
-        return text.read(path, ctx, sid)
+        return text.read(path, ctx, sid, base)
     if kind == "pdf":
         from . import pdf
 
@@ -208,7 +231,7 @@ def ingest(paths, media=None, *, intake_id: str | None = None, existing: dict | 
         if kinds[p] == "image" and str(resolved) in ctx.consumed:
             continue
         try:
-            data = resolved.read_bytes() if resolved.is_file() else None
+            data = agent_paths.read_bytes(resolved) if resolved.is_file() else None
         except OSError:
             data = None
         digest_ = sha(data) if data else ""
@@ -227,7 +250,8 @@ def ingest(paths, media=None, *, intake_id: str | None = None, existing: dict | 
         mark = ctx.snapshot()
         base = dict(src)
         try:
-            out = _handle(kinds[p], resolved, ctx, sid)
+            with _snapshot(resolved, data) as parsed:
+                out = _handle(kinds[p], parsed, ctx, sid, resolved.parent)
             if "kind" in out:
                 src["kind"] = out.pop("kind")
             _finish(src, out, decode(data) if src["kind"] in ("markdown", "text") else None)

@@ -20,8 +20,10 @@ TITLE_KINDS = {"title", "ctrTitle"}
 
 
 class Ctx:
-    def __init__(self, deck: dict, intake: dict | None = None, media=None, base_dir: str | None = None):
+    def __init__(self, deck: dict, intake: dict | None = None, media=None, base_dir: str | None = None, files: bool = False):
         self.deck = deck
+        self.files = files
+        self.read: dict[str, str] = {}
         self.intake = intake or {}
         self.media = media or media_store()
         self.base_dir = Path(base_dir) if base_dir else None
@@ -52,6 +54,9 @@ class Ctx:
             meta = self.media.info(mid) or {}
             info = {"w": meta.get("w"), "h": meta.get("h"), "alt": meta.get("name")}
         else:
+            if not self.files:
+                self.warnings.append(f"picture {src} is not in formdeck's media; add it again")
+                return None
             p = Path(src).expanduser()
             if not p.is_absolute() and self.base_dir:
                 p = self.base_dir / p
@@ -60,6 +65,7 @@ class Ctx:
                 return None
             meta = self.media.put_file(p)
             mid = meta["id"]
+            self.read[src] = mid
             info = {"w": meta.get("w"), "h": meta.get("h"), "alt": p.stem.replace("-", " ").replace("_", " ")}
         if not mid:
             return None
@@ -712,24 +718,40 @@ def compile_slide(ctx: Ctx, spec: dict, index: int, total: int) -> dict:
     return slide
 
 
+MEDIA_ID = re.compile(r"[a-z]{3}_[0-9a-f]{8,16}")
+
+
 def _freeze_assets(ctx: Ctx, spec: dict) -> None:
     def fix(ref):
-        src = (ref.get("src") or ref.get("id") or ref.get("media")) if isinstance(ref, dict) else ref
-        asset = ctx.assets.get(str(src))
-        if not asset or not asset.get("media"):
-            return ref
-        alt = (ref.get("alt") if isinstance(ref, dict) else None) or asset.get("alt") or Path(asset.get("name") or "").stem
-        return {**(ref if isinstance(ref, dict) else {}), "src": asset["media"], "alt": alt}
+        src = str((ref.get("src") or ref.get("id") or ref.get("media")) if isinstance(ref, dict) else ref or "").strip()
+        base = {k: v for k, v in ref.items() if k not in ("id", "media")} if isinstance(ref, dict) else {}
+        asset = ctx.assets.get(src)
+        if asset and asset.get("media"):
+            alt = base.get("alt") or asset.get("alt") or Path(asset.get("name") or "").stem
+            return {**base, "src": asset["media"], "alt": alt}
+        if src in ctx.read:
+            return {**base, "src": ctx.read[src]}
+        return ref if MEDIA_ID.fullmatch(src) or src in ctx.assets else None
     if spec.get("image"):
-        spec["image"] = fix(spec["image"])
+        fixed = fix(spec["image"])
+        if fixed is None:
+            spec.pop("image")
+        else:
+            spec["image"] = fixed
     if isinstance(spec.get("images"), list):
-        spec["images"] = [fix(r) for r in spec["images"]]
+        spec["images"] = [r for r in (fix(r) for r in spec["images"]) if r is not None]
     if isinstance(spec.get("people"), list):
-        spec["people"] = [{**p, "image": fix(p["image"])} if isinstance(p, dict) and p.get("image") else p for p in spec["people"]]
+        people = []
+        for p in spec["people"]:
+            if isinstance(p, dict) and p.get("image"):
+                fixed = fix(p["image"])
+                p = {k: v for k, v in p.items() if k != "image"} if fixed is None else {**p, "image": fixed}
+            people.append(p)
+        spec["people"] = people
 
 
-def compile_into(deck: dict, slides_spec: list[dict], *, intake: dict | None = None, base_dir: str | None = None, start_index: int | None = None, media=None) -> tuple[list[dict], list[str]]:
-    ctx = Ctx(deck, intake, media, base_dir)
+def compile_into(deck: dict, slides_spec: list[dict], *, intake: dict | None = None, base_dir: str | None = None, start_index: int | None = None, media=None, files: bool = False) -> tuple[list[dict], list[str]]:
+    ctx = Ctx(deck, intake, media, base_dir, files)
     expanded: list[dict] = []
     total = len(slides_spec)
     for i, s in enumerate(slides_spec):

@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from app.core import config, files
@@ -309,10 +309,10 @@ def _target(name: str, raw: str | None) -> tuple[Path, bool]:
     return config.exports_dir() / name, True
 
 
-async def deliver(name: str, raw: str | None, data: bytes) -> dict:
+async def deliver(name: str, raw: str | None, data: bytes, keep: bool = False) -> dict:
     path, fresh = _target(name, raw)
     try:
-        if fresh:
+        if fresh or keep:
             path = await asyncio.to_thread(files.write_new, path.parent, path.name, data)
         else:
             await asyncio.to_thread(files.write_whole, path, data)
@@ -321,8 +321,25 @@ async def deliver(name: str, raw: str | None, data: bytes) -> dict:
     return {"path": str(path), "bytes": len(data), "name": path.name, "url": f"/api/exports/{path.name}" if fresh else ""}
 
 
+async def _deliver_for_agent(call, name: str, data: bytes) -> dict:
+    from app.services import agent_paths
+
+    if call.target is None or call.parent is None:
+        return await deliver(name, None, data)
+    try:
+        agent_paths.check_write(call.target, not call.keep)
+        path = await asyncio.to_thread(files.write_in, call.parent, call.target.name, data, not call.keep)
+    except agent_paths.OutsideAgentFolders as exc:
+        raise HTTPException(403, str(exc))
+    except FileExistsError:
+        raise HTTPException(409, f"{call.target} appeared while formdeck was exporting; nothing was written.")
+    except OSError as exc:
+        raise HTTPException(400, f"Could not write {call.target}: {exc}")
+    return {"path": str(path), "bytes": len(data), "name": path.name, "url": ""}
+
+
 @router.post("/decks/{deck_id}/compose")
-async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"), images: list[UploadFile] = File(default=[]), bares: list[UploadFile] = File(default=[])) -> dict:
+async def compose(request: Request, deck_id: str, format: str = Form(...), meta: str = Form("{}"), images: list[UploadFile] = File(default=[]), bares: list[UploadFile] = File(default=[])) -> dict:
     fmt = format.lower().strip()
     if fmt == "jpg":
         fmt = "jpeg"
@@ -336,7 +353,10 @@ async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"),
     blobs = [b for b in blobs if b]
     if not blobs:
         raise HTTPException(400, "no slide images")
-    target = str(info.get("path") or "").strip()
+    from app.services import agent_calls
+
+    call = request.scope.get(agent_calls.SCOPE_KEY)
+    target = "" if call else str(info.get("path") or "").strip()
     if fmt in ("png", "jpeg") and len(blobs) > 1 and target:
         base = Path(target).expanduser()
         parent = base if base.is_dir() else base.parent
@@ -373,7 +393,9 @@ async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"),
         data, name = await asyncio.to_thread(compose_bytes, deck_id, fmt, info, blobs, aligned)
     except Exception as exc:
         raise HTTPException(400, f"Could not compose the {fmt}: {exc}")
-    return await deliver(name, info.get("path"), data)
+    if call:
+        return await _deliver_for_agent(call, name, data)
+    return await deliver(name, info.get("path"), data, keep=info.get("keep") is True)
 
 
 @router.get("/exports/{name}")

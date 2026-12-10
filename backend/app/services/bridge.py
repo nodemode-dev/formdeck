@@ -28,7 +28,20 @@ def slice_wait(remaining: float, left: int, timeout: float) -> float:
     return min(share, remaining)
 
 
-async def window_call(name: str, args: dict, deck: str | None = None, timeout: float = 60) -> dict | None:
+async def window_call(name: str, args: dict, deck: str | None = None, timeout: float = 60, call: dict | None = None) -> dict | None:
+    from app.services import agent_calls, agent_paths
+
+    gate = agent_paths.current()
+    if gate is None:
+        return await _window_call(name, args, deck, timeout)
+    cid = agent_calls.open(gate, **(call or {}), life=timeout + 30)
+    try:
+        return await _window_call(name, {**args, "call": cid}, deck, timeout)
+    finally:
+        agent_calls.close(cid)
+
+
+async def _window_call(name: str, args: dict, deck: str | None, timeout: float) -> dict | None:
     from app.routers.live import TOOL_RESULTS, WINDOW_GONE
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout

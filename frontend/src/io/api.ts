@@ -1,5 +1,6 @@
 import type { Deck } from '../engine/model';
 import { guest } from './guest';
+import { signedUrl } from './signed-url';
 
 export interface DeckSummary { id: string; title: string; slides: number; size: { w: number; h: number }; template?: string; modified?: string; file?: string | null; review?: Record<string, number>; reviewOn?: boolean; warnings?: string[]; thumb?: boolean }
 export interface TrashedDeck { entry: string; id: string; title: string; slides: number | null; deletedAt: number; thumb: boolean }
@@ -110,9 +111,9 @@ export const api = {
     if (guest()) return;
     await fetch(`/api/decks/${deckId}/thumb`, { method: 'PUT', body: blob });
   },
-  mediaUrl: (id: string) => `/api/media/${id}`,
-  downloadUrl: (deckId: string, format: string, embedFonts?: string, clean?: boolean, title?: string) => `/api/decks/${deckId}/download?format=${format}${embedFonts ? `&embedFonts=${embedFonts}` : ''}${clean ? '&clean=1' : ''}${title ? `&title=${encodeURIComponent(title)}` : ''}`,
-  templateDownloadUrl: (id: string, format = 'pptx') => `/api/templates/${encodeURIComponent(id)}/download?format=${format}`,
+  mediaUrl: (id: string) => signedUrl(`/api/media/${id}`),
+  downloadUrl: (deckId: string, format: string, embedFonts?: string, clean?: boolean, title?: string) => signedUrl(`/api/decks/${deckId}/download?format=${format}${embedFonts ? `&embedFonts=${embedFonts}` : ''}${clean ? '&clean=1' : ''}${title ? `&title=${encodeURIComponent(title)}` : ''}`),
+  templateDownloadUrl: (id: string, format = 'pptx') => signedUrl(`/api/templates/${encodeURIComponent(id)}/download?format=${format}`),
   post,
   get,
 };
