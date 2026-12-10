@@ -4,6 +4,7 @@ from urllib.parse import unquote
 
 from . import tables as tbl
 from .util import BOM, CURLY, EM, EN, Ctx, decode, nest, normalize_depths, plain, prune_outline, section
+from app.services import agent_paths
 
 _FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})\s*([\w+-]*)")
 _ATX = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -110,7 +111,7 @@ class _Parser:
         p = p if p.is_absolute() else (self.base / p)
         try:
             p = p.resolve()
-            data = p.read_bytes()
+            data = agent_paths.read_bytes(p)
         except OSError:
             if target not in self.missing:
                 self.missing.append(target)
@@ -308,5 +309,5 @@ def parse(text: str, base: Path | None, ctx: Ctx | None, src: str) -> dict:
     return out
 
 
-def read(path: Path, ctx: Ctx, src: str) -> dict:
-    return parse(decode(path.read_bytes()), path.parent, ctx, src)
+def read(path: Path, ctx: Ctx, src: str, base: Path | None = None) -> dict:
+    return parse(decode(path.read_bytes()), base or path.parent, ctx, src)

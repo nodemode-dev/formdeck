@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import os
 import secrets
 import sys
@@ -14,6 +15,18 @@ from app.core.local_guard import EXTENSION_FILES
 
 HEADER = "x-formdeck-window-key"
 COOKIE = "formdeck-window"
+COOKIE_PATH = "/api/"
+COOKIE_SITES = ("same-origin", "none")
+COOKIE_READS = (
+    re.compile(r"/api/media/[a-z]{3}_[0-9a-f]{8,16}(/still)?"),
+    re.compile(r"/api/exports/[^/]+"),
+    re.compile(r"/api/decks/[A-Za-z0-9_-]+/(thumb|download)"),
+    re.compile(r"/api/templates/[^/]+/download"),
+    re.compile(r"/api/stock/thumb/[^/]+"),
+    re.compile(r"/api/chat/[^/]+/events"),
+)
+PACKAGE_FILES = re.compile(r"/api/addins/[^/]+/files/.+")
+LOOPBACK = ("127.0.0.1", "localhost", "[::1]", "::1")
 STDOUT_ENV = "FORMDECK_WINDOW_KEY_STDOUT"
 CLAIM_ENV = "FORMDECK_WINDOW_CLAIM_CODE"
 CLAIM_PRINT_ENV = "FORMDECK_WINDOW_CLAIM_PRINT"
@@ -42,7 +55,6 @@ def _new_key() -> str:
 
 
 SESSION_FILE = "window-session.json"
-CROSS_SITE = ("same-site", "cross-site")
 KEY = _new_key()
 _CLAIM_GIVEN = os.environ.pop(CLAIM_ENV, "").strip()
 CLAIM_CODE = _CLAIM_GIVEN or secrets.token_urlsafe(18)
@@ -99,6 +111,7 @@ def restore(data: Path) -> bool:
     try:
         record = json.loads(target.read_text(encoding="utf-8"))
         if not hmac.compare_digest(bytes.fromhex(record["code"]), _digest(CLAIM_CODE)):
+            target.unlink(missing_ok=True)
             return False
         _DIGESTS.update(key=bytes.fromhex(record["key"]), cookie=bytes.fromhex(record["cookie"]) if record.get("cookie") else None)
     except (OSError, ValueError, KeyError, TypeError):
@@ -173,10 +186,36 @@ def _headers(scope) -> dict[str, str]:
     return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
 
 
-def _cookie(headers: dict[str, str]) -> str | None:
+def cookie_name(port: int) -> str:
+    return f"{COOKIE}-{int(port)}"
+
+
+def _port(scope) -> int:
+    server = scope.get("server") or ("", 0)
+    return int(server[1] or 0)
+
+
+def _host_name(value: str) -> str:
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value[: value.find("]") + 1]
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def _cookie_read(scope, headers: dict[str, str]) -> bool:
+    if headers.get("sec-fetch-site") not in COOKIE_SITES or _host_name(headers.get("host", "")) not in LOOPBACK:
+        return False
+    origin = headers.get("origin")
+    if origin and _host_name(origin.split("://", 1)[-1]) not in LOOPBACK:
+        return False
+    path = str(scope.get("path", ""))
+    return any(rule.fullmatch(path) for rule in COOKIE_READS) and cookie_valid(_cookie(headers, cookie_name(_port(scope))))
+
+
+def _cookie(headers: dict[str, str], name: str) -> str | None:
     for part in headers.get("cookie", "").split(";"):
-        name, _, value = part.strip().partition("=")
-        if name == COOKIE:
+        key, _, value = part.strip().partition("=")
+        if key == name:
             return value
     return None
 
@@ -205,7 +244,7 @@ class WindowKeyGuard:
             if self.tab_token is not None and self.tab_token(headers):
                 return "tab"
             return None
-        if method in READS and headers.get("sec-fetch-site") not in CROSS_SITE and cookie_valid(_cookie(headers)):
+        if method in READS and _cookie_read(scope, headers):
             return "window"
         if method in READS and any(path == p or path.startswith(p + "/") for p in AGENT_READS):
             from app.core import agent_key
@@ -220,7 +259,7 @@ class WindowKeyGuard:
             return
         path = str(scope.get("path", ""))
         method = scope.get("method")
-        if method == "OPTIONS" or is_open(path) or (method in READS and (scope.get(GUEST_SCOPE) or path.startswith(EXTENSION_FILES))):
+        if method == "OPTIONS" or is_open(path) or (method in READS and (scope.get(GUEST_SCOPE) or path.startswith(EXTENSION_FILES) or PACKAGE_FILES.fullmatch(path))):
             await self.app(scope, receive, send)
             return
         if not is_agent_path(path) and not path.startswith(GUARDED):

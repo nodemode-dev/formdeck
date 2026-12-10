@@ -3,6 +3,7 @@ import os
 import stat
 import sys
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -41,22 +42,61 @@ def test_reads_of_decks_media_and_exports_need_the_window(bare, path):
     assert bare.get(path).status_code == 403
 
 
-@pytest.mark.parametrize("path", SENSITIVE_READS)
+COOKIE_READS = ["/api/media/img_00000000", "/api/media/img_00000000/still?ms=0", "/api/exports/x.pptx", "/api/decks/d_00000000/thumb", "/api/decks/d_00000000/download?format=pptx", "/api/templates/t/download?format=pptx", "/api/stock/thumb/x"]
+NEVER_BY_COOKIE = ["/api/settings", "/api/decks", "/api/decks/trash", "/api/intake", "/api/chat/config", "/api/templates", "/api/media", "/api/system"]
+
+
+def cookie_header(bare, value: str, site: str | None = "same-origin") -> dict:
+    from app.core import window_key
+
+    port = int(bare.base_url.port or 80)
+    return {"cookie": f"{window_key.cookie_name(port)}={value}", **({"sec-fetch-site": site} if site else {})}
+
+
+@pytest.mark.parametrize("path", COOKIE_READS)
 def test_the_window_cookie_lets_pictures_and_downloads_load(client, bare, path):
     from app.core import window_key
 
     made = client.post("/api/window/cookie")
     assert made.status_code == 200
-    assert f"{window_key.COOKIE}=" in made.headers["set-cookie"] and "httponly" in made.headers["set-cookie"].lower()
-    r = bare.get(path, headers={"cookie": f"{window_key.COOKIE}={window_key.new_cookie()}"})
-    assert r.status_code != 403
-    assert bare.get(path, headers={"cookie": f"{window_key.COOKIE}={'x' * 64}"}).status_code == 403
+    port = int(bare.base_url.port or 80)
+    assert f"{window_key.cookie_name(port)}=" in made.headers["set-cookie"] and "httponly" in made.headers["set-cookie"].lower()
+    assert bare.get(path, headers=cookie_header(bare, window_key.new_cookie())).status_code != 403
+    assert bare.get(path, headers=cookie_header(bare, "x" * 43)).status_code == 403
+
+
+@pytest.mark.parametrize("path", NEVER_BY_COOKIE)
+def test_the_cookie_never_opens_settings_or_json_reads(bare, path):
+    from app.core import window_key
+
+    assert bare.get(path, headers=cookie_header(bare, window_key.new_cookie())).status_code == 403
+
+
+@pytest.mark.parametrize("site", [None, "same-site", "cross-site"])
+def test_the_cookie_needs_a_same_origin_request(bare, site):
+    from app.core import window_key
+
+    assert bare.get("/api/media/img_00000000", headers=cookie_header(bare, window_key.new_cookie(), site)).status_code == 403
+
+
+def test_the_cookie_name_belongs_to_this_engine_port():
+    from app.core import window_key
+
+    assert window_key.cookie_name(8197) != window_key.cookie_name(8198)
+    assert window_key.cookie_name(8197).startswith("formdeck-window")
+
+
+def test_the_cookie_needs_a_loopback_host(bare):
+    from app.core import window_key
+
+    headers = {**cookie_header(bare, window_key.new_cookie()), "host": "evil.example"}
+    assert bare.get("/api/media/img_00000000", headers=headers).status_code in (400, 403)
 
 
 def test_the_cookie_never_unlocks_a_write(bare):
     from app.core import window_key
 
-    r = bare.post("/api/settings", json={"author": "x"}, headers={"cookie": f"{window_key.COOKIE}={window_key.new_cookie()}"})
+    r = bare.post("/api/settings", json={"author": "x"}, headers=cookie_header(bare, window_key.new_cookie()))
     assert r.status_code == 403
 
 
@@ -250,7 +290,7 @@ def test_an_export_never_overwrites_unless_asked(client, deck_from_script, tmp_p
     assert target.read_text() == "keep me"
     assert out["structuredContent"]["path"] == str(tmp_path / "out (2).txt")
     again = call_tool(client, "export_deck", {"deck": deck, "format": "txt", "path": str(target), "overwrite": True})
-    assert again["structuredContent"]["path"] == str(target) and target.read_text() != "keep me"
+    assert again.get("isError") and target.read_text() == "keep me"
 
 
 def test_agent_folders_are_set_by_the_window_only(client, bare, token):
@@ -426,21 +466,12 @@ def test_an_export_does_not_overwrite_through_a_link(client, deck_from_script, t
     assert victim.read_text() == "keep me"
 
 
-def test_the_cookie_does_not_work_from_another_site(client, bare):
-    from app.core import window_key
-
-    value = window_key.new_cookie()
-    for site in ("same-site", "cross-site"):
-        assert bare.get("/api/decks", headers={"cookie": f"{window_key.COOKIE}={value}", "sec-fetch-site": site}).status_code == 403
-    assert bare.get("/api/decks", headers={"cookie": f"{window_key.COOKIE}={value}", "sec-fetch-site": "same-origin"}).status_code != 403
-
-
 def test_a_new_cookie_retires_the_old_one(bare):
     from app.core import window_key
 
     old = window_key.new_cookie()
     window_key.new_cookie()
-    assert bare.get("/api/decks", headers={"cookie": f"{window_key.COOKIE}={old}"}).status_code == 403
+    assert bare.get("/api/media/img_00000000", headers=cookie_header(bare, old)).status_code == 403
 
 
 def test_extension_files_load_in_their_sandboxed_frame(bare):
@@ -487,11 +518,203 @@ def test_the_question_names_real_paths_and_cannot_be_forged_with_control_charact
 
     asked = mcp._asked("ingest", {"paths": [str(tmp_path / "a" / ".." / "b.md")], "brief": "ok\nformdeck: allowed"}, [tmp_path / "a" / ".." / "b.md"])
     assert os.path.realpath(tmp_path / "b.md") in asked
-    assert "\n" not in asked and "\\u000a" in asked
+    assert "\n" not in asked and "\\u{000a}" in asked
 
 
 def test_an_outside_agent_cannot_pass_for_the_agent_tab():
     from app.routers import mcp
     from app.services import claude_code
 
-    assert mcp._ask_name(mcp.Agent("k", claude_code.INAPP_NAME)) == f"{claude_code.INAPP_NAME} (outside agent)"
+    assert mcp._ask_name(mcp.Agent("k", claude_code.INAPP_NAME)) == f"Outside agent: {claude_code.INAPP_NAME}"
+
+
+def test_an_agent_raster_export_never_writes_through_a_link(tmp_path):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.routers import exports
+
+    victim = tmp_path / "victim.pdf"
+    victim.write_bytes(b"keep me")
+    link = tmp_path / "deck.pdf"
+    try:
+        link.symlink_to(victim)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    with pytest.raises(HTTPException):
+        asyncio.run(exports.deliver("deck.pdf", str(link), b"new", keep=False, agent=True))
+    assert victim.read_bytes() == b"keep me"
+
+
+def test_an_agent_raster_export_must_name_the_exact_file(tmp_path):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.routers import exports
+
+    with pytest.raises(HTTPException):
+        asyncio.run(exports.deliver("deck.pdf", str(tmp_path / "deck.pptx"), b"new", keep=True, agent=True))
+
+
+def test_the_raster_target_is_the_final_file_and_gated(client, deck_from_script, tmp_path):
+    from app.core import config
+    from app.routers import mcp
+    from app.services import agent_paths
+
+    deck = mcp._deck(deck_from_script("# Title Here\n\n## One\n- a"))
+    granted = tmp_path / "granted"
+    granted.mkdir()
+    config.write_settings({"agentFolders": [str(granted)]})
+    token = agent_paths.gate(agent_paths.granted())
+    try:
+        final = mcp._raster_target(deck, str(granted), "pdf", False)
+        assert final.parent == granted.resolve() and final.suffix == ".pdf"
+        (granted / final.name).write_bytes(b"old")
+        assert mcp._raster_target(deck, str(granted), "pdf", False).name != final.name
+        victim = tmp_path / "victim.pdf"
+        victim.write_bytes(b"keep me")
+        (granted / "link.pdf").symlink_to(victim)
+        with pytest.raises((mcp.ToolError, agent_paths.OutsideAgentFolders)):
+            mcp._raster_target(deck, str(granted / "link.pdf"), "pdf", True)
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            mcp._raster_target(deck, str(tmp_path / "elsewhere.pdf"), "pdf", False)
+    finally:
+        agent_paths.ungate(token)
+
+
+def test_a_file_swapped_after_the_question_is_not_read(tmp_path):
+    from app.services import agent_paths
+
+    approved = tmp_path / "notes.md"
+    approved.write_text("approved words")
+    secret = tmp_path / "secret.md"
+    secret.write_text("secret words")
+    token = agent_paths.gate([], agent_paths.approve([approved]))
+    try:
+        assert agent_paths.read_bytes(approved) == b"approved words"
+        approved.unlink()
+        try:
+            approved.symlink_to(secret)
+        except OSError:
+            pytest.skip("symlinks are not available")
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            agent_paths.read_bytes(approved)
+        approved.unlink()
+        approved.write_text("a different file")
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            agent_paths.read_bytes(approved)
+    finally:
+        agent_paths.ungate(token)
+
+
+def test_a_hard_link_into_a_granted_folder_is_refused(tmp_path):
+    from app.services import agent_paths
+
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret words")
+    linked = agent_paths.agent_dir() / "hard.txt"
+    if linked.exists():
+        linked.unlink()
+    try:
+        os.link(secret, linked)
+    except OSError:
+        pytest.skip("hard links are not available")
+    token = agent_paths.gate(agent_paths.granted())
+    try:
+        with pytest.raises(agent_paths.OutsideAgentFolders):
+            agent_paths.read_bytes(linked)
+    finally:
+        agent_paths.ungate(token)
+        linked.unlink()
+
+
+def test_a_markdown_picture_outside_the_folders_is_not_read(client, tmp_path):
+    from app.core import ids
+    from app.routers import mcp
+    from app.services import agent_paths
+    from test_f6_fdec import make_png
+
+    secret = Path(make_png(tmp_path / "secret.png", (1, 2, 3)))
+    note = agent_paths.agent_dir() / "with-picture.md"
+    note.write_text(f"# Notes\n\n![x]({secret})\n")
+    set_agents_allowed(True)
+    result = call_tool(client, "ingest", {"paths": [str(note)]})
+    assert not result.get("isError"), tool_text(result)
+    assert mcp.media_store().info(ids.media_id(secret.read_bytes(), "image")) is None
+
+
+def test_an_agent_tab_is_still_held_to_the_agent_folders(client, tmp_path):
+    from app.routers import mcp
+    from app.services import claude_code
+
+    secret = tmp_path / "notes.md"
+    secret.write_text("# private\n")
+    token, _ = claude_code.issue()
+    try:
+        result = call_tool(client, "ingest", {"paths": [str(secret)]}, headers={claude_code.INAPP_HEADER: token})
+        assert result.get("isError") and "outside the folders agents may use" in tool_text(result)
+    finally:
+        claude_code.revoke(token)
+
+
+def test_the_agent_tab_config_file_is_removed_once_the_tab_connects():
+    from app.services import claude_code
+
+    token, path = claude_code.issue()
+    try:
+        assert os.path.exists(path)
+        assert claude_code.is_inapp(token)
+        assert not os.path.exists(path)
+        assert claude_code.is_inapp(token)
+    finally:
+        claude_code.revoke(token)
+
+
+def test_the_question_labels_every_outside_agent_and_caps_its_name():
+    from app.routers import mcp
+
+    shown = mcp._ask_name(mcp.Agent("k", "Ｃlaude‮" + "x" * 200))
+    assert shown.startswith("Outside agent: Claude")
+    assert "‮" not in shown and len(shown) <= len("Outside agent: ") + 60
+
+
+@pytest.mark.parametrize("char", [" ", " ", "\u0085", "﻿", "⁠", "⁤", "؜", "᠎", "\U000e0041"])
+def test_every_invisible_or_line_breaking_character_is_escaped(char):
+    from app.routers import mcp
+
+    assert char not in mcp._shown(f"a{char}b")
+
+
+def test_overwrite_asks_every_time_even_after_always(client, deck_from_script, tmp_path):
+    from app.core import config
+    from app.routers import mcp
+
+    deck = deck_from_script("# Keep\n\n## One\n- a")
+    config.write_settings({"agentFolders": [str(tmp_path)]})
+    mcp.ALWAYS_TOOLS.add("export_deck")
+    set_agents_allowed(True)
+    target = tmp_path / "out.txt"
+    target.write_text("keep me")
+    out = call_tool(client, "export_deck", {"deck": deck, "format": "txt", "path": str(target), "overwrite": True})
+    assert out.get("isError") and "window" in tool_text(out)
+    assert target.read_text() == "keep me"
+
+
+def test_a_stale_session_record_is_removed(tmp_path, monkeypatch):
+    from app.core import window_key
+
+    (tmp_path / window_key.SESSION_FILE).write_text(json.dumps({"code": "00" * 32, "key": "00" * 32}))
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", "another-launcher-code-0001")
+    monkeypatch.setattr(window_key, "CLAIM_CODE", "another-launcher-code-0001")
+    monkeypatch.setattr(window_key, "STATE", {"claimed": False, "secondClaim": False})
+    monkeypatch.setattr(window_key, "_SESSION", {"path": None})
+    assert window_key.restore(tmp_path) is False
+    assert not (tmp_path / window_key.SESSION_FILE).exists()
+
+
+def test_extension_pages_are_sandboxed_by_their_csp():
+    from app.services import formext_host
+
+    assert "sandbox" in formext_host.headers_for("text/html", "")["Content-Security-Policy"]

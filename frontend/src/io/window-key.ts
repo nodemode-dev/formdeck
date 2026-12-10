@@ -55,7 +55,11 @@ async function claimKey(): Promise<void> {
   try {
     const res = await fetch('/api/window/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
     const body = res.ok ? await res.json() as { key?: unknown } : {};
-    if (typeof body.key === 'string' && body.key) { key = body.key; remember(key); }
+    if (typeof body.key === 'string' && body.key) {
+      key = body.key;
+      remember(key);
+      try { sessionStorage.removeItem(CLAIM_STORE); } catch { void 0; }
+    }
   } catch { key = ''; }
 }
 

@@ -309,8 +309,25 @@ def _target(name: str, raw: str | None) -> tuple[Path, bool]:
     return config.exports_dir() / name, True
 
 
-async def deliver(name: str, raw: str | None, data: bytes, keep: bool = False) -> dict:
+def _agent_target(path: Path, raw: str | None, keep: bool) -> None:
+    given = Path(str(raw or "").strip()).expanduser() if raw else None
+    if given is None or path != given:
+        raise HTTPException(400, "An agent's export names the exact file to write; formdeck did not get one.")
+    if path.is_symlink():
+        raise HTTPException(400, f"{path} is a link; formdeck does not write through a link for an agent.")
+    if not keep:
+        try:
+            st = path.lstat()
+        except OSError:
+            return
+        if st.st_nlink > 1:
+            raise HTTPException(400, f"{path} has other names (a hard link); formdeck does not replace it for an agent.")
+
+
+async def deliver(name: str, raw: str | None, data: bytes, keep: bool = False, agent: bool = False) -> dict:
     path, fresh = _target(name, raw)
+    if agent:
+        _agent_target(path, raw, keep)
     try:
         if fresh or keep:
             path = await asyncio.to_thread(files.write_new, path.parent, path.name, data)
@@ -373,7 +390,7 @@ async def compose(deck_id: str, format: str = Form(...), meta: str = Form("{}"),
         data, name = await asyncio.to_thread(compose_bytes, deck_id, fmt, info, blobs, aligned)
     except Exception as exc:
         raise HTTPException(400, f"Could not compose the {fmt}: {exc}")
-    return await deliver(name, info.get("path"), data, keep=info.get("keep") is True)
+    return await deliver(name, info.get("path"), data, keep=info.get("keep") is True, agent=info.get("agent") is True)
 
 
 @router.get("/exports/{name}")

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -378,13 +379,20 @@ ASK_ARGS_MAX = 20_000
 NO_ALWAYS = frozenset({"run_command", "extension_command"})
 
 
+HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"})
+NAME_MAX = 60
+
+
 def _shown(value) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
-    return re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", lambda m: f"\\u{ord(m.group(0)):04x}", text)
+    return "".join(f"\\u{{{ord(ch):04x}}}" if unicodedata.category(ch) in HIDDEN else ch for ch in text)
 
 
 def _ask_name(a: Agent) -> str:
-    return f"{a.name} (outside agent)" if claude_code.INAPP_NAME.lower() in a.name.lower() else a.name
+    if a.inapp:
+        return a.name
+    name = _shown(unicodedata.normalize("NFKC", str(a.name or "agent")))
+    return f"Outside agent: {name[:NAME_MAX]}"
 
 
 def _decline_key(name: str, paths: list[Path] | None) -> str:
@@ -426,7 +434,7 @@ async def _consent(a: Agent, name: str = "", args: dict | None = None, paths: li
     settings = config.read_settings()
     if settings.get("agentsBlocked"):
         return "The person has blocked agents in formdeck. They can change it in Preferences."
-    if a.inapp:
+    if a.inapp and not paths:
         return None
     if not paths and (name in ALWAYS_TOOLS or settings.get("agentsAllowed") or any(c.agents for c in bridge.windows())):
         return None
@@ -442,7 +450,7 @@ async def _consent(a: Agent, name: str = "", args: dict | None = None, paths: li
         if not paths and (name in ALWAYS_TOOLS or config.read_settings().get("agentsAllowed")):
             return None
         what = _asked(name, args or {}, paths)
-        if len(what) > ASK_ARGS_MAX:
+        if len(what) + len(_ask_name(a)) > ASK_ARGS_MAX:
             return f"The arguments to {name} are too long to show the person in full in one question ({len(what):,} characters, at most {ASK_ARGS_MAX:,}). Split the work into smaller calls, then retry."
         request = "q" + uuid.uuid4().hex[:10]
         ask = {"agent": _ask_name(a), "request": request, "tool": name, "what": what, "answers": ["deny", "once"] if paths or name in NO_ALWAYS else list(CONSENT_ANSWERS),
@@ -1779,14 +1787,31 @@ def _export_target(raw, name: str) -> Path:
     return p
 
 
+RASTER_EXT = {"pdf": "pdf", "png": "png", "jpeg": "jpg", "jpg": "jpg"}
+
+
+def _raster_target(deck: dict, raw, fmt: str, overwrite: bool, many: bool = False) -> Path:
+    from app.routers import exports
+
+    asked = _abs(raw, must_exist=False)
+    if many:
+        parent = asked if asked.is_dir() else asked.parent
+        agent_paths.check(parent / exports._title(deck["id"]))
+        return asked
+    final, _ = exports._target(f"{exports._title(deck['id'])}.{RASTER_EXT[fmt]}", str(asked))
+    final = agent_paths.check_write(final, overwrite)
+    if not overwrite and final.exists():
+        final = next(final.parent / n for n in files.new_names(final.name) if not (final.parent / n).exists())
+        final = agent_paths.check_write(final, False)
+    return final
+
+
 async def _export_write(raw, name: str, data: bytes, overwrite: bool = False) -> tuple[Path, bool]:
     if not raw:
         return await asyncio.to_thread(files.write_new, config.exports_dir(), name, data), True
     p = _export_target(raw, name)
-    agent_paths.check(p)
+    agent_paths.check_write(p, overwrite is True)
     if overwrite is True:
-        if p.is_symlink():
-            raise ToolError(f"{p} is a link; formdeck does not replace a file through a link. Give the real path.")
         await asyncio.to_thread(files.write_whole, p, data)
         return p, False
     return await asyncio.to_thread(files.write_new, p.parent, p.name, data), False
@@ -1816,8 +1841,10 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         if args.get("slides"):
             payload["slides"] = [deck["slides"][i]["id"] for i in _sel(deck, args["slides"])]
         if args.get("path"):
-            payload["path"] = str(_abs(args["path"], must_exist=False))
+            many = fmt != "pdf" and len(payload.get("slides") or [s for s in deck["slides"] if not s.get("hidden")]) > 1
+            payload["path"] = str(_raster_target(deck, args["path"], fmt, args.get("overwrite") is True, many))
             payload["keep"] = args.get("overwrite") is not True
+            payload["agent"] = True
         res = await bridge.window_call("export_raster", payload, deck["id"], 300)
         return res if res is not None else _fail("The formdeck window closed before the export finished.")
     if fmt in ("txt", "rtf", "gif"):
@@ -1840,7 +1867,7 @@ async def t_open_file(a: Agent, args: dict) -> dict:
     p = _abs(args.get("path"))
     if not p.is_file():
         raise ToolError(f"{p} is not a file.")
-    data = await asyncio.to_thread(p.read_bytes)
+    data = await asyncio.to_thread(agent_paths.read_bytes, p)
     try:
         deck = await asyncio.to_thread(import_bytes, data, p.name, bool(args.get("asTemplate")))
     except ValueError as exc:
@@ -2247,14 +2274,18 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
     if bad:
         return _fail(bad)
     try:
-        away = [] if a.inapp else agent_paths.outside(_touched(name, args))
+        touched = [agent_paths.real(p) for p in _touched(name, args)]
     except ToolError as exc:
         return _fail(str(exc))
-    if away or _mutating(name, args):
+    away = agent_paths.outside(touched)
+    if name == "export_deck" and args.get("overwrite") is True and touched:
+        away = list(dict.fromkeys([*away, *touched]))
+    approved = agent_paths.approve(away)
+    if away or (_mutating(name, args) and not a.inapp):
         refused = await _consent(a, name, args, away)
         if refused:
             return _fail(refused)
-    gated = None if a.inapp else agent_paths.gate([*agent_paths.granted(), *_touched(name, args)])
+    gated = agent_paths.gate(agent_paths.granted(), approved)
     named = follow.begin(name)
     try:
         out = await HANDLERS[name](a, args)
@@ -2280,8 +2311,7 @@ async def call_tool(a: Agent, name: str, args: dict) -> dict:
         return _fail(f"{name} failed: {type(exc).__name__}: {_clip(str(exc), 300)}")
     finally:
         follow.end(named)
-        if gated is not None:
-            agent_paths.ungate(gated)
+        agent_paths.ungate(gated)
 
 
 def prompt_text(args: dict) -> str:

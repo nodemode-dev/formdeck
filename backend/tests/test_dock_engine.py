@@ -89,7 +89,7 @@ def test_the_ask_says_who_what_which_answers_and_until_when(client, window):
     thread, out = start_call(client, CHANGING_TOOL)
     message = the_ask(window)
     args = message["args"]
-    assert args["agent"] == "family-test-agent"
+    assert args["agent"] == "Outside agent: family-test-agent"
     assert args["request"] and isinstance(args["request"], str)
     assert args["tool"] == "set_text" and args["what"] == "use set text (tool set_text: deck=d_00000000, slide=1, element=title, text=x)"
     assert args["answers"] == ["deny", "once", "always"]

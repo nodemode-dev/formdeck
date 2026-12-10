@@ -185,8 +185,7 @@ class MediaStore:
     def put_file(self, path: Path, mime: str | None = None) -> dict:
         from app.services import agent_paths
 
-        agent_paths.check(path)
-        return self.put(Path(path).read_bytes(), Path(path).name, mime)
+        return self.put(agent_paths.read_bytes(path), Path(path).name, mime)
 
     def path(self, media_id: str) -> Path | None:
         if not re.fullmatch(r"[a-z]{3}_[0-9a-f]{8,16}", media_id or ""):

@@ -358,7 +358,8 @@ def extract_notes(text: str) -> dict:
             "actions": actions, "topics": uniq[:16]}
 
 
-def read(path: Path, ctx: Ctx, src: str) -> dict:
+def read(path: Path, ctx: Ctx, src: str, base: Path | None = None) -> dict:
+    base = base or path.parent
     raw = decode(path.read_bytes())
     text = raw
     if path.suffix.lower() in (".html", ".htm"):
@@ -367,9 +368,9 @@ def read(path: Path, ctx: Ctx, src: str) -> dict:
         text = re.sub(r"(?i)<h([1-6])[^>]*>", lambda m: "\n" + "#" * int(m.group(1)) + " ", text)
         text = re.sub(r"(?i)<li[^>]*>", "\n- ", text)
         text = html.unescape(re.sub(r"<[^>]+>", "", text))
-        out = markdown.parse(text, path.parent, ctx, src)
+        out = markdown.parse(text, base, ctx, src)
     else:
-        out = markdown.parse(to_markdown(text), path.parent, ctx, src)
+        out = markdown.parse(to_markdown(text), base, ctx, src)
     out["text"] = text
     if not out.get("title"):
         out["title"] = path.stem
