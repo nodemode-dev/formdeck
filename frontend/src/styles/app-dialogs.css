@@ -35,7 +35,7 @@
 .fd-prefs-dlg.is-rail-collapsed .fd-prefs-nav { align-items: center; }
 .fd-prefs-railtab { position: relative; z-index: var(--z-raised); display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 40px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-sm); color: var(--text-secondary); font: 500 var(--fd-12) var(--font-ui); text-align: left; white-space: nowrap; cursor: pointer; }
 .fd-prefs-railtab:hover { background: var(--bg-hover); color: var(--text-primary); }
-.fd-prefs-railtab.is-active { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
+.fd-prefs-railtab.is-active { border-color: var(--accent-color); background: var(--accent-color); color: var(--accent-contrast); }
 .fd-prefs-railtab:focus-visible, .fd-prefs-fold:focus-visible, .fd-prefs-sechead:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 .fd-prefs-tabicon { display: inline-flex; flex: none; color: var(--accent-color); }
 .fd-prefs-railtab.is-active .fd-prefs-tabicon { color: currentColor; }

@@ -1823,7 +1823,7 @@ interface AgentHooks { agentsAllowed: () => boolean; setAgents: (on: boolean) =>
 const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins', 'Agents'];
 const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins', Agents: 'agentDock' };
 const RAIL_KEY = 'formdeck.prefsRailCollapsed';
-const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
+const ACCENTS = ['#c8ee4f', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
 
 class PreferencesDialog extends Dialog {
   private h: AgentHooks | null = null;

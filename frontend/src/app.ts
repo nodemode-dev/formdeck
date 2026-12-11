@@ -21,7 +21,7 @@ import { MenuBar, PopupMenu, type MenuDef, type MenuItem } from './ui/menu';
 import { NativeMenus, wantsNativeMenus, isMacDesktop, menusInWindow, MENUS_IN_WINDOW_KEY } from './ui/native-menu';
 import { registerModel3dCommands, MODEL3D_MENU } from './editor/model3d-commands';
 import { installModelHandle } from './editor/model3d-handle';
-import { applyTheme } from './ui/themes';
+import { applyTheme, keepLook } from './ui/themes';
 import { installResponsive } from './ui/responsive';
 import { toast } from './ui/toast';
 import { DeckTabs } from './ui/tabs';
@@ -126,6 +126,7 @@ const ENGINE_GRACE_MS = 20000;
 const INSTALLS: Array<[string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']];
 
 export async function startApp(): Promise<void> {
+  keepLook();
   applyTheme();
   const host = document.getElementById('app') as HTMLElement;
   mountOnce(host, SHELL);
