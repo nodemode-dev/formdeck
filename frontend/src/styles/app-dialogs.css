@@ -68,6 +68,9 @@
 .fd-prefs-dlg .fd-field { grid-template-columns: minmax(110px, 30%) minmax(0, 1fr); column-gap: 12px; min-height: 30px; padding: 2px 0; font-size: var(--fd-12); }
 .fd-prefs-dlg .fd-field.fd-prefs-check, .fd-prefs-dlg .fd-field.fd-prefs-run { grid-template-columns: minmax(0, 1fr) auto; }
 .fd-prefs-dlg .fd-field[hidden] { display: none; }
+.fd-prefs-group[hidden] { display: none; }
+.fd-dlg-scale-row { display: inline-flex; align-items: center; gap: 6px; }
+.fd-prefs-dlg .fd-dlg-scale { width: 84px; }
 .fd-prefs-check input { accent-color: var(--accent-color); }
 .fd-prefs-note { margin: 2px 0 0; font-size: var(--fd-11); line-height: 1.45; }
 .fd-prefs-dlg .nm-theme-swatch { width: 32px; height: 32px; border-radius: var(--radius); }

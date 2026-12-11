@@ -22,6 +22,7 @@ import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
 import { entryStatus, setEntry } from './desktop-entry';
+import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
 
@@ -1869,7 +1870,9 @@ class PreferencesDialog extends Dialog {
 <div class="fd-field"><span>Accent</span><div class="fd-dlg-accents">${ACCENTS.map((a) => `<button class="fd-swatch" type="button" data-accent="${a}" style="--swatch:${a}" aria-label="Accent ${a}" title="${a}"></button>`).join('')}<label class="fd-dlg-color" title="Custom accent">${icon('palette', 14)}<input type="color" aria-label="Custom accent colour"></label></div></div>`
         + nt('Theme and accent are shared with the other Form apps on this device.'))
         + grp('Language and Density', `<label class="fd-field"><span>Language</span><select class="fd-input fd-dlg-pref-lang" aria-label="Language" translate="no">${LANGUAGES.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></label>
-<div class="fd-field"><span>Density</span><div class="fd-seg is-quiet" data-seg="density"><button type="button" data-v="compact">Compact</button><button type="button" data-v="standard">Standard</button><button type="button" data-v="comfortable">Comfortable</button></div></div>`),
+<div class="fd-field"><span>Density</span><div class="fd-seg is-quiet" data-seg="density"><button type="button" data-v="compact">Compact</button><button type="button" data-v="standard">Standard</button><button type="button" data-v="comfortable">Comfortable</button></div></div>`)
+        + grp('Interface Size', `<div class="fd-field"><span>Size</span><div class="fd-seg is-quiet" data-seg="uiscale">${UI_SCALE_PRESETS.map((p) => `<button type="button" data-v="${p}">${Math.round(p * 100)}%</button>`).join('')}</div></div>
+<label class="fd-field"><span>Custom</span><span class="fd-dlg-scale-row"><input class="fd-input fd-dlg-scale" type="number" min="50" max="200" step="5" inputmode="numeric" aria-label="Interface size in percent"><span>%</span></span></label>` + nt('From 50% to 200%. Also View, Interface Size. Every FormDeck window on this computer takes the same size.')),
       Tools: grp('Ribbon and Toolbars', run('ribbon-customize', 'Customize the Ribbon') + run('qat-customize', 'Customize Quick Access Toolbar') + run('shortcuts', 'Keyboard Shortcuts')
         + check('data-cmdtoggle="ribbon-compact"', 'Icons-only ribbon') + check('data-cmdtoggle="ribbon-simplified"', 'Simplified ribbon') + check('data-cmdtoggle="menus-in-window"', 'Menus in the window')
         + nt('The ribbon tabs, their groups and buttons, the Quick Access Toolbar and the keyboard shortcuts are kept on this device. Menus in the window applies to the macOS desktop app, whose menus otherwise sit in the system menu bar.')),
@@ -2005,6 +2008,20 @@ class PreferencesDialog extends Dialog {
     const density = q(box, '[data-seg="density"]');
     segSet(density, readDensity());
     segOn(density, (v) => { const d: Density = v === 'compact' || v === 'comfortable' ? v : 'standard'; applyDensity(d); segSet(density, d); });
+    this.scaleSeg = q(box, '[data-seg="uiscale"]');
+    this.scaleInput = q<HTMLInputElement>(box, '.fd-dlg-scale');
+    segOn(this.scaleSeg, (v) => void setScale(Number(v)));
+    this.scaleInput.addEventListener('change', () => { const pct = Number(this.scaleInput.value); if (Number.isFinite(pct) && pct > 0) void setScale(pct / 100); else this.syncScale(readScale()); });
+    document.addEventListener(UI_SCALE_EVENT, (e) => this.syncScale((e as CustomEvent<{ scale: number }>).detail.scale));
+    this.syncScale(readScale());
+  }
+
+  private scaleSeg!: HTMLElement;
+  private scaleInput!: HTMLInputElement;
+
+  private syncScale(scale: number): void {
+    segSet(this.scaleSeg, String(scale));
+    setValue(this.scaleInput, String(Math.round(scale * 100)));
   }
 
   private persist(patch: Settings): void {

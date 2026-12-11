@@ -56,6 +56,9 @@ NOT_TEXT = {
     "Auto-advance is off.",
     # 0.50.0: the Install commands' hint, read only by agents choosing a command.
     "Use when {0} is not on this computer and its maker's install command should run in a dock tab.",
+    "Use when the whole interface, menus and panels included, should be larger.",
+    "Use when the whole interface, menus and panels included, should be smaller.",
+    "Use when the interface should go back to 100%.",
     # 0.49.0: tooltips that carry a literal shortcut or Esc suffix; the runtime strips the suffix and
     # translates the keyed text (parts 48, 51, 52, 59), as it does for every shortcut tooltip.
     "Follow agent: go to the slide the agent is working on as it moves (Alt+Shift+F)",
