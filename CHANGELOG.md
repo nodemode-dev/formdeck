@@ -2,11 +2,45 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
-## 0.50.0 · unreleased
+## 0.50.0 · 2026-12-11
+
+The Form family's suite release: Grok as a fifth agent, Install buttons for every agent, safer starts on Windows, the family's 26 themes, an interface size from 50 to 200%, and the AppImage in your applications menu.
+
+### New
+
+- Grok (xAI's Grok Build) is the fifth agent program beside Claude Code, Codex, Cursor and Antigravity: a Grok tab in the agent dock, a Grok path in Preferences, Agents, and the formdeck tools attached to the tab through its own `.mcp.json`, removed again when the tab closes. Grok is found in `~/.grok/bin` and its Windows install folders. Signing in to Grok needs a SuperGrok or X Premium+ plan.
+- Install buttons: a program that is not on this computer gets an Install button in the dock's More agents list, and Claude Code's not-installed note gets one too. One click runs the maker's own installer in a dock tab, with the command shown; when it ends, the dock looks for the program again and opens it. The same five installs are under View, Install Agent Program and in the command palette.
+- The Form family's 26 themes: FORM-DARK, the 16 FormDeck had, and Paper, Mist, Sage and Blossom (light), Graphite, Dusk, Fjord, Aurora and Cocoa. New users start on FORM-DARK with FormDeck's lime accent, `#c8ee4f`, now the first accent swatch.
+- Interface size: Preferences, Interface has presets of 75, 90, 100, 110, 125 and 150% and a custom size from 50 to 200%, and View, Interface Size has Interface Zoom In, Interface Zoom Out and Interface Actual Size. In the desktop app the size is the window's own page zoom, kept by the app and applied before a window first draws, so text stays sharp. Ctrl/Cmd `+`, `-` and `0` keep zooming the slide.
+- Linux AppImage: the first start adds FormDeck to your applications menu with its icon and keeps the entry pointing at the AppImage if it moves. A notice says so, with Remove; Preferences, General, Add to the applications menu (AppImage) turns it off or on at any time.
+
+### Improved
+
+- Text drawn on the accent colour (the active Preferences tab, panel labels, the picked animation) is black or white, whichever reads better on the chosen accent.
+- AMOLED Black is now black on every surface, menus and fields included.
+- On light themes, labels tinted with the accent are darker, so a light accent still reads.
+- The Home side panel reads "FormDeck" with "by nodemode.ai" under it, and its agents row shows all five names instead of cutting them off.
+- Translations for every new label in all 25 languages; every sentence that named four agent programs names five.
+- The shared agent finder is the family's 1.2.0 and the agent dock is the family's 2.3.1.
 
 ### Fixed
 
 - Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMDECK_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+- Windows: Claude Code no longer fails to start when the program and FormDeck's data folder both sit under a folder name with a space; the paths are given by their short names, and when that is not enough the system note and connection settings go in private files the program reads. A first message is typed into the Claude Code tab once it is ready, as one paste, instead of being passed on the command line, so a message of several lines arrives whole. Chat keeps sending your message on standard input.
+- Windows: `./formdeck claude` passes its connection settings in a private file instead of on the command line, where the command interpreter refused them.
+- Windows: the terminal tab starts PowerShell when the system's command interpreter setting is missing or quoted, instead of failing.
+- Windows: the installer stops a running FormDeck engine first, so it no longer stops with an error that it cannot replace the engine file.
+- Windows: the Cursor install line shown in the dock is Cursor's PowerShell line.
+
+### Your settings
+
+- A theme and accent you chose before stay exactly as they were. If you used FormDeck before without choosing a theme, it keeps Studio Dark with the orange accent; only a new profile starts on FORM-DARK. Switch at any time in Preferences, Interface.
+- Ports are unchanged: the engine listens on 8197 and the browser window on 5197.
+
+### Known issues
+
+- In a browser tab the interface size is CSS zoom: at 150% a tall dialog can be taller than the window. The desktop app uses the window's page zoom.
+- Translations are machine quality and have not been reviewed by native speakers.
 
 ## 0.49.0 · 2026-12-02
 
