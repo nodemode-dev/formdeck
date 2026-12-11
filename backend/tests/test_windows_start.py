@@ -26,7 +26,7 @@ def _file(path, text=""):
 
 
 def test_the_shared_finder_is_the_family_version():
-    assert agent_lookup.VERSION == "1.1.0"
+    assert agent_lookup.VERSION == "1.2.0"
     assert issubclass(REFUSED, OSError)
 
 
