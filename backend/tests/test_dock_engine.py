@@ -162,7 +162,7 @@ def stand_ins(tmp_path, monkeypatch):
 
     folder = tmp_path / "bin"
     folder.mkdir()
-    for name in ("claude", "codex", "cursor-agent", "agy"):
+    for name in ("claude", "codex", "cursor-agent", "agy", "grok"):
         script = folder / name
         script.write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "9.8.7 (stand-in)"; exit 0; fi\nif [ "$1" = "auth" ]; then echo \'{"loggedIn": true}\'; exit 0; fi\necho started\nread line\n')
         script.chmod(0o755)
@@ -197,10 +197,10 @@ posix = pytest.mark.skipif(os.name == "nt", reason="the stand-ins are shell scri
 
 
 @posix
-def test_agent_status_names_the_four_programs_it_finds(client, stand_ins):
+def test_agent_status_names_the_five_programs_it_finds(client, stand_ins):
     status = client.get("/api/agent/status").json()
-    assert set(status) == {"claude", "codex", "cursor", "antigravity"}
-    for kind, name in (("claude", "claude"), ("codex", "codex"), ("cursor", "cursor-agent"), ("antigravity", "agy")):
+    assert set(status) == {"claude", "codex", "cursor", "antigravity", "grok"}
+    for kind, name in (("claude", "claude"), ("codex", "codex"), ("cursor", "cursor-agent"), ("antigravity", "agy"), ("grok", "grok")):
         assert status[kind]["installed"] is True and status[kind]["path"] == str(stand_ins / name)
         assert status[kind]["version"] == "9.8.7" and status[kind]["install"] and status[kind]["finding"] == "runs"
     assert status["claude"]["signedIn"] is True
@@ -209,7 +209,7 @@ def test_agent_status_names_the_four_programs_it_finds(client, stand_ins):
 
 def test_agent_status_gives_an_install_line_for_each_missing_program(client, no_programs):
     status = client.get("/api/agent/status").json()
-    for kind in ("claude", "codex", "cursor", "antigravity"):
+    for kind in ("claude", "codex", "cursor", "antigravity", "grok"):
         assert status[kind]["installed"] is False and status[kind]["version"] is None and status[kind]["signedIn"] is None
         assert status[kind]["finding"] == "missing" and status[kind]["said"].startswith(status[kind]["title"] + " was not found. Looked in: ")
         assert status[kind]["install"] and "\n" not in status[kind]["install"]

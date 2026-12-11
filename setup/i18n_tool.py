@@ -25,7 +25,7 @@ USAGE = """usage: ./formdeck i18n check | scan [--write] | export LANG FILE.csv 
 NOT_TEXT = {
     "), s.getPropertyValue(", ": still ? '' :",
     "Separator", "Services", "Quit", "Minimize", "Maximize", "Fullscreen", "Plus",
-    "Antigravity", "Apache License 2.0", "Apache-2.0", "Copyright 2026 NodeAgentc, Inc. ·",
+    "Antigravity", "Grok", "Apache License 2.0", "Apache-2.0", "Copyright 2026 NodeAgentc, Inc. ·",
     "Copyright 2026 NodeAgentc, Inc. Apache-2.0", "by nodemode.ai",
     "Worlds Beyond", "Why We Keep Going Back", "Mill Street Roastery",
     # 0.49.0: model and colour scheme names are product names, not sentences.

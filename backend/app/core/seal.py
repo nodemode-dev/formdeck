@@ -6,7 +6,7 @@ import secrets
 SERVICE = "FormDeck"
 ACCOUNT = "settings-seal"
 FIELD = "seal"
-LATER = ("codexBin", "cursorBin", "antigravityBin")
+LATER = ("codexBin", "cursorBin", "antigravityBin", "grokBin")
 _CACHE: dict = {"tried": False, "available": False, "key": None}
 
 

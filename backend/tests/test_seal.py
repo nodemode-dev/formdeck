@@ -166,7 +166,7 @@ def test_a_choice_sealed_by_0_43_0_reads_whole_after_the_update(keychain):
     assert now["seal"] == "ok" and now["agentsAllowed"] is True and now["claude"]["bin"] == "/opt/tools/claude" and now["codexBin"] == "/opt/tools/codex"
 
 
-@pytest.mark.parametrize("key,kind", [("codexBin", "codex"), ("cursorBin", "cursor"), ("antigravityBin", "antigravity")])
+@pytest.mark.parametrize("key,kind", [("codexBin", "codex"), ("cursorBin", "cursor"), ("antigravityBin", "antigravity"), ("grokBin", "grok")])
 def test_the_other_programs_places_are_sealed_and_given_to_the_finder_first(keychain, client, tmp_path, key, kind):
     from app.core import config
     from app.services import agent_lookup, claude_code

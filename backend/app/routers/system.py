@@ -105,7 +105,7 @@ def set_settings(patch: dict, request: Request) -> dict:
     folders = patch.get("agentFolders")
     if "agentFolders" in patch and not (isinstance(folders, list) and len(folders) <= 50 and all(isinstance(f, str) and os.path.isabs(os.path.expanduser(f)) for f in folders)):
         raise HTTPException(400, "agentFolders is a list of absolute folder paths")
-    allowed = {k: v for k, v in patch.items() if k in {"agentFolders", "agentsAllowed", "agentsBlocked", "author", "defaultTemplate", "autosave", "units", "recent", "lastTemplate", "dictionary", "proofingLanguage", "chat", "captions", "stock", "aiImages", "addins", "claude", "codexBin", "cursorBin", "antigravityBin", "keys", "defaultSize", "defaultFonts", "marquee", "pinned", "recentHidden", "ui", "posterSecondFrame", "agentLayoutIdeas", "crafterPlainThumbnails"} and (k not in ("claude", "keys", "defaultFonts") or isinstance(v, dict))}
+    allowed = {k: v for k, v in patch.items() if k in {"agentFolders", "agentsAllowed", "agentsBlocked", "author", "defaultTemplate", "autosave", "units", "recent", "lastTemplate", "dictionary", "proofingLanguage", "chat", "captions", "stock", "aiImages", "addins", "claude", "codexBin", "cursorBin", "antigravityBin", "grokBin", "keys", "defaultSize", "defaultFonts", "marquee", "pinned", "recentHidden", "ui", "posterSecondFrame", "agentLayoutIdeas", "crafterPlainThumbnails"} and (k not in ("claude", "keys", "defaultFonts") or isinstance(v, dict))}
     for key in ("pinned", "recentHidden"):
         if key in allowed:
             allowed[key] = [str(i)[:80] for i in allowed[key] if isinstance(i, str)][:500] if isinstance(allowed[key], list) else []
@@ -130,7 +130,7 @@ def set_settings(patch: dict, request: Request) -> dict:
         allowed["keys"] = {str(cid)[:120]: [str(k)[:40] for k in combos][:4] for cid, combos in list(allowed["keys"].items())[:2000] if isinstance(combos, list)}
     if "claude" in allowed:
         allowed["claude"] = {f: str(allowed["claude"].get(f) or "").strip()[:4000] for f in ("bin", "folder", "firstMessage")}
-    for key in ("codexBin", "cursorBin", "antigravityBin"):
+    for key in ("codexBin", "cursorBin", "antigravityBin", "grokBin"):
         if key in allowed:
             allowed[key] = str(allowed[key] or "").strip()[:4000] if isinstance(allowed[key], str) else ""
     return config.write_settings(allowed)

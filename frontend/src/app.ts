@@ -67,7 +67,7 @@ import { guest, guestName } from './io/guest';
 import { loadMe, ME_EVENT, myName } from './editor/mentions';
 import type { Dock } from './dock/dock';
 import { FormdeckDock } from './dock-default';
-import { formdeckDock, outsideAgents, reserveDock } from './dock-adapter';
+import { formdeckDock, outsideAgents, reserveDock, type OwnKind } from './dock-adapter';
 import { VERSION } from './version';
 import { FollowAgent } from './editor/follow-agent';
 
@@ -653,7 +653,7 @@ export async function startApp(): Promise<void> {
   registerColourStyleCommands(commands, () => editor);
 
   reserveDock(guest() !== null);
-  const dock: Dock<'antigravity'> | null = guest() ? null : new FormdeckDock(formdeckDock({
+  const dock: Dock<OwnKind> | null =guest() ? null : new FormdeckDock(formdeckDock({
     context: () => {
       const ed = editor;
       if (!ed) return 'formdeck window: no deck open';

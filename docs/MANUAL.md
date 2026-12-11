@@ -27,7 +27,7 @@ Other commands from `./formdeck help`:
 | `./formdeck install-desktop`, `./formdeck desktop dev`, `./formdeck desktop check` | install PyInstaller and check the toolchain, run the desktop app from source, explain toolchain problems |
 | `./formdeck freeze` | freeze the engine into the desktop sidecar |
 | `./formdeck mcp` | the MCP server over stdio, for Claude Desktop and other stdio clients |
-| `./formdeck agents install`, `./formdeck agents sync` | set up Claude Code, Codex, Cursor and Antigravity; refresh the skills and `agents/manifest.json` |
+| `./formdeck agents install`, `./formdeck agents sync` | set up Claude Code, Codex, Cursor, Antigravity and Grok; refresh the skills and `agents/manifest.json` |
 | `./formdeck build-deck ...` | build a deck from files without the window (see The headless CLI) |
 | `./formdeck templates export [dir]` | write the built-in templates as .pptx files |
 | `./formdeck clean [--all]` | remove build output (`--all` also the venv and node_modules) |
@@ -514,13 +514,13 @@ Exporting a deck as PDF and printing are unchanged (see Import, export and print
 
 ## Agents
 
-Claude Code, Codex, Cursor, Antigravity and Claude Desktop can build and edit decks through formdeck's MCP server. They work on the same deck you see, live.
+Claude Code, Codex, Cursor, Antigravity, Grok and Claude Desktop can build and edit decks through formdeck's MCP server. They work on the same deck you see, live.
 
 ### Setup
 
 Start formdeck first (`./formdeck`). Then pick one:
 
-- **All at once**: `./formdeck agents install` writes `.mcp.json` (Claude Code), `.codex/config.toml` (Codex) and `.cursor/mcp.json` (Cursor) in the formdeck folder and in the folder you ran it from, adds formdeck to Antigravity's `~/.gemini/config/mcp_config.json`, and installs the formdeck skills into `~/.claude/skills` and `~/.agents/skills`. `--dry-run` shows what it would do.
+- **All at once**: `./formdeck agents install` writes `.mcp.json` (Claude Code, and Grok, which reads the same file), `.codex/config.toml` (Codex) and `.cursor/mcp.json` (Cursor) in the formdeck folder and in the folder you ran it from, adds formdeck to Antigravity's `~/.gemini/config/mcp_config.json`, and installs the formdeck skills into `~/.claude/skills` and `~/.agents/skills`. `--dry-run` shows what it would do.
 - **Claude Code**: `claude mcp add --transport http formdeck http://127.0.0.1:8197/mcp`.
 - **Codex**: add `[mcp_servers.formdeck]` with `url = "http://127.0.0.1:8197/mcp"` to `~/.codex/config.toml`, then restart Codex.
 - **Cursor**: add `{"mcpServers": {"formdeck": {"url": "http://127.0.0.1:8197/mcp"}}}` to `~/.cursor/mcp.json` or a project's `.cursor/mcp.json`.
@@ -552,7 +552,7 @@ Some of what an agent does needs a window: running an editor command, measuring 
 The dock holds the terminal tabs, Claude Code and Chat. View > Agent Dock (Mod+` or Mod+J) opens it and closes it again, and a check mark shows while it is open; programs in its tabs keep running while it is hidden. The agent button at the right end of the title bar, just left of the gear, does the same and shows pressed while the dock is open (the Chat button in the bar is pressed only while the dock is on Chat). Help > Preferences > Agents has a Show the agent dock switch for it too; the menu, the button and the switch always agree.
 
 - **It opens on Claude Code.** With nothing remembered, the first time you open the dock it lands on a Claude Code tab, not on Chat. If Claude Code is not installed on this computer, the dock opens a shell tab instead and shows the install command with a Copy button; sign in once by running `claude` in that tab.
-- **Your own choice sticks.** Once you pick another tab (Chat, a shell, Codex, Cursor or Antigravity), the dock opens on that one next time, in this window and after a restart. New Terminal always opens a shell.
+- **Your own choice sticks.** Once you pick another tab (Chat, a shell, Codex, Cursor, Antigravity or Grok), the dock opens on that one next time, in this window and after a restart. New Terminal always opens a shell.
 - **Coming from an earlier version.** Before 0.49.0 the dock's first-run guide opened Chat and remembered it, so most profiles hold Chat without the person having picked it. Once, the first time 0.49.0 starts, a remembered Chat is cleared so the dock lands on Claude Code. A Chat you pick after that is kept.
 
 ### Following the agent

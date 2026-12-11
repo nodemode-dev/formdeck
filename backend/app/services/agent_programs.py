@@ -13,7 +13,9 @@ PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "name": "Codex in formdeck", "install": "npm install -g @openai/codex", "config": (".codex", "config.toml")},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "name": "Cursor in formdeck", "install": "curl https://cursor.com/install -fsS | bash", "config": (".cursor", "mcp.json")},
     "antigravity": {"bin": "agy", "title": "Antigravity", "name": "Antigravity in formdeck", "install": agent_lookup.install("antigravity"), "config": (".agents", "mcp_config.json")},
+    "grok": {"bin": "grok", "title": "Grok", "name": "Grok in formdeck", "install": agent_lookup.install("grok"), "config": (".", ".mcp.json")},
 }
+OWN_FOLDER = ("antigravity", "grok")
 TAB_ENTRY = "formdeck_tab"
 _cache: dict = {"at": 0.0, "value": None}
 
@@ -52,9 +54,16 @@ def tab_folder(kind: str) -> Path:
     return folder
 
 
-def _mcp_file(folder: Path) -> Path:
-    sub, name = PROGRAMS["antigravity"]["config"]
+def _mcp_file(folder: Path, kind: str = "antigravity") -> Path:
+    sub, name = PROGRAMS[kind]["config"]
     return folder / sub / name
+
+
+def _tab_entry(kind: str, token: str) -> dict:
+    url = terminal.engine_url() + "/mcp"
+    if kind == "grok":
+        return {"type": "http", "url": url, "headers": {claude_code.INAPP_HEADER: token}}
+    return {"serverUrl": url, "headers": {claude_code.INAPP_HEADER: token}}
 
 
 def _servers(path: Path) -> dict:
@@ -72,15 +81,15 @@ def _replace(path: Path, data: dict) -> None:
     os.replace(part, path)
 
 
-def write_tab_entry(folder: Path, token: str) -> None:
-    path = _mcp_file(folder)
+def write_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = _mcp_file(folder, kind)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[TAB_ENTRY] = {"serverUrl": terminal.engine_url() + "/mcp", "headers": {claude_code.INAPP_HEADER: token}}
+    data.setdefault("mcpServers", {})[TAB_ENTRY] = _tab_entry(kind, token)
     _replace(path, data)
 
 
-def remove_tab_entry(folder: Path, token: str) -> None:
-    path = _mcp_file(folder)
+def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = _mcp_file(folder, kind)
     try:
         data = _servers(path)
         entry = data.get("mcpServers", {}).get(TAB_ENTRY)
@@ -136,20 +145,20 @@ def open_tab(kind: str, cols: int = 100, rows: int = 30) -> dict:
     found = claude_code.usable(kind)
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
-    own = tab_folder(kind) if kind == "antigravity" else None
+    own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = own or claude_code.workdir()
     token = claude_code.issue_plain(program["name"])
     try:
         if own:
-            write_tab_entry(own, token)
+            write_tab_entry(own, token, kind)
         wrote = True if own else write_config(kind, folder)
         session = terminal.open_session(str(folder), cols, rows, program["title"], agent_lookup.start_argv([found.path]), claude_code.child_env(found.path, {TOKEN_VAR: token}), kind)
     except BaseException:
         claude_code.revoke(token)
         if own:
-            remove_tab_entry(own, token)
+            remove_tab_entry(own, token, kind)
         raise
     session.on_close.append(lambda: claude_code.revoke(token))
     if own:
-        session.on_close.append(lambda: remove_tab_entry(own, token))
+        session.on_close.append(lambda: remove_tab_entry(own, token, kind))
     return session.describe() | {"mcpConfig": wrote}
