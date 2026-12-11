@@ -201,6 +201,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
       }
       return out;
     },
+    install: async (kind, o) => record(await call<EngineTerminal>('/api/agents/install', 'POST', { kind, cols: o.cols, rows: o.rows })),
     chat: { pane: (node) => host.chatPane(node), ask: 'line' },
     consent: { subscribe: (add, withdraw) => outsideAgents.subscribe(add, withdraw), answer: (id, choice) => outsideAgents.answer(id, choice) },
     storedChoice: {
