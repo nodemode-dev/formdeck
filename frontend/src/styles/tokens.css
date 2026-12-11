@@ -171,6 +171,7 @@
 
 body.theme-light {
   color-scheme: light;
+  --accent-ink: color-mix(in srgb, var(--accent-color) calc(55% * var(--accent-intensity)), var(--text-primary));
   --group-head: var(--bg-tertiary);
   --line-0: var(--border-color);
   --surface-raised: color-mix(in srgb, var(--bg-node) 88%, var(--text-primary) 8%);

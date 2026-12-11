@@ -1924,3 +1924,7 @@ New users get FORM-DARK with FormDeck's catalogue hue `#c8ee4f`, which is also t
 ## 244. The Home side panel header reads FormDeck, and its agents row shows all five · _v0.50.0 (ui/home.ts Home constructor; styles/shell.css .fd-home-brand-text, .fd-home-nav-agents)
 
 FormDeck's side panel header is the family's model for the other apps. It read "formdeck by nodemode.ai" on one line, which wrapped "by nodemode.ai" under itself in the 220 px panel. It is now the mark, then the app's name as the family writes it, "FormDeck" (600), with "by nodemode.ai" (muted, 12 px) under it, both `translate="no"` and kept to one line each. The Agents row had one line cut to "Claude Code, Codex, Cu..."; with Grok it is longer still, so that row alone wraps (`.fd-home-nav-agents`) and shows all five names. Checked at 75, 100 and 150% with nothing cut off. About already shows "Version" from `version.ts`.
+
+## 245. Accent-tinted text stays readable on light themes · _v0.50.0 (styles/tokens.css body.theme-light --accent-ink)
+
+`--accent-ink` (section labels, active icons, links) is 80% accent over the text colour, which suits dark themes. On a light theme a light accent, the lime FormDeck now starts with first among them, gave pale labels on a near-white page (about 1.4:1 on Paper). Light themes now mix 55% accent into their dark text colour, so the labels keep the accent's hue and read clearly; dark themes are unchanged. This changes no saved choice.
