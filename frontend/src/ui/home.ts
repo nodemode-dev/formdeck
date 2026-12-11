@@ -83,7 +83,7 @@ export class Home {
   constructor(private readonly hooks: HomeHooks) {
     this.root = el(`<section class="fd-home" aria-label="Home" hidden>
 <nav class="fd-home-nav">
-<div class="fd-home-brand">${brandMark(26)}formdeck <span translate="no">by nodemode.ai</span></div>
+<div class="fd-home-brand">${brandMark(26)}<span class="fd-home-brand-text" translate="no"><b>FormDeck</b><span>by nodemode.ai</span></span></div>
 <button class="fd-home-nav-item is-active" type="button" data-v="start">${icon('presentation', 16)}<span>Start</span></button>
 <button class="fd-home-nav-item" type="button" data-v="recent">${icon('slides', 16)}<span>Recent decks</span><span class="fd-badge is-count fd-deck-count">0</span></button>
 <button class="fd-home-nav-item" type="button" data-v="templates">${icon('template', 16)}<span>Templates</span><span class="fd-badge is-count fd-tpl-count">0</span></button>
@@ -91,7 +91,7 @@ export class Home {
 <div class="fd-home-open" hidden><div class="fd-home-nav-sep"></div><div class="fd-home-nav-title">Open decks</div><div class="fd-home-open-list"></div></div>
 <div class="fd-home-nav-sep"></div>
 <div class="fd-home-nav-title">Agents</div>
-<button class="fd-home-nav-item" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity, Grok</span></button>
+<button class="fd-home-nav-item fd-home-nav-agents" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity, Grok</span></button>
 <div class="fd-home-nav-foot">
 <button class="fd-home-nav-item" type="button" data-a="local" title="Your decks stay on this computer">${icon('cloudOff', 16)}<span>Local only</span></button>
 <button class="fd-home-nav-item" type="button" data-a="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button>
