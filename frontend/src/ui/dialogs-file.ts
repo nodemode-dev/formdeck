@@ -21,6 +21,7 @@ import { icon } from './icons';
 import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
+import { entryStatus, setEntry } from './desktop-entry';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
 
@@ -1836,6 +1837,7 @@ class PreferencesDialog extends Dialog {
   private readonly size: HTMLSelectElement;
   private readonly fonts: HTMLSelectElement[];
   private readonly autosave: HTMLInputElement;
+  private readonly entry: HTMLInputElement;
   private readonly agents: HTMLInputElement;
   private readonly posterSecond: HTMLInputElement;
   private readonly ideasPref: HTMLInputElement;
@@ -1861,6 +1863,7 @@ class PreferencesDialog extends Dialog {
     const run = (id: string, label: string): string => `<div class="fd-field fd-prefs-run" data-row="${id}"><span>${label}</span><button class="fd-btn fd-btn-ghost" type="button" data-run="${id}">Open...</button></div>`;
     const body: Record<string, string> = {
       General: grp('Saving', check('data-f="autosave"', 'Save to the library as you work'))
+        + `<section class="fd-prefs-group fd-prefs-entry" hidden><h3 class="fd-prefs-label">Applications Menu</h3>${check('data-entry', 'Add to the applications menu (AppImage)')}${nt('On, FormDeck keeps an entry with its icon in your desktop\'s applications menu that opens this AppImage, and moves it with the file. Off removes the entry.')}</section>`
         + grp('Reset', `<div class="fd-field fd-prefs-run"><span>Every preference kept in this window, the ribbon and toolbar arrangement included, goes back to how formdeck comes. Decks and the library are kept.</span><button class="fd-btn fd-btn-danger" type="button" data-reset>Reset All Preferences...</button></div>`),
       Interface: grp('Theme', `<div class="fd-field is-top"><span>Theme</span><div><div class="nm-theme-grid fd-dlg-themes">${themeSwatchesHtml(c.theme, c.accentColor)}</div><div class="fd-note fd-dlg-theme-name"></div></div></div>
 <div class="fd-field"><span>Accent</span><div class="fd-dlg-accents">${ACCENTS.map((a) => `<button class="fd-swatch" type="button" data-accent="${a}" style="--swatch:${a}" aria-label="Accent ${a}" title="${a}"></button>`).join('')}<label class="fd-dlg-color" title="Custom accent">${icon('palette', 14)}<input type="color" aria-label="Custom accent colour"></label></div></div>`
@@ -1965,6 +1968,8 @@ class PreferencesDialog extends Dialog {
     this.author = q<HTMLInputElement>(box, '.fd-dlg-pref-author');
     this.units = q(box, '[data-seg="units"]');
     this.autosave = q<HTMLInputElement>(box, '[data-f="autosave"]');
+    this.entry = q<HTMLInputElement>(box, '[data-entry]');
+    this.entry.addEventListener('change', () => void setEntry(this.entry.checked));
     this.agents = q<HTMLInputElement>(box, '[data-f="agents"]');
     for (const b of Array.from(this.themes.querySelectorAll<HTMLElement>('[data-theme-id]'))) { b.setAttribute('type', 'button'); b.setAttribute('aria-label', b.title); }
     this.button('Done', 'primary', () => this.close());
@@ -2140,6 +2145,9 @@ class PreferencesDialog extends Dialog {
     this.h = h;
     this.syncLook();
     this.syncTools();
+    const entry = entryStatus();
+    setHidden(this.entry.closest<HTMLElement>('.fd-prefs-entry') ?? this.entry, !entry?.appimage);
+    setChecked(this.entry, entry?.enabled === true);
     setChecked(this.agents, h.agentsAllowed());
     this.showSection(section && this.sections.has(section) ? section : this.current || PREF_ORDER[0]);
     syncModelRow(this.pagesEl.querySelector<HTMLElement>('.fd-rbg-host'));

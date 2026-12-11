@@ -67,6 +67,7 @@ import { guest, guestName } from './io/guest';
 import { loadMe, ME_EVENT, myName } from './editor/mentions';
 import type { Dock } from './dock/dock';
 import { FormdeckDock } from './dock-default';
+import { announceEntry } from './ui/desktop-entry';
 import { formdeckDock, outsideAgents, reserveDock, type OwnKind } from './dock-adapter';
 import { VERSION } from './version';
 import { FollowAgent } from './editor/follow-agent';
@@ -1086,5 +1087,6 @@ export async function startApp(): Promise<void> {
     void openPaths(files);
   }
   revealApp();
+  void announceEntry();
   if (!editor) document.title = `formdeck ${VERSION}`;
 }
