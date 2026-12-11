@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app.services import agent_lookup, claude_code
@@ -169,7 +171,10 @@ def test_the_terminal_launcher_starts_claude_through_the_shared_starter_on_windo
     monkeypatch.setattr(finder, "find", lambda *a, **k: found)
     monkeypatch.setattr(finder, "check", lambda f, *a, **k: f)
     monkeypatch.setattr(finder, "windows", lambda platform=None: True)
-    monkeypatch.setattr(launch.subprocess, "call", lambda cmd, env=None: started.append(cmd) or 0)
-    assert launch.main([]) == 1
-    assert started == [] and "standard input or a file" in capsys.readouterr().err
+    monkeypatch.setattr(launch.subprocess, "call", lambda cmd, env=None: started.append((cmd, Path(cmd[cmd.index("--mcp-config") + 1]).read_text(encoding="utf-8"))) or 0)
+    assert launch.main([]) == 0
+    cmd, settings = started[0]
+    assert cmd[1:3] == ["/c", str(tmp_path / "claude.cmd")] and not any("{" in word for word in cmd)
+    assert json.loads(settings)["mcpServers"]["formdeck"]["type"] == "stdio"
+    assert not Path(cmd[cmd.index("--mcp-config") + 1]).exists()
     sys.modules.pop("formdeck_claude_launch_test", None)
