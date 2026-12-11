@@ -1,9 +1,12 @@
+import { bootScale } from './ui/ui-scale';
 import { initLanguage } from './i18n';
 import { detectGuest, guest, guestName, setGuestName, shareRefused } from './io/guest';
 import { syncUiSettings } from './io/ui-settings';
 import { loadWindowKey } from './io/window-key';
 import { promptName } from './ui/dialogs';
 import { toast } from './ui/toast';
+
+bootScale();
 
 const LEGACY_PREFIX = 'formsld.';
 try {

@@ -6,6 +6,7 @@ mod engine_start;
 mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
+mod ui_scale;
 #[cfg(windows)]
 mod win_job;
 
@@ -308,7 +309,8 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set])
+        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set])
+        .on_page_load(|webview, _payload| ui_scale::apply(webview))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
