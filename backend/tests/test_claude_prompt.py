@@ -52,8 +52,8 @@ def test_a_tab_started_through_the_command_interpreter_types_its_prompt(tmp_path
         return Opened()
 
     monkeypatch.setattr(terminal, "open_session", open_session)
-    monkeypatch.setattr(terminal, "write", lambda sid, data: typed.append((sid, data)))
+    monkeypatch.setattr(claude_code, "type_when_ready", lambda session, text: typed.append((session.id, text)))
     monkeypatch.setattr(terminal, "SESSIONS", {})
     claude_code.open_tab(PROMPT, fresh=True)
     assert PROMPT not in " ".join(started["argv"])
-    assert typed == [("t9", PROMPT + "\r")]
+    assert typed == [("t9", PROMPT)]

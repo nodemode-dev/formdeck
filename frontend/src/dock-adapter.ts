@@ -7,8 +7,8 @@ export const DOCK_KEY = 'formdeck.dock';
 export const DOCK_OLD_KEYS = ['formdeck_dock_side', 'formdeck_dock_h', 'formdeck_dock_w'];
 export const DOCK_SIZES = { minHeight: 140, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 460, maxWidthShare: 0.6, defaultWidth: 460, keepWidth: 440 };
 const RIGHT_FROM = 900;
-export type OwnKind = 'antigravity';
-const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity'];
+export type OwnKind = 'antigravity' | 'grok';
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
 const NOTES = ['Agents edit live: you see every change as it happens on the slides.', 'Every agent turn can be undone at once with Edit, Undo Agent Turn.', 'You can turn this off any time in Agents.'];
 
 export interface ConsentAnswer { allowed: boolean; once?: boolean }
@@ -156,7 +156,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
     isDockChord: (e) => mod(e) && !e.altKey && !e.shiftKey && (e.code === 'Backquote' || e.code === 'KeyJ') && !(host.layerOpen() && !inDock(e)),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => mod(e) && e.shiftKey && !e.altKey && (e.code === 'Backquote' || e.code === 'KeyP'),
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
     classes: { iconButton: 'fd-tt-btn', button: 'fd-btn fd-btn-sm', primaryButton: 'fd-btn-primary', input: 'fd-input', select: 'fd-input', note: 'fd-note' },
     t: (_key, english) => t(english.replace(/\{(app|noun|start)\}/g, (_m, name: 'app' | 'noun' | 'start') => words[name])),
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -195,12 +195,13 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
       let said: Partial<Record<DockProgram | OwnKind, { installed?: unknown; version?: unknown; install?: unknown; signedIn?: unknown; said?: unknown }>>;
       try { said = await call('/api/agent/status'); } catch { return null; }
       const out: DockAgentStatus<OwnKind> = {};
-      for (const kind of ['claude', 'codex', 'cursor', 'antigravity'] as const) {
+      for (const kind of ['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const) {
         const s = said[kind];
         if (s) out[kind] = { installed: s.installed === true, version: text(s.version) || null, install: text(s.install), signedIn: typeof s.signedIn === 'boolean' ? s.signedIn : null, ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}) };
       }
       return out;
     },
+    install: async (kind, o) => record(await call<EngineTerminal>('/api/agents/install', 'POST', { kind, cols: o.cols, rows: o.rows })),
     chat: { pane: (node) => host.chatPane(node), ask: 'line' },
     consent: { subscribe: (add, withdraw) => outsideAgents.subscribe(add, withdraw), answer: (id, choice) => outsideAgents.answer(id, choice) },
     storedChoice: {

@@ -21,7 +21,7 @@
 .fd-group-body { padding: 8px 10px 10px; }
 .fd-group-body[hidden], .fd-group-page[hidden] { display: none; }
 .fd-group.is-tab-target > .fd-group-head { box-shadow: inset 0 0 0 2px var(--accent-color); }
-.fd-group.is-tab-target > .fd-group-head::after { content: 'Add as tab'; position: absolute; right: 44px; top: 50%; padding: 2px 8px; border-radius: var(--radius); background: var(--accent-color); color: var(--text-on-accent); font-size: var(--fd-11); font-weight: 600; transform: translateY(-50%); }
+.fd-group.is-tab-target > .fd-group-head::after { content: 'Add as tab'; position: absolute; right: 44px; top: 50%; padding: 2px 8px; border-radius: var(--radius); background: var(--accent-color); color: var(--accent-contrast); font-size: var(--fd-11); font-weight: 600; transform: translateY(-50%); }
 .fd-group.is-tab-full > .fd-group-head { box-shadow: inset 0 0 0 2px var(--text-muted); }
 .fd-group.is-tab-full > .fd-group-head::after { content: 'Full: 7 tabs'; position: absolute; right: 44px; top: 50%; padding: 2px 8px; border-radius: var(--radius); background: var(--surface-raised); color: var(--text-secondary); font-size: var(--fd-11); font-weight: 600; transform: translateY(-50%); }
 .fd-tab-ghost { position: fixed; top: 0; left: 0; z-index: var(--z-context); padding: 5px 12px; border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--text-primary); font-size: var(--fd-13); pointer-events: none; box-shadow: var(--glass-shadow); }
@@ -142,7 +142,7 @@
 .fd-group.is-dragging { opacity: 0.55; }
 .fd-panel-marker { position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-raised); height: 4px; border-radius: 2px; background: var(--accent-color); box-shadow: 0 0 12px var(--accent-color); pointer-events: none; will-change: transform; }
 .fd-panel-marker[hidden] { display: none; }
-.fd-panel-marker::after { content: attr(data-label); position: absolute; right: 8px; top: -9px; padding: 2px 8px; border-radius: var(--radius); background: var(--accent-color); color: var(--text-on-accent); font-size: var(--fd-11); font-weight: 600; white-space: nowrap; }
+.fd-panel-marker::after { content: attr(data-label); position: absolute; right: 8px; top: -9px; padding: 2px 8px; border-radius: var(--radius); background: var(--accent-color); color: var(--accent-contrast); font-size: var(--fd-11); font-weight: 600; white-space: nowrap; }
 .fd-panel-marker.is-top::after { top: 8px; }
 .fd-panel-ghost { position: fixed; top: 0; left: 0; z-index: var(--z-context); padding: 6px 12px; border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--text-primary); font-size: var(--fd-13); font-weight: 600; pointer-events: none; box-shadow: var(--glass-shadow); will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .fd-panel-marker { box-shadow: none; } }

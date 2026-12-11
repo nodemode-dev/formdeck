@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOOKUP = os.path.join(ROOT, "backend", "app", "services", "agent_lookup.py")
@@ -14,6 +15,14 @@ LOOKUP = os.path.join(ROOT, "backend", "app", "services", "agent_lookup.py")
 def config() -> str:
     server = {"type": "stdio", "command": sys.executable, "args": [os.path.join(ROOT, "setup", "mcp_stdio.py")]}
     return json.dumps({"mcpServers": {"formdeck": server}})
+
+
+def config_file() -> str:
+    fd, path = tempfile.mkstemp(prefix="formdeck-mcp-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(config())
+    os.chmod(path, 0o600)
+    return path
 
 
 def lookup():
@@ -34,13 +43,20 @@ def main(argv: list[str]) -> int:
         print(config())
         return 0
     env = finder.child_env(found.path)
-    command = [found.path, "--mcp-config", config(), "--allowedTools", "mcp__formdeck", *argv]
+    settings = config_file()
     try:
-        command = finder.start_argv(command, env) if finder.windows() else command
-    except finder.CommandLineRefused as exc:
-        print(f"[formdeck] {exc}", file=sys.stderr)
-        return 1
-    return subprocess.call(command, env=env)
+        command = [found.path, "--mcp-config", settings, "--allowedTools", "mcp__formdeck", *argv]
+        try:
+            command = finder.start_argv(command, env) if finder.windows() else command
+        except finder.CommandLineRefused as exc:
+            print(f"[formdeck] {exc}", file=sys.stderr)
+            return 1
+        return subprocess.call(command, env=env)
+    finally:
+        try:
+            os.unlink(settings)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":

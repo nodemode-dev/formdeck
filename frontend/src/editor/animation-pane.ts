@@ -592,7 +592,7 @@ export class AnimationPane {
       };
       css = `${ids.map(sel).join(',')}{position:absolute;left:${px(3)};top:${px(3)};min-width:${px(16)};height:${px(16)};padding:0 ${px(4)};box-sizing:border-box;border-radius:${px(3)};background:var(--surface-raised);box-shadow:0 0 0 ${px(1)} var(--line-3);color:var(--text-primary);font:600 ${px(10)}/${px(16)} var(--font-ui);text-align:center;white-space:nowrap;pointer-events:none}`
         + ids.map((id) => `${sel(id)}{content:"${(by.get(id) ?? []).join(' ')}"${outside(id) ? `;left:auto;top:0;right:calc(100% + ${px(4)})` : ''}}`).join('')
-        + (picked && by.has(picked) ? `${sel(picked)}{background:var(--accent-color);box-shadow:none;color:var(--text-on-accent)}` : '');
+        + (picked && by.has(picked) ? `${sel(picked)}{background:var(--accent-color);box-shadow:none;color:var(--accent-contrast)}` : '');
     }
     if (this.sheet.textContent !== css) this.sheet.textContent = css;
   }

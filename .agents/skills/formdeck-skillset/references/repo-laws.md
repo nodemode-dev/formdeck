@@ -80,7 +80,7 @@ Agents can copy a deck before a risky restyle. The tool clones the session,
 gives it a new id and opens it in the window. HASHOUT backend 10.
 ```
 
-Types: feat, fix, perf, refactor, style, docs, build, chore. Scopes follow the subsystem (engine, ops, live, format, compiler, intake, templates, pptx, render, editor, ui, present, import, mcp, desktop, setup). The version bump is its own last commit (for example `chore(release): bump to 0.2.1 (0.2.1)`) and changes every version location together: `frontend/package.json` and `package-lock.json`, `frontend/src/version.ts`, `backend/app/__init__.py`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, the README version line and the `_vX.Y.Z` headers of both HASHOUT logs. Patch for fixes, minor for features, major for format breaks.
+Types: feat, fix, perf, refactor, style, docs, build, chore. Scopes follow the subsystem (engine, ops, live, format, compiler, intake, templates, pptx, render, editor, ui, present, import, mcp, desktop, setup). The version bump is its own last commit (for example `chore(release): bump to 0.2.1 (0.2.1)`) and changes every version location together: `frontend/package.json` and `package-lock.json`, `frontend/src/version.ts`, `backend/app/__init__.py`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, the README version badge and its `Status: Live - vX.Y.Z` badge, and the `_vX.Y.Z` headers of both HASHOUT logs. Patch for fixes, minor for features, major for format breaks.
 
 ## Declined for patent risk
 

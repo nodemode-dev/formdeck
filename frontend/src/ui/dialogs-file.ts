@@ -21,6 +21,8 @@ import { icon } from './icons';
 import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
+import { entryStatus, setEntry } from './desktop-entry';
+import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
 
@@ -512,7 +514,7 @@ class IntakeDialog extends Dialog {
     this.handoff = el(`<div class="fd-intake-handoff" hidden>
 <div class="fd-intake-handoff-head"><span class="fd-intake-handoff-icon">${icon('agent', 20)}</span><div><div class="fd-intake-handoff-title">Your material is ready for an agent</div><div class="fd-note fd-intake-handoff-sub"></div></div></div>
 <div class="fd-dlg-code"><div class="fd-dlg-code-head"><span class="fd-dlg-code-title">Prompt</span>${copyBtn('')}</div><pre class="fd-dlg-code-text fd-intake-prompt"></pre></div>
-<ol class="fd-dlg-steps"><li>Open Claude Code, Codex, Cursor or Antigravity with the formdeck MCP server connected.</li><li>Paste the prompt. The agent reads your material, writes a slide script and builds the deck in your template.</li><li>Watch the slides land here as it works. Edit &gt; Undo Agent Turn takes back a whole turn.</li></ol>
+<ol class="fd-dlg-steps"><li>Open Claude Code, Codex, Cursor, Antigravity or Grok with the formdeck MCP server connected.</li><li>Paste the prompt. The agent reads your material, writes a slide script and builds the deck in your template.</li><li>Watch the slides land here as it works. Edit &gt; Undo Agent Turn takes back a whole turn.</li></ol>
 <button class="fd-dlg-link" type="button" data-agents>${icon('link2', 14)}<span>Connect an agent to formdeck</span></button>
 </div>`);
     this.body.append(this.form, this.handoff);
@@ -1821,7 +1823,7 @@ interface AgentHooks { agentsAllowed: () => boolean; setAgents: (on: boolean) =>
 const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins', 'Agents'];
 const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins', Agents: 'agentDock' };
 const RAIL_KEY = 'formdeck.prefsRailCollapsed';
-const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
+const ACCENTS = ['#c8ee4f', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
 
 class PreferencesDialog extends Dialog {
   private h: AgentHooks | null = null;
@@ -1836,6 +1838,7 @@ class PreferencesDialog extends Dialog {
   private readonly size: HTMLSelectElement;
   private readonly fonts: HTMLSelectElement[];
   private readonly autosave: HTMLInputElement;
+  private readonly entry: HTMLInputElement;
   private readonly agents: HTMLInputElement;
   private readonly posterSecond: HTMLInputElement;
   private readonly ideasPref: HTMLInputElement;
@@ -1861,12 +1864,15 @@ class PreferencesDialog extends Dialog {
     const run = (id: string, label: string): string => `<div class="fd-field fd-prefs-run" data-row="${id}"><span>${label}</span><button class="fd-btn fd-btn-ghost" type="button" data-run="${id}">Open...</button></div>`;
     const body: Record<string, string> = {
       General: grp('Saving', check('data-f="autosave"', 'Save to the library as you work'))
+        + `<section class="fd-prefs-group fd-prefs-entry" hidden><h3 class="fd-prefs-label">Applications Menu</h3>${check('data-entry', 'Add to the applications menu (AppImage)')}${nt('On, FormDeck keeps an entry with its icon in your desktop\'s applications menu that opens this AppImage, and moves it with the file. Off removes the entry.')}</section>`
         + grp('Reset', `<div class="fd-field fd-prefs-run"><span>Every preference kept in this window, the ribbon and toolbar arrangement included, goes back to how formdeck comes. Decks and the library are kept.</span><button class="fd-btn fd-btn-danger" type="button" data-reset>Reset All Preferences...</button></div>`),
       Interface: grp('Theme', `<div class="fd-field is-top"><span>Theme</span><div><div class="nm-theme-grid fd-dlg-themes">${themeSwatchesHtml(c.theme, c.accentColor)}</div><div class="fd-note fd-dlg-theme-name"></div></div></div>
 <div class="fd-field"><span>Accent</span><div class="fd-dlg-accents">${ACCENTS.map((a) => `<button class="fd-swatch" type="button" data-accent="${a}" style="--swatch:${a}" aria-label="Accent ${a}" title="${a}"></button>`).join('')}<label class="fd-dlg-color" title="Custom accent">${icon('palette', 14)}<input type="color" aria-label="Custom accent colour"></label></div></div>`
         + nt('Theme and accent are shared with the other Form apps on this device.'))
         + grp('Language and Density', `<label class="fd-field"><span>Language</span><select class="fd-input fd-dlg-pref-lang" aria-label="Language" translate="no">${LANGUAGES.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></label>
-<div class="fd-field"><span>Density</span><div class="fd-seg is-quiet" data-seg="density"><button type="button" data-v="compact">Compact</button><button type="button" data-v="standard">Standard</button><button type="button" data-v="comfortable">Comfortable</button></div></div>`),
+<div class="fd-field"><span>Density</span><div class="fd-seg is-quiet" data-seg="density"><button type="button" data-v="compact">Compact</button><button type="button" data-v="standard">Standard</button><button type="button" data-v="comfortable">Comfortable</button></div></div>`)
+        + grp('Interface Size', `<div class="fd-field"><span>Size</span><div class="fd-seg is-quiet" data-seg="uiscale">${UI_SCALE_PRESETS.map((p) => `<button type="button" data-v="${p}">${Math.round(p * 100)}%</button>`).join('')}</div></div>
+<label class="fd-field"><span>Custom</span><span class="fd-dlg-scale-row"><input class="fd-input fd-dlg-scale" type="number" min="50" max="200" step="5" inputmode="numeric" aria-label="Interface size in percent"><span>%</span></span></label>` + nt('From 50% to 200%. Also View, Interface Size. Every FormDeck window on this computer takes the same size.')),
       Tools: grp('Ribbon and Toolbars', run('ribbon-customize', 'Customize the Ribbon') + run('qat-customize', 'Customize Quick Access Toolbar') + run('shortcuts', 'Keyboard Shortcuts')
         + check('data-cmdtoggle="ribbon-compact"', 'Icons-only ribbon') + check('data-cmdtoggle="ribbon-simplified"', 'Simplified ribbon') + check('data-cmdtoggle="menus-in-window"', 'Menus in the window')
         + nt('The ribbon tabs, their groups and buttons, the Quick Access Toolbar and the keyboard shortcuts are kept on this device. Menus in the window applies to the macOS desktop app, whose menus otherwise sit in the system menu bar.')),
@@ -1881,7 +1887,7 @@ class PreferencesDialog extends Dialog {
         + nt('On, every video added to a slide gets its second frame as its poster frame, so the picture does not jump when it starts to play (a clip\'s first frame is often black or a fade). Off, added videos keep the first frame. Poster Frame on the Video Playback tab still sets any frame.'))
         + grp('Video Player', check('data-cmdtoggle="media-controls-editor"', 'Video player in the editor')
         + nt('On, a video\'s own play, pause and seek controls work on the slide and the video cannot be moved; the Video Playback tab stays open. Double-click a video to turn the player off; Shift and double-click a video to turn it on.')),
-      Plugins: grp('Outside Agents', check('data-f="agents"', 'Let Claude Code, Codex, Cursor and Antigravity read and edit decks'))
+      Plugins: grp('Outside Agents', check('data-f="agents"', 'Let Claude Code, Codex, Cursor, Antigravity and Grok read and edit decks'))
         + grp('Layout Ideas', check('data-f="agentLayoutIdeas"', 'Agent layout ideas')
         + `<div class="fd-field"><span>Agent</span><span class="fd-note fd-dlg-ideas-status"></span></div>`
         + nt("On, Crafter Ideas sends this slide's content (element kinds, text and sizes) and the names of the master's layouts to the agent you have connected, and shows the placements it returns. Off, nothing leaves formdeck and Crafter Ideas lists every layout of the master in order."))
@@ -1891,7 +1897,8 @@ class PreferencesDialog extends Dialog {
 <label class="fd-field"><span>First message</span><input class="fd-input" type="text" spellcheck="false" data-c="firstMessage" placeholder="Sent when Claude Code opens in the terminal, if set"></label>`)
         + grp('Other Agent Programs', `<label class="fd-field"><span translate="no">Codex</span><input class="fd-input" type="text" spellcheck="false" data-p="codexBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Cursor</span><input class="fd-input" type="text" spellcheck="false" data-p="cursorBin" placeholder="Found automatically; or the full path to the program"></label>
-<label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>`),
+<label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>
+<label class="fd-field"><span translate="no">Grok</span><input class="fd-input" type="text" spellcheck="false" data-p="grokBin" placeholder="Found automatically; or the full path to the program"></label>`),
       Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+\x60')}.`)),
     };
     const box = el('<div class="fd-prefs-pages"></div>');
@@ -1964,6 +1971,8 @@ class PreferencesDialog extends Dialog {
     this.author = q<HTMLInputElement>(box, '.fd-dlg-pref-author');
     this.units = q(box, '[data-seg="units"]');
     this.autosave = q<HTMLInputElement>(box, '[data-f="autosave"]');
+    this.entry = q<HTMLInputElement>(box, '[data-entry]');
+    this.entry.addEventListener('change', () => void setEntry(this.entry.checked));
     this.agents = q<HTMLInputElement>(box, '[data-f="agents"]');
     for (const b of Array.from(this.themes.querySelectorAll<HTMLElement>('[data-theme-id]'))) { b.setAttribute('type', 'button'); b.setAttribute('aria-label', b.title); }
     this.button('Done', 'primary', () => this.close());
@@ -1999,6 +2008,20 @@ class PreferencesDialog extends Dialog {
     const density = q(box, '[data-seg="density"]');
     segSet(density, readDensity());
     segOn(density, (v) => { const d: Density = v === 'compact' || v === 'comfortable' ? v : 'standard'; applyDensity(d); segSet(density, d); });
+    this.scaleSeg = q(box, '[data-seg="uiscale"]');
+    this.scaleInput = q<HTMLInputElement>(box, '.fd-dlg-scale');
+    segOn(this.scaleSeg, (v) => void setScale(Number(v)));
+    this.scaleInput.addEventListener('change', () => { const pct = Number(this.scaleInput.value); if (Number.isFinite(pct) && pct > 0) void setScale(pct / 100); else this.syncScale(readScale()); });
+    document.addEventListener(UI_SCALE_EVENT, (e) => this.syncScale((e as CustomEvent<{ scale: number }>).detail.scale));
+    this.syncScale(readScale());
+  }
+
+  private scaleSeg!: HTMLElement;
+  private scaleInput!: HTMLInputElement;
+
+  private syncScale(scale: number): void {
+    segSet(this.scaleSeg, String(scale));
+    setValue(this.scaleInput, String(Math.round(scale * 100)));
   }
 
   private persist(patch: Settings): void {
@@ -2139,6 +2162,9 @@ class PreferencesDialog extends Dialog {
     this.h = h;
     this.syncLook();
     this.syncTools();
+    const entry = entryStatus();
+    setHidden(this.entry.closest<HTMLElement>('.fd-prefs-entry') ?? this.entry, !entry?.appimage);
+    setChecked(this.entry, entry?.enabled === true);
     setChecked(this.agents, h.agentsAllowed());
     this.showSection(section && this.sections.has(section) ? section : this.current || PREF_ORDER[0]);
     syncModelRow(this.pagesEl.querySelector<HTMLElement>('.fd-rbg-host'));
@@ -2310,7 +2336,7 @@ class HelpDialog extends Dialog {
 <li><strong>Start from your material.</strong> Drop notes, documents, pictures or an old deck (.pptx or .odp) on Home and formdeck drafts the slides in your template.</li>
 <li><strong>Pick a template.</strong> Change it any time with Slide &gt; Apply Template. Your content follows.</li>
 <li><strong>Edit on the slide.</strong> Double-click to type, drop pictures anywhere, and use the panel on the right for layout, colours and review status.</li>
-<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor or Antigravity from Review &gt; Agents. It edits the same deck live and every turn undoes as one step. The terminal dock opens on Claude Code, and the Follow agent switch in the status bar takes the window to the slide the agent is working on.</li>
+<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor, Antigravity or Grok from Review &gt; Agents. It edits the same deck live and every turn undoes as one step. The terminal dock opens on Claude Code, and the Follow agent switch in the status bar takes the window to the slide the agent is working on.</li>
 <li><strong>Present and share.</strong> Present from the title bar, export .pptx for PowerPoint, Keynote and Google Slides, .odp for LibreOffice Impress, or PDF and pictures.</li>
 </ol></section>
 <section class="fd-dlg-section"><div class="fd-dlg-section-title">Learn more</div>

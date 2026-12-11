@@ -34,6 +34,7 @@ CHANGING_TOOL = ("set_text", {"deck": "d_00000000", "slide": 1, "element": "titl
 INAPP_HEADER = "x-formdeck-inapp"
 VERSION_SITES = [
     ("README.md", r'^  <img alt="version ([^"]+)"'),
+    ("README.md", r'^  <img alt="Status: Live - v([^"]+)"'),
     ("backend/app/__init__.py", r'^__version__ = "([^"]+)"'),
     ("frontend/package.json", r'^  "version": "([^"]+)"'),
     ("frontend/src/version.ts", r"^export const VERSION = '([^']+)'"),
@@ -154,7 +155,7 @@ def repo_versions():
     for rel, pattern in VERSION_SITES:
         text = (REPO / rel).read_text(encoding="utf-8")
         match = re.search(pattern, text, re.MULTILINE)
-        found[rel] = match.group(1) if match else None
+        found[rel if rel not in found else f"{rel} {pattern}"] = match.group(1) if match else None
     return found
 
 

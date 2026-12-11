@@ -25,7 +25,7 @@ USAGE = """usage: ./formdeck i18n check | scan [--write] | export LANG FILE.csv 
 NOT_TEXT = {
     "), s.getPropertyValue(", ": still ? '' :",
     "Separator", "Services", "Quit", "Minimize", "Maximize", "Fullscreen", "Plus",
-    "Antigravity", "Apache License 2.0", "Apache-2.0", "Copyright 2026 NodeAgentc, Inc. ·",
+    "Antigravity", "Grok", "Apache License 2.0", "Apache-2.0", "Copyright 2026 NodeAgentc, Inc. ·",
     "Copyright 2026 NodeAgentc, Inc. Apache-2.0", "by nodemode.ai",
     "Worlds Beyond", "Why We Keep Going Back", "Mill Street Roastery",
     # 0.49.0: model and colour scheme names are product names, not sentences.
@@ -54,6 +54,14 @@ NOT_TEXT = {
     "Seconds between steps, 1 to 600. Default 5.",
     "Auto-advance is on, every {0} seconds.",
     "Auto-advance is off.",
+    # 0.50.0: the Install commands' hint, read only by agents choosing a command.
+    "Use when {0} is not on this computer and its maker's install command should run in a dock tab.",
+    "Use when the whole interface, menus and panels included, should be larger.",
+    "Use when the whole interface, menus and panels included, should be smaller.",
+    "Use when the interface should go back to 100%.",
+    # 0.50.0: the family's theme name FORM-DARK is a name, and the light themes' shadows are CSS.
+    "FORM-DARK", "0 5px 14px rgba(60,60,50,0.14)", "0 5px 14px rgba(50,65,85,0.15)",
+    "0 5px 14px rgba(55,75,50,0.15)", "0 5px 14px rgba(95,60,70,0.15)",
     # 0.49.0: tooltips that carry a literal shortcut or Esc suffix; the runtime strips the suffix and
     # translates the keyed text (parts 48, 51, 52, 59), as it does for every shortcut tooltip.
     "Follow agent: go to the slide the agent is working on as it moves (Alt+Shift+F)",

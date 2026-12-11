@@ -34,7 +34,7 @@ LINE = "formdeck-window-key: "
 CLAIM_LINE = "formdeck window: open "
 REFUSED = "Only the formdeck window can do this"
 AGENT_REFUSED = ("formdeck's MCP server needs its agent key. Connect through formdeck's stdio bridge (./formdeck mcp), "
-                 "or run ./formdeck agents install to set up Claude Code, Codex, Cursor and Antigravity.")
+                 "or run ./formdeck agents install to set up Claude Code, Codex, Cursor, Antigravity and Grok.")
 CLAIM_CLOSED = ("This engine hands its window key only to the window it opened. Open formdeck (the app, or the address "
                 "./formdeck printed in its terminal).")
 TICKET_LIFE = 30.0

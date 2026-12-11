@@ -8,12 +8,12 @@
   with an MCP server so an agent can draft a deck from your material. Local-first, no account.</p>
 
 <p align="center">
-  <img alt="version 0.49.0" src="https://img.shields.io/badge/version-0.49.0-eef0f4?style=flat-square">
+  <img alt="version 0.50.0" src="https://img.shields.io/badge/version-0.50.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: released" src="https://img.shields.io/badge/status-released-d69e2e?style=flat-square">
+  <img alt="Status: Live - v0.50.0" src="https://img.shields.io/badge/status-Live%20--%20v0.50.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -83,20 +83,20 @@
   </tr>
 </table>
 
-Interface languages: English and 25 more, from Spanish and French to Japanese and Korean (Preferences > Appearance).
+Interface languages: English and 25 more, from Spanish and French to Japanese and Korean (Preferences > Interface). The same page has the Form family's 26 themes (FORM-DARK first, six of them light), the accent colour and the interface size from 50 to 200%.
 
 ## Built for agents
 
 34 MCP tools drive the same engine as the window: ingest, draft, build, render, lint and edit.
 
 ```sh
-./formdeck agents install    # writes .mcp.json, .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
+./formdeck agents install    # writes .mcp.json (Claude Code and Grok), .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
 ./formdeck build-deck notes.md shots/ --template aurora --out update.pptx   # a deck without opening the window
 ./formdeck cli list          # the editor's command catalogue; run needs the window open and counts as an outside agent (it asks there)
-./formdeck mcp               # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
+./formdeck mcp               # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
 ```
 
-The agent dock opens on Claude Code by default (a shell with the install command when Claude Code is not installed) and has its own button at the top right, beside the gear, and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
+The agent dock holds Claude Code, Codex, Cursor, Antigravity and Grok, with an Install button that runs the maker's own installer in a dock tab for any of them that is missing. It opens on Claude Code by default (a shell with the install command when Claude Code is not installed) and has its own button at the top right, beside the gear, and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
 
@@ -110,7 +110,7 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 - **Window:** vanilla TypeScript and Vite, with an inline-SVG icon set and no UI framework.
 - **Desktop:** a Tauri 2 shell around the same window, with the engine frozen as a sidecar.
 - **Format:** `.fdec` is a package around `deck.json`, documented in [`docs/FORMAT.md`](docs/FORMAT.md).
-- **Size, in lines:** about 48,200 of TypeScript, 3,000 of CSS, 27,600 of Python, 800 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
+- **Size, in lines:** about 48,600 of TypeScript, 3,100 of CSS, 28,600 of Python, 1,100 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
 - **Tested:** pytest suites in `backend/tests` and a browser window test in `frontend/tests`.
 
 ## Download
@@ -141,7 +141,7 @@ cd formdeck
 `./formdeck desktop dev` opens the desktop window instead. On Windows use `formdeck.bat install` and `formdeck.bat`. The engine listens on `127.0.0.1:8197` (MCP at `/mcp`); `FORMDECK_DATA_DIR` moves the data folder from `~/formdeck`.
 
 > [!IMPORTANT]
-> **Status:** released. FormDeck is built and bundled for macOS, Windows and Linux and has been tested on all three. Sharing beyond your network needs a relay you run yourself, the 25 translations are machine made and not yet reviewed, and a phone or tablet cannot reach the engine yet. See [`docs/PARITY.md`](docs/PARITY.md).
+> **Status:** live. FormDeck is built and released for macOS, Windows and Linux. Sharing beyond your network needs a relay you run yourself, the 25 translations are machine made and not yet reviewed, and a phone or tablet cannot reach the engine yet. See [`docs/PARITY.md`](docs/PARITY.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md). Report security issues privately as [`SECURITY.md`](SECURITY.md) describes.
 
