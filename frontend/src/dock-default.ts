@@ -47,19 +47,19 @@ function migrated(engine: DockAdapter<OwnKind>): DockAdapter<OwnKind> {
 }
 
 export class FormdeckDock extends Dock<OwnKind> {
-  private installed: boolean | null = null;
+  private claudeFound: boolean | null = null;
   private plain = false;
 
   constructor(private readonly engine: DockAdapter<OwnKind>) { super(migrated(engine)); }
 
   private async probe(): Promise<boolean | null> {
     const said = await this.engine.agentStatus().catch(() => null);
-    this.installed = said?.claude ? said.claude.installed : null;
-    return this.installed;
+    this.claudeFound = said?.claude ? said.claude.installed : null;
+    return this.claudeFound;
   }
 
   private async land(): Promise<void> {
-    const installed = this.installed === true ? true : await this.probe();
+    const installed = this.claudeFound === true ? true : await this.probe();
     if (installed !== false) { markFallback(false); await this.show('claude'); return; }
     markFallback(true);
     await this.show('shell');
