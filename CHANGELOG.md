@@ -2,6 +2,12 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
+## 0.50.0 · unreleased
+
+### Fixed
+
+- Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMDECK_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+
 ## 0.49.0 · 2026-12-02
 
 Copy a slide as a picture, remove a picture's background on your own computer, set a slide background with opacity in one or two clicks, and let the editor follow your agent from slide to slide.
