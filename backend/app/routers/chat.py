@@ -47,10 +47,12 @@ async def ideas_ask(body: dict) -> dict:
 @router.put("/key")
 def put_key(body: dict) -> dict:
     provider = str(body.get("provider") or "")
+    if provider not in keys.LEGACY_PROVIDERS:
+        raise HTTPException(400, "Keys are stored for anthropic and openai only.")
     try:
         keys.put(provider, str(body.get("key") or ""))
-    except KeyError:
-        raise HTTPException(400, "Keys are stored for anthropic and openai only.")
+    except keys.KeyStoreError as exc:
+        raise HTTPException(409, str(exc))
     return keys.status()
 
 

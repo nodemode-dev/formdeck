@@ -111,6 +111,14 @@ def is_desktop() -> bool:
     return env("DESKTOP") == "1"
 
 
+def on_android() -> bool:
+    return env("PLATFORM") == "android"
+
+
+def not_on_android(what: str, instead: str = "") -> str:
+    return f"{what} is not available in formdeck for Android." + (f" {instead}" if instead else "")
+
+
 def cors_origins() -> list[str]:
     raw = env("CORS_ORIGINS")
     if raw:
