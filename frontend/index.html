@@ -75,6 +75,11 @@
   var bar = window.__FORMDECK_TITLEBAR, mac = '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
   if (bar === 'own' || bar === 'desktop' || bar === 'mac') root.classList.add('tb-' + bar);
   if (mac || bar === 'mac') root.classList.add('has-native-menus');
+  var form = window.__FORM_PLATFORM__;
+  if (form && form.os === 'android') {
+    root.setAttribute('data-platform', 'android');
+    root.setAttribute('data-form', form.form === 'desktop' || form.form === 'tablet' ? form.form : 'phone');
+  }
   for (i = 0; i < NAMES.length; i++) root.style.setProperty(NAMES[i], p[i]);
   root.style.setProperty('--bg-node', p[10] || p[1]);
   root.style.setProperty('--shadow-lg', LIGHT[theme] ? '0 4px 14px rgba(96, 90, 70, 0.16)' : '0 8px 32px rgba(0, 0, 0, 0.5)');

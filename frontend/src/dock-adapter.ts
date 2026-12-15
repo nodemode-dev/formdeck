@@ -1,7 +1,10 @@
 import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockOwnChat, DockProgram, DockState, DockStore, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
 import { t } from './i18n';
+import { onAndroid } from './io/android';
 import { streamTicket, windowKey } from './io/window-key';
 import { isMac } from './ui/dom';
+import { icon } from './ui/icons';
+import { mountTermux, TERMUX } from './ui/termux';
 
 export const DOCK_KEY = 'formdeck.dock';
 export const DOCK_OLD_KEYS = ['formdeck_dock_side', 'formdeck_dock_h', 'formdeck_dock_w'];
@@ -157,7 +160,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
     isDockChord: (e) => mod(e) && !e.altKey && !e.shiftKey && (e.code === 'Backquote' || e.code === 'KeyJ') && !(host.layerOpen() && !inDock(e)),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => mod(e) && e.shiftKey && !e.altKey && (e.code === 'Backquote' || e.code === 'KeyP'),
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'] }),
+    tabs: () => (onAndroid() ? { builtin: ['chat'], own: [{ id: TERMUX.id, label: TERMUX.label, icon: icon('terminal', 13), mount: (node: HTMLElement) => mountTermux(node) }] } : { builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'] }),
     classes: { iconButton: 'fd-tt-btn', button: 'fd-btn fd-btn-sm', primaryButton: 'fd-btn-primary', input: 'fd-input', select: 'fd-input', note: 'fd-note' },
     t: (key, english) => LABELS[key] ?? t(english.replace(/\{(app|noun|start)\}/g, (_m, name: 'app' | 'noun' | 'start') => words[name])),
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -173,7 +176,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
         return err.status === 502 || err.status === 503 || err.status === 504 ? 'unreachable' : null;
       },
     },
-    firstRun: () => host.firstRun(),
+    firstRun: () => !onAndroid() && host.firstRun(),
     terminal: {
       list: async () => (await call<{ terminals: EngineTerminal[] }>('/api/terminal')).terminals.map(record),
       open: async (kind, o) => {

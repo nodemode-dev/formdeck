@@ -23,6 +23,7 @@ import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, the
 import { dismissToast, pushToast, toast } from './toast';
 import { entryStatus, setEntry } from './desktop-entry';
 import { titlebarState, useDesktopTitlebar } from './titlebar';
+import { onAndroid, saveOnDevice } from '../io/android';
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
@@ -871,6 +872,7 @@ const isMotion = (f: ExportFormat): f is 'video' | 'gif' => f === 'video' || f =
 const isOutline = (f: ExportFormat): f is 'txt' | 'rtf' => f === 'txt' || f === 'rtf';
 
 function saveBlob(blob: Blob, name: string): void {
+  if (onAndroid()) { void saveOnDevice(blob, name).catch((e) => toast(`Could not save the file: ${errText(e)}`, 'error')); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
