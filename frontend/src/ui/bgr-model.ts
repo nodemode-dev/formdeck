@@ -1,3 +1,4 @@
+import { onAndroid } from '../io/android';
 import { guest } from '../io/guest';
 import { Dialog } from './dialogs';
 import { el, q, setClass, setDisabled, setHidden, setStyleVar, setText, setTitle } from './dom';
@@ -49,7 +50,9 @@ export const bgrModel = {
   status: (): Promise<ModelStatus> => request<ModelStatus>('/model'),
   install: (): Promise<ModelStatus> => request<ModelStatus>('/model', json('POST', {})),
   remove: (): Promise<ModelStatus> => request<ModelStatus>('/model', { method: 'DELETE' }),
-  cut: (media: string, signal: AbortSignal): Promise<{ media: CutMedia; coverage?: number }> => request<{ media: CutMedia; coverage?: number }>('/remove', json('POST', { media }, signal)),
+  cut: (media: string, signal: AbortSignal): Promise<{ media: CutMedia; coverage?: number }> => (onAndroid()
+    ? import('../editor/remove-bg-window').then((m) => m.cutInWindow(media, signal))
+    : request<{ media: CutMedia; coverage?: number }>('/remove', json('POST', { media }, signal))),
 };
 
 const listeners = new Set<(s: ModelStatus | null, err: BgrError | null) => void>();

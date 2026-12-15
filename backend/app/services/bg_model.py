@@ -18,7 +18,7 @@ SIZE = 175_997_641
 LICENSE = "Apache-2.0"
 CHUNK = 1 << 20
 HEADER = "X-Formdeck-Model"
-ANDROID = config.not_on_android("Remove Background", "Its model runtime has no Android build; pictures keep their backgrounds.")
+WINDOW = "On Android the window runs the background model; this engine route is not used there."
 
 _lock = threading.Lock()
 _cancel = threading.Event()
@@ -79,15 +79,13 @@ def status() -> dict:
         except OSError:
             received = 0
     return {
-        "id": ID, "name": NAME, "installed": done, "runtime": runtime(), "downloading": busy,
+        "id": ID, "name": NAME, "installed": done, "runtime": runtime() or config.on_android(), "window": config.on_android(), "downloading": busy,
         "progress": round(received / SIZE, 4) if busy or received else None, "received": received, "size": SIZE,
-        "license": LICENSE, "sha256": SHA256, "error": ANDROID if config.on_android() else None if busy or done else _job["error"],
+        "license": LICENSE, "sha256": SHA256, "error": None if busy or done else _job["error"],
     }
 
 
 def start() -> dict:
-    if config.on_android():
-        return status()
     with _lock:
         if not downloading() and not installed():
             _cancel.clear()

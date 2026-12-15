@@ -48,6 +48,7 @@
     "dictionary-es": "4.0.0",
     "dictionary-fr": "3.0.0",
     "nspell": "2.1.5",
+    "onnxruntime-web": "1.31.1",
     "temml": "0.14.0",
     "three": "0.180.0"
   },
