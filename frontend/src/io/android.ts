@@ -40,6 +40,12 @@ export function watchPlatform(): void {
   });
 }
 
+export function saveBase64OnDevice(name: string, mime: string, base64: string): Promise<string> {
+  const b = bridge();
+  if (!b) return Promise.resolve('');
+  return ask((t) => b.saveData(t, name, mime, base64));
+}
+
 export async function saveOnDevice(blob: Blob, name: string): Promise<string> {
   const b = bridge();
   if (!b) return '';

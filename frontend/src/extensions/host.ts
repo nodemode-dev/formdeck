@@ -5,6 +5,7 @@ import type { Op } from '../engine/ops';
 import { frameOf, chain, plainText } from '../engine/resolve';
 import type { Editor } from '../editor/editor';
 import { closeAddinPane, onAddinPaneOpen } from '../editor/addins';
+import { onAndroid, saveBase64OnDevice } from '../io/android';
 import { guest } from '../io/guest';
 import type { Command, Commands } from '../ui/commands';
 import { Dialog, promptName } from '../ui/dialogs';
@@ -654,6 +655,11 @@ export class FormdeckExtensions {
       const path = await save({ defaultPath: safe });
       if (!path) throw new HostError(ERR.CANCELLED, 'no place was chosen');
       return engine('/api/extensions/save', { path, data });
+    }
+    if (onAndroid()) {
+      const kept = await saveBase64OnDevice(safe, type || 'application/octet-stream', data);
+      if (!kept) throw new HostError(ERR.CANCELLED, 'no place was chosen');
+      return { saved: true, name: kept };
     }
     const blob = new Blob([bytesOf(data)], { type });
     const picker = (window as unknown as { showSaveFilePicker?: (o: { suggestedName: string }) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
