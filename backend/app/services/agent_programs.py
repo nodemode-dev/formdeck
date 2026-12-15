@@ -54,6 +54,11 @@ def status(fresh: bool = False) -> dict:
         out[kind] = agent_lookup.answer(found, program["install"], claude_code.otherwise(kind)) | {"signedIn": None, "install": program["install"], "title": program["title"]}
         if kind == "grok" and found.state != "runs":
             out[kind]["said"] = f"{out[kind].get('said') or ''} {GROK_PLAN}".strip()
+    if config.on_android():
+        for kind, value in out.items():
+            value.update(install="", said=claude_code.on_android(kind))
+        _cache["value"], _cache["at"] = out, time.time()
+        return out
     address = ollama_row().get("base_url") or ""
     if address and ollama_answers(address):
         out["ollama"]["server"] = address

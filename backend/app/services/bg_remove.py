@@ -3,6 +3,7 @@ import threading
 
 from PIL import Image, ImageChops, ImageOps
 
+from app.core import config
 from app.services import bg_model
 
 MAX_PIXELS = 64_000_000
@@ -45,6 +46,8 @@ def _first_line(exc: Exception) -> str:
 
 
 def session():
+    if config.on_android():
+        raise Unavailable(bg_model.ANDROID)
     if not bg_model.runtime():
         raise Unavailable("This engine cannot run the background model: the model runtime is not installed. Reinstall the engine (./formdeck install) to add it.")
     if not bg_model.installed():

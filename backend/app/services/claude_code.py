@@ -65,7 +65,14 @@ def child_env(path: str | None = None, extra: dict | None = None) -> dict:
     return env
 
 
+def on_android(kind: str) -> str:
+    title = agent_lookup.PROGRAMS[kind]["title"] if kind in agent_lookup.PROGRAMS else kind
+    return config.not_on_android(f"The {title} program", "Agents that run in Termux are in the agent dock's Termux tab.")
+
+
 def located(kind: str, fresh: bool = False) -> agent_lookup.Found:
+    if config.on_android():
+        return agent_lookup.Found(kind, agent_lookup.PROGRAMS[kind]["title"] if kind in agent_lookup.PROGRAMS else kind, error=on_android(kind))
     found = agent_lookup.find(kind, setting=setting(kind), override_vars=OVERRIDES.get(kind, ()), shell_timeout=SHELL_WAIT, fresh=fresh)
     return agent_lookup.check(found, child_env(found.path), CHECK_WAIT, fresh)
 
@@ -76,6 +83,8 @@ def usable(kind: str) -> agent_lookup.Found:
 
 
 def said(found: agent_lookup.Found) -> str:
+    if config.on_android():
+        return on_android(found.program)
     return agent_lookup.sentence(found, agent_lookup.install(found.program), otherwise(found.program))
 
 
@@ -91,7 +100,7 @@ def info(fresh: bool = False) -> dict:
     if not fresh and _cache["value"] is not None and time.time() - _cache["at"] < 60:
         return _cache["value"]
     found = located("claude", fresh)
-    _cache["value"], _cache["at"] = agent_lookup.answer(found, agent_lookup.install("claude"), OTHERWISE), time.time()
+    _cache["value"], _cache["at"] = agent_lookup.answer(found, agent_lookup.install("claude"), OTHERWISE) | ({"said": on_android("claude")} if config.on_android() else {}), time.time()
     return _cache["value"]
 
 

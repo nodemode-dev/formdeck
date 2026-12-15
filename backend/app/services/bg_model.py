@@ -18,6 +18,7 @@ SIZE = 175_997_641
 LICENSE = "Apache-2.0"
 CHUNK = 1 << 20
 HEADER = "X-Formdeck-Model"
+ANDROID = config.not_on_android("Remove Background", "Its model runtime has no Android build; pictures keep their backgrounds.")
 
 _lock = threading.Lock()
 _cancel = threading.Event()
@@ -44,6 +45,8 @@ def _sidecar() -> Path:
 
 
 def runtime() -> bool:
+    if config.on_android():
+        return False
     try:
         return all(importlib.util.find_spec(m) is not None for m in ("onnxruntime", "numpy"))
     except (ImportError, ValueError):
@@ -78,11 +81,13 @@ def status() -> dict:
     return {
         "id": ID, "name": NAME, "installed": done, "runtime": runtime(), "downloading": busy,
         "progress": round(received / SIZE, 4) if busy or received else None, "received": received, "size": SIZE,
-        "license": LICENSE, "sha256": SHA256, "error": None if busy or done else _job["error"],
+        "license": LICENSE, "sha256": SHA256, "error": ANDROID if config.on_android() else None if busy or done else _job["error"],
     }
 
 
 def start() -> dict:
+    if config.on_android():
+        return status()
     with _lock:
         if not downloading() and not installed():
             _cancel.clear()

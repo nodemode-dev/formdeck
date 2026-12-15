@@ -165,7 +165,7 @@ class FirstUse {
       setDisabled(this.go, err?.fault === 'cannot-run');
       return;
     }
-    if (!s.runtime) { this.paint(null, new BgrError('cannot-run', RUNTIME_TEXT)); return; }
+    if (!s.runtime) { this.paint(null, new BgrError('cannot-run', s.error || RUNTIME_TEXT)); return; }
     paintBar(this.bar, s);
     if (s.installed && !s.downloading) {
       setText(this.line, 'Downloaded. Removing the background...');
@@ -226,7 +226,7 @@ export function mountModelRow(host: HTMLElement): () => void {
       return;
     }
     const name = s.name || 'U2-Net';
-    if (!s.runtime) setText(status, `${name}: cannot run here, the engine has no model runtime.`);
+    if (!s.runtime) setText(status, s.error || `${name}: cannot run here, the engine has no model runtime.`);
     else if (s.downloading) setText(status, `Downloading ${name}${pct(s)} of ${formatSize(s.size)}...`);
     else if (s.installed) setText(status, `${name} is installed (${formatSize(s.size)}). Remove Background works offline.`);
     else setText(status, s.error ? `${s.error}` : `Not installed. ${name} downloads once (${formatSize(s.size)}) the first time you remove a background, or now with Install.`);
