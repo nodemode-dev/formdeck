@@ -2,6 +2,42 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
+## 0.51.0 · 2026-12-15
+
+FormDeck for Android, language model providers in the chat panel, OpenCode and Ollama in the agent dock, and FormDeck's own title bar on Linux and Windows.
+
+### New
+
+- FormDeck for Android (Android 14 or newer, arm64): the same window and engine as the desktop app, the engine running inside the app. The desktop layout on a wide screen with a mouse, touch-sized controls on tablets, the phone layout below that, and the full menu row on every size, scrolling sideways when narrow. It opens .fdec decks and .pptx, .potx and .odp presentations shared from other apps, and saves exports and files from extensions through Android's save dialog.
+- Remove Background works on Android: the same model runs in the app's window, on the graphics chip where the device offers WebGPU and on the processor otherwise, and the cut-out is saved into the deck as on the desktop.
+- On Android, Claude Code, Codex, OpenCode and Grok Build run in Termux from the agent dock's Termux tab, which lists the ones Termux has, each with Start, or the two steps that let FormDeck start them.
+- Language model providers in the chat panel: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, and providers of your own with a name, address, key and model. Test connection lists the provider's models. OpenCode picks the right endpoint for each model.
+- OpenCode and Ollama in the agent dock and under View, Install Agent Program. OpenCode tabs are connected to FormDeck's tools; Ollama tabs run the model chosen for Ollama in the chat panel.
+- Linux and Windows: FormDeck draws its own title bar with the menus inside it, minimise, maximise or restore and close, and resizes from any edge. On Linux, Preferences, General, Title Bar uses the desktop's title bar instead, with the menus in a row under it.
+
+### Improved
+
+- Keys for language model providers are kept in the system keychain, or where there is none in an encrypted file readable only by you, with its key kept apart from it. They go only to their own provider, over https or to this computer.
+- Grok is shown as Grok Build everywhere, including the sentences that list the agents, in every language.
+- Translations for every new sentence in all 25 languages.
+
+### Changed
+
+- macOS: the menus are always in the system menu bar; Menus in the window is gone.
+- The chat panel's Anthropic, OpenAI-compatible and Ollama choices became one Language model provider choice.
+
+### Your settings
+
+- Your chat settings move into the provider list by themselves: the Anthropic model, an OpenAI-compatible address (a provider of your own when it is not OpenAI's) and the Ollama address, each with its key. Keys saved in plain text by earlier versions are sealed at the first start and the plain file is removed.
+- Ports are unchanged: the engine listens on 8197 and the browser window on 5197.
+
+### Known issues
+
+- On Android, terminal tabs and the desktop agent programs are not available, and agents cannot use the `remove_background` tool there (the window's Remove Background works); FormDeck says so where each is asked for.
+- The window now carries onnxruntime-web's 29 MB WebAssembly file on every platform; the desktop never loads it.
+- The Android app is built by FormCompiler and has not been tried on a device for this release.
+- Translations are machine quality and have not been reviewed by native speakers.
+
 ## 0.50.0 · 2026-12-11
 
 The Form family's suite release: Grok as a fifth agent, Install buttons for every agent, safer starts on Windows, the family's 26 themes, an interface size from 50 to 200%, and the AppImage in your applications menu.
