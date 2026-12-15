@@ -237,16 +237,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 [[ end file click-8.5.1.dist-info/licenses/LICENSE.txt ]]
 
 ==============================================================================
-python: cryptography 50.0.2
+python: cryptography 51.0.1
 Licence: Apache-2.0 OR BSD-3-Clause
 Source: https://cryptography.io/en/latest/changelog/
-[[ begin file cryptography-50.0.2.dist-info/licenses/LICENSE ]]
+[[ begin file cryptography-51.0.1.dist-info/licenses/LICENSE ]]
 This software is made available under the terms of *either* of the licenses
 found in LICENSE.APACHE or LICENSE.BSD. Contributions to cryptography are made
 under the terms of *both* these licenses.
-[[ end file cryptography-50.0.2.dist-info/licenses/LICENSE ]]
-[[ file cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE: shared text T3 ]]
-[[ begin file cryptography-50.0.2.dist-info/licenses/LICENSE.BSD ]]
+[[ end file cryptography-51.0.1.dist-info/licenses/LICENSE ]]
+[[ file cryptography-51.0.1.dist-info/licenses/LICENSE.APACHE: shared text T3 ]]
+[[ begin file cryptography-51.0.1.dist-info/licenses/LICENSE.BSD ]]
 Copyright (c) Individual contributors.
 All rights reserved.
 
@@ -274,7 +274,7 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
 ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-[[ end file cryptography-50.0.2.dist-info/licenses/LICENSE.BSD ]]
+[[ end file cryptography-51.0.1.dist-info/licenses/LICENSE.BSD ]]
 
 ==============================================================================
 python: et-xmlfile 2.0.0
