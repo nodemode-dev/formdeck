@@ -1,15 +1,17 @@
 import asyncio
 import json
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.core import window_key
 from app.routers.live import local_origin
 from app.services import claude_code
+from app.services import providers as presets
 from app.services.chat import convo as cv
 from app.services.chat import engine, ideas, keys
-from app.services.chat.providers import ProviderError
+from app.services.chat.providers import OpenAICompat, ProviderError
 
 
 def _local(request: Request) -> None:
@@ -44,16 +46,27 @@ async def ideas_ask(body: dict) -> dict:
         raise HTTPException(exc.status, exc.message)
 
 
+@router.put("/providers")
+def put_providers(body: dict, request: Request) -> dict:
+    window_key.require(request)
+    try:
+        presets.save(body if isinstance(body, dict) else {})
+    except presets.SettingError as exc:
+        raise HTTPException(400, str(exc))
+    return engine.public()
+
+
 @router.put("/key")
-def put_key(body: dict) -> dict:
+def put_key(body: dict, request: Request) -> dict:
+    window_key.require(request)
     provider = str(body.get("provider") or "")
-    if provider not in keys.LEGACY_PROVIDERS:
-        raise HTTPException(400, "Keys are stored for anthropic and openai only.")
+    if presets.find(presets.stored(), provider) is None:
+        raise HTTPException(400, "There is no such provider.")
     try:
         keys.put(provider, str(body.get("key") or ""))
     except keys.KeyStoreError as exc:
         raise HTTPException(409, str(exc))
-    return keys.status()
+    return presets.key_views(presets.stored())
 
 
 @router.post("/test")
@@ -62,13 +75,19 @@ async def test(body: dict) -> dict:
     if name == "claudecode":
         found = claude_code.info(fresh=True)
         return {"ok": found["installed"], "message": f"Claude Code {found['version'] or ''} at {found['path']}".strip() if found["installed"] else found["said"], "models": ["sonnet", "opus", "haiku"]}
-    try:
-        prov = engine.make(name) if name in engine.PROVIDERS else None
-    except ProviderError as exc:
-        return {"ok": False, "message": str(exc), "models": []}
-    if prov is None:
+    if name != "provider":
         return {"ok": True, "message": "The connected agent needs no setup.", "models": []}
-    return await prov.test()
+    row = presets.find(presets.stored(), str(body.get("id") or "") or None)
+    if row is None:
+        return {"ok": False, "message": "There is no such provider.", "models": []}
+    try:
+        if row["id"] in ("ollama", "anthropic"):
+            return await (await engine.client(row, "")).test()
+        listing = OpenAICompat(row["base_url"], "", presets.key_for(row), presets.models_url(row))
+        found = presets.remember_models(row, await listing.listing())
+    except (ProviderError, presets.SettingError, keys.KeyStoreError, httpx.HTTPError) as exc:
+        return {"ok": False, "message": keys.redact(str(exc) or type(exc).__name__), "models": []}
+    return {"ok": True, "message": f"Connected. {len(found)} model{'s' if len(found) != 1 else ''} available." if found else "Connected.", "models": found}
 
 
 @router.get("/claude/sessions")

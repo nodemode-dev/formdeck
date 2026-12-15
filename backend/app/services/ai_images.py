@@ -8,6 +8,7 @@ import httpx
 
 from app.core import config
 from app.services import media as mediamod
+from app.services import providers as presets
 from app.services.chat import engine, keys
 
 MODELS_B64_ONLY = ("gpt-image", "chatgpt-image")
@@ -39,8 +40,19 @@ def settings() -> dict:
     return {"model": model.strip(), "size": size, "quality": quality}
 
 
+def _row() -> dict:
+    return presets.image_row()
+
+
+def _has_key() -> bool:
+    try:
+        return keys.has(_row()["id"])
+    except keys.KeyStoreError:
+        return False
+
+
 def _base() -> str:
-    url = engine.settings()["openai"]["baseUrl"].rstrip("/")
+    url = _row()["base_url"].rstrip("/")
     parts = urllib.parse.urlparse(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ImageError(400, "The OpenAI-compatible address in Preferences > Chat must start with http:// or https://.")
@@ -53,7 +65,7 @@ def status() -> dict:
     base = _base_or_empty()
     host = urllib.parse.urlparse(base).netloc if base else ""
     hosted = "api.openai.com" in base
-    has_key = keys.has("openai")
+    has_key = _has_key()
     ready = bool(base) and (has_key or not hosted)
     return {
         "ready": ready,
@@ -76,13 +88,16 @@ def _base_or_empty() -> str:
 
 
 def _headers() -> dict:
-    key = keys.get("openai")
+    try:
+        key = presets.key_for(_row())
+    except (presets.SettingError, keys.KeyStoreError) as exc:
+        raise ImageError(400, str(exc)) from None
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 def _check_ready() -> str:
     base = _base()
-    if "api.openai.com" in base and not keys.has("openai"):
+    if "api.openai.com" in base and not _has_key():
         raise ImageError(400, "No OpenAI key is stored. Add one in Preferences > Chat, or point the OpenAI address at a compatible image server. Anthropic and Ollama cannot make pictures.")
     return base
 

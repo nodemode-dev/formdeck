@@ -8,6 +8,7 @@ import httpx
 
 from app.core import config
 from app.services import claude_code
+from app.services import providers as presets
 from app.services.chat import convo as cv
 from app.services.chat import engine, keys
 from app.services.chat.providers import ProviderError
@@ -60,13 +61,11 @@ def status() -> dict:
     if name == "claudecode":
         found = claude_code.info()
         return out("claudecode", bool(found["installed"]), found["said"])
-    if name == "anthropic" and not keys.has("anthropic"):
-        return out("provider", False, "Add your Anthropic API key in the chat panel settings.")
-    if name == "openai" and "api.openai.com" in cfg["openai"]["baseUrl"] and not keys.has("openai"):
-        return out("provider", False, "Add your API key in the chat panel settings.")
-    if not cfg[name]["model"]:
-        return out("provider", False, "Pick a model in the chat panel settings.")
-    return out("provider", True)
+    try:
+        reason = presets.ready(presets.find(presets.stored()))
+    except keys.KeyStoreError as exc:
+        reason = str(exc)
+    return out("provider", not reason, reason)
 
 
 def _shape(data) -> dict:
@@ -111,8 +110,8 @@ def _wire(req: dict) -> str:
 
 async def _provider(req: dict) -> dict:
     try:
-        prov = engine.make()
-    except ProviderError as exc:
+        prov = await engine.make()
+    except (ProviderError, keys.KeyStoreError) as exc:
         raise IdeasError(502, keys.redact(str(exc)))
     if prov is None:
         raise IdeasError(409, NO_CLIENT)

@@ -3,6 +3,7 @@ import re
 
 import httpx
 
+from app.services import providers as presets
 from app.services.chat import engine, keys
 from app.services.chat.providers import ProviderError
 
@@ -58,13 +59,13 @@ def status() -> dict:
     label = engine.active_label(cfg)
     if name == "connected":
         return {"available": False, "provider": label, "reason": NEEDS_SETUP}
-    if name == "anthropic" and not keys.has("anthropic"):
-        return {"available": False, "provider": label, "reason": "Add your Anthropic API key in the chat panel settings to translate subtitles."}
-    if name == "openai" and "api.openai.com" in cfg["openai"]["baseUrl"] and not keys.has("openai"):
-        return {"available": False, "provider": label, "reason": "Add your API key in the chat panel settings to translate subtitles."}
-    if not cfg[name]["model"]:
-        return {"available": False, "provider": label, "reason": "Pick a model in the chat panel settings to translate subtitles."}
-    return {"available": True, "provider": label, "reason": ""}
+    if name == "claudecode":
+        return {"available": False, "provider": label, "reason": NEEDS_SETUP}
+    try:
+        reason = presets.ready(presets.find(presets.stored()))
+    except keys.KeyStoreError as exc:
+        reason = str(exc)
+    return {"available": not reason, "provider": label, "reason": reason}
 
 
 async def translate(text: str, src: str, dst: str) -> str:
@@ -81,8 +82,8 @@ async def translate(text: str, src: str, dst: str) -> str:
     if not state["available"]:
         raise TranslateError(409, state["reason"])
     try:
-        prov = engine.make()
-    except ProviderError as exc:
+        prov = await engine.make()
+    except (ProviderError, keys.KeyStoreError) as exc:
         raise TranslateError(502, keys.redact(str(exc)))
     if prov is None:
         raise TranslateError(409, NEEDS_SETUP)
