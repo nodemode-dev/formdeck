@@ -22,6 +22,7 @@ import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
 import { entryStatus, setEntry } from './desktop-entry';
+import { titlebarState, useDesktopTitlebar } from './titlebar';
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
@@ -1865,6 +1866,7 @@ class PreferencesDialog extends Dialog {
     const body: Record<string, string> = {
       General: grp('Saving', check('data-f="autosave"', 'Save to the library as you work'))
         + `<section class="fd-prefs-group fd-prefs-entry" hidden><h3 class="fd-prefs-label">Applications Menu</h3>${check('data-entry', 'Add to the applications menu (AppImage)')}${nt('On, FormDeck keeps an entry with its icon in your desktop\'s applications menu that opens this AppImage, and moves it with the file. Off removes the entry.')}</section>`
+        + `<section class="fd-prefs-group fd-prefs-titlebar" hidden><h3 class="fd-prefs-label">Title Bar</h3>${check('data-titlebar', 'Use the desktop\'s titlebar')}${nt('On, the desktop draws the window\'s title bar and formdeck\'s menus sit in their own row under it. Off, formdeck draws its own title bar with the menus inside it.')}</section>`
         + grp('Reset', `<div class="fd-field fd-prefs-run"><span>Every preference kept in this window, the ribbon and toolbar arrangement included, goes back to how formdeck comes. Decks and the library are kept.</span><button class="fd-btn fd-btn-danger" type="button" data-reset>Reset All Preferences...</button></div>`),
       Interface: grp('Theme', `<div class="fd-field is-top"><span>Theme</span><div><div class="nm-theme-grid fd-dlg-themes">${themeSwatchesHtml(c.theme, c.accentColor)}</div><div class="fd-note fd-dlg-theme-name"></div></div></div>
 <div class="fd-field"><span>Accent</span><div class="fd-dlg-accents">${ACCENTS.map((a) => `<button class="fd-swatch" type="button" data-accent="${a}" style="--swatch:${a}" aria-label="Accent ${a}" title="${a}"></button>`).join('')}<label class="fd-dlg-color" title="Custom accent">${icon('palette', 14)}<input type="color" aria-label="Custom accent colour"></label></div></div>`
@@ -1874,8 +1876,8 @@ class PreferencesDialog extends Dialog {
         + grp('Interface Size', `<div class="fd-field"><span>Size</span><div class="fd-seg is-quiet" data-seg="uiscale">${UI_SCALE_PRESETS.map((p) => `<button type="button" data-v="${p}">${Math.round(p * 100)}%</button>`).join('')}</div></div>
 <label class="fd-field"><span>Custom</span><span class="fd-dlg-scale-row"><input class="fd-input fd-dlg-scale" type="number" min="50" max="200" step="5" inputmode="numeric" aria-label="Interface size in percent"><span>%</span></span></label>` + nt('From 50% to 200%. Also View, Interface Size. Every FormDeck window on this computer takes the same size.')),
       Tools: grp('Ribbon and Toolbars', run('ribbon-customize', 'Customize the Ribbon') + run('qat-customize', 'Customize Quick Access Toolbar') + run('shortcuts', 'Keyboard Shortcuts')
-        + check('data-cmdtoggle="ribbon-compact"', 'Icons-only ribbon') + check('data-cmdtoggle="ribbon-simplified"', 'Simplified ribbon') + check('data-cmdtoggle="menus-in-window"', 'Menus in the window')
-        + nt('The ribbon tabs, their groups and buttons, the Quick Access Toolbar and the keyboard shortcuts are kept on this device. Menus in the window applies to the macOS desktop app, whose menus otherwise sit in the system menu bar.')),
+        + check('data-cmdtoggle="ribbon-compact"', 'Icons-only ribbon') + check('data-cmdtoggle="ribbon-simplified"', 'Simplified ribbon')
+        + nt('The ribbon tabs, their groups and buttons, the Quick Access Toolbar and the keyboard shortcuts are kept on this device.')),
       'New Decks': grp('Template and Size', `<div class="fd-field"><span>Template</span><select class="fd-dlg-pref-tpl" aria-label="Default template"></select></div>
 <div class="fd-field"><span>Slide size</span><select class="fd-input fd-dlg-pref-size" aria-label="Default slide size"><option value="">Template's size</option>${Object.entries(SLIDE_SIZES).map(([v, s]) => `<option value="${v}">${s.label}</option>`).join('')}</select></div>`)
         + grp('Fonts and Author', `<div class="fd-field"><span>Fonts</span><div class="fd-dlg-pref-fonts"><select class="fd-input" data-font="major" aria-label="Heading font" title="Heading font"><option value="">Template's heading font</option>${BUNDLED_FONTS.map((f) => `<option value="${f}">${f}</option>`).join('')}</select><select class="fd-input" data-font="minor" aria-label="Body font" title="Body font"><option value="">Template's body font</option>${BUNDLED_FONTS.map((f) => `<option value="${f}">${f}</option>`).join('')}</select></div></div>
@@ -1973,6 +1975,13 @@ class PreferencesDialog extends Dialog {
     this.autosave = q<HTMLInputElement>(box, '[data-f="autosave"]');
     this.entry = q<HTMLInputElement>(box, '[data-entry]');
     this.entry.addEventListener('change', () => void setEntry(this.entry.checked));
+    const titlebar = q<HTMLInputElement>(box, '[data-titlebar]');
+    titlebar.addEventListener('change', () => { void useDesktopTitlebar(titlebar.checked).then((s) => { if (s && titlebar.checked !== s.desktop) titlebar.checked = s.desktop; }).catch((e) => toast(`Could not save the preference: ${errText(e)}`, 'error')); });
+    void titlebarState().then((s) => {
+      if (!s?.setting) return;
+      if (titlebar.checked !== s.desktop) titlebar.checked = s.desktop;
+      setHidden(titlebar.closest<HTMLElement>('.fd-prefs-titlebar') ?? titlebar, false);
+    });
     this.agents = q<HTMLInputElement>(box, '[data-f="agents"]');
     for (const b of Array.from(this.themes.querySelectorAll<HTMLElement>('[data-theme-id]'))) { b.setAttribute('type', 'button'); b.setAttribute('aria-label', b.title); }
     this.button('Done', 'primary', () => this.close());

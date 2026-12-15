@@ -3,12 +3,8 @@ import type { MenuDef, MenuItem as MenuSpec } from './menu';
 import { anyDialogOpen } from './dialogs';
 import { t } from '../i18n';
 
-export const MENUS_IN_WINDOW_KEY = 'formdeck.menusInWindow';
-export function menusInWindow(): boolean {
-  try { return localStorage.getItem(MENUS_IN_WINDOW_KEY) === '1'; } catch { return false; }
-}
 export const isMacDesktop = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
-export const wantsNativeMenus = (): boolean => isMacDesktop() && !menusInWindow();
+export const wantsNativeMenus = (): boolean => isMacDesktop();
 
 const NAMES: Record<string, string> = { Mod: 'CmdOrCtrl', Alt: 'Alt', Shift: 'Shift', Ctrl: 'Ctrl', Plus: 'Plus', '=': '=', '-': '-', '[': '[', ']': ']', ',': ',', '.': '.', '/': '/', ';': ';', "'": "'", '\\': '\\', '`': '`', Delete: 'Delete', Backspace: 'Backspace', Escape: 'Escape', Enter: 'Enter', Tab: 'Tab', Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown' };
 
@@ -160,7 +156,7 @@ export class NativeMenus {
       this.builtAt = performance.now();
       document.documentElement.classList.add('has-native-menus');
     } catch (err) {
-      if (!this.items.length) document.documentElement.classList.remove('has-native-menus');
+      console.error('formdeck could not build the macOS menu bar', err);
       throw err;
     } finally {
       this.building = false;
