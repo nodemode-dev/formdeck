@@ -75,7 +75,7 @@ def status() -> dict:
         "model": cfg["model"],
         "size": cfg["size"],
         "quality": cfg["quality"],
-        "chatProvider": chat["provider"],
+        "chatProvider": presets.stored()["active"] if chat["provider"] == "provider" else chat["provider"],
         "reason": "" if ready else "Add an OpenAI key, or the address of an OpenAI-compatible image server, in Preferences > Chat.",
     }
 
