@@ -41,5 +41,7 @@
 "Add your {0} key in the chat panel settings.",
 "Choose a provider in the chat panel settings.",
 "Pick a model in the chat panel settings.",
-"Termux is not installed."
+"Termux is not installed.",
+"Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.",
+"Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing."
 ]
