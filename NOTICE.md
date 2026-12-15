@@ -63,6 +63,7 @@ The 67 built-in templates, their layouts, motifs and sample text are original wo
 | fontTools | MIT | engine, subsets and converts fonts embedded in .pptx |
 | Brotli | MIT | engine, lets fontTools read the bundled woff2 fonts |
 | onnxruntime 1.30.0 (1.31.0 on Intel Macs, from the family's own x86_64 build, since onnxruntime publishes none after 1.23.2) | MIT; the components compiled into it are listed in its ThirdPartyNotices.txt, carried whole in `THIRD-PARTY-NOTICES.txt` | engine, runs the background model on the CPU for Remove Background |
+| onnxruntime-web 1.31.1 and onnxruntime-common 1.31.1 (Microsoft, https://github.com/microsoft/onnxruntime), with the packages npm installs beside them: flatbuffers, guid-typescript, long, platform, protobufjs | MIT (licence field of both package.json files, checked 2026-12-15); Apache-2.0, ISC, Apache-2.0, MIT, BSD-3-Clause. The WebAssembly file is ONNX Runtime compiled for the web, so the component list in onnxruntime's ThirdPartyNotices.txt, carried whole in `THIRD-PARTY-NOTICES.txt`, covers it too | app, runs the background model in the window on Android for Remove Background (loaded only when a picture is first cut there; WebGPU where offered, otherwise WebAssembly) |
 | numpy 2.5.3 | BSD-3-Clause, with 0BSD, MIT, Zlib and CC0-1.0 parts (its licence files are in `THIRD-PARTY-NOTICES.txt`) | engine, the background model's input and output arrays |
 | protobuf, flatbuffers, packaging | BSD-3-Clause, Apache-2.0, Apache-2.0 OR BSD-2-Clause | engine, required by onnxruntime |
 

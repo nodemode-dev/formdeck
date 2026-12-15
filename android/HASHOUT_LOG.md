@@ -8,9 +8,9 @@ The suite sprint's contract C5 asks every Python app for FormPDF's layout with o
 
 formdeck starts no separate program: FFmpeg is not used and the engine is Python. So nothing is fetched from formai-binaries and `staged/jniLibs` is not a source folder. `extractNativeLibs` and legacy packaging stay as in every Form shell so a later program needs no manifest change.
 
-## 3. Remove Background stays on the desktop · _v0.51.0 (backend/app/services/bg_model.py)_
+## 3. Remove Background runs in the window · _v0.51.0 (backend/app/services/bg_model.py, bg_remove.py, routers/background.py, frontend/src/editor/remove-bg-window.ts)_
 
-ONNX Runtime and NumPy are the model runtime. Chaquopy's index has NumPy 1.26.2 but no ONNX Runtime, and building ONNX Runtime for Android against Chaquopy's Python is outside this sprint. The runtime check is the `available()` guard: on Android it answers false, the status carries the plain sentence, Install downloads nothing, and the picture keeps its background.
+ONNX Runtime and NumPy are the engine's model runtime. Chaquopy's index has NumPy 1.26.2 but no ONNX Runtime, and building ONNX Runtime for Android against Chaquopy's Python is outside this sprint, so the engine's runtime check still answers false on Android. The same model runs in the window instead, with onnxruntime-web 1.31.1 (MIT), loaded only when a picture is first cut: WebGPU where the WebView offers it, WebAssembly on one thread otherwise (several threads need a cross-origin isolated page, which the WebView does not give). The engine keeps the model as on the desktop (Install downloads and checks it, `GET /api/background/model/file` hands it to the window), the window does the same 320 by 320 preparation as `bg_remove.matte` and sends the grey mask back as a PNG, and `POST /api/background/apply` scales it to the picture with Lanczos, multiplies it into the alpha and stores the result, so the cut-out lands in the library and on the slide the way the desktop's does. The desktop path is unchanged; the engine's own `/background/remove` answers 503 with a plain sentence if anything calls it on Android.
 
 ## 4. Exports leave through Android's save dialog · _v0.51.0 (MainActivity.kt, Files.kt, frontend/src/io/android.ts)_
 

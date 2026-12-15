@@ -110,7 +110,7 @@ On Linux and Windows FormDeck draws its own title bar: the menus, the deck title
 
 ## Android
 
-FormDeck for Android (Android 14 or newer, arm64) is the same window and engine: the engine runs inside the app, and the window takes the desktop layout on a wide screen with a mouse, a touch-sized one on tablets and the phone layout below that, with the full menu row on every size. It opens .fdec, .pptx, .potx and .odp files shared from other apps and saves exports through Android's save dialog. Claude Code, Codex, OpenCode and Grok Build run in Termux from the agent dock's Termux tab, and every language model provider works in the chat panel. Remove Background, terminal tabs and the desktop agent programs are not available on Android, and the app says so where each is asked for. Build it with `setup/build_android`; see [`android/README.md`](android/README.md).
+FormDeck for Android (Android 14 or newer, arm64) is the same window and engine: the engine runs inside the app, and the window takes the desktop layout on a wide screen with a mouse, a touch-sized one on tablets and the phone layout below that, with the full menu row on every size. It opens .fdec, .pptx, .potx and .odp files shared from other apps and saves exports through Android's save dialog. Claude Code, Codex, OpenCode and Grok Build run in Termux from the agent dock's Termux tab, and every language model provider works in the chat panel. Remove Background runs its model in the window there (WebGPU where offered, otherwise WebAssembly). Terminal tabs and the desktop agent programs are not available on Android, and the app says so where each is asked for. Build it with `setup/build_android`; see [`android/README.md`](android/README.md).
 
 ## Extensions
 
@@ -122,7 +122,7 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 - **Window:** vanilla TypeScript and Vite, with an inline-SVG icon set and no UI framework.
 - **Desktop:** a Tauri 2 shell around the same window, with the engine frozen as a sidecar.
 - **Format:** `.fdec` is a package around `deck.json`, documented in [`docs/FORMAT.md`](docs/FORMAT.md).
-- **Size, in lines:** about 48,800 of TypeScript, 3,100 of CSS, 29,500 of Python, 1,200 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
+- **Size, in lines:** about 48,900 of TypeScript, 3,100 of CSS, 29,500 of Python, 1,200 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
 - **Tested:** pytest suites in `backend/tests` and a browser window test in `frontend/tests`.
 
 ## Download
