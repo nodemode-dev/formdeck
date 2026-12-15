@@ -29,6 +29,7 @@ PDF editing lives in formpdf (github.com/nodemode-dev/formpdf). formdeck keeps o
 | Slides from PDF pages | `backend/app/services/pdf_pages.py`, `routers/media.py` (`/api/media/pdf-pages`), `Editor.insertPdfPages` | `editor-ui` |
 | MCP server and window tools | `backend/app/routers/mcp.py`, `services/bridge.py`, `services/lint.py`, `frontend/src/automation/agent-bridge.ts`, `setup/mcp_stdio.py` | `mcp-tool-author` |
 | Desktop app and sidecar | `src-tauri/`, `backend/formdeck_engine.py`, `setup/freeze_backend` (releases are built by formcompiler) | `desktop-shell` |
+| Android app, providers, title bar and menus | `android/`, `setup/build_android`, `backend/app/services/providers.py`, `frontend/src/ui/titlebar.ts` | `android-providers-menus` |
 | Proof that a UI change does not flash | a procedure, no repo code | `ui-verification` |
 
 ## Dependency graph
@@ -79,6 +80,7 @@ The window reaches the engine only through `frontend/src/io/api.ts` (REST) and `
 | PDF viewer, annotate, fill and sign, organize, redact | Not this repo: formpdf (github.com/nodemode-dev/formpdf) |
 | A new MCP tool or window tool, lint checks, consent, turns | `mcp-tool-author` |
 | Desktop build, sidecar, updater, Tauri commands | `desktop-shell` |
+| Android build or shell, what Android cannot run, language model providers and keys, OpenCode or Ollama in the dock, the title bar and menus on each platform | `android-providers-menus` |
 | Before handing back any UI change | `ui-verification` |
 | Several areas at once | `deck-format` for the contract, then each area's specialist |
 

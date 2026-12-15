@@ -94,6 +94,7 @@
     {
       "name": "formdeck-skillset",
       "sub_skills": [
+        "android-providers-menus",
         "compiler-and-autodraft",
         "deck-format",
         "desktop-shell",
