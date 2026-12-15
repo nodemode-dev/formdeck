@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_failed">FormDeck nemohl spustit svůj modul: %1$s</string>
+    <string name="webview_old">FormDeck potřebuje novější Android System WebView. Aktualizujte ho v Obchodě Play a pak FormDeck otevřete znovu.</string>
+    <string name="open_failed">FormDeck nemohl tento soubor přečíst. Otevírá prezentace .fdec, .pptx, .potx a .odp sdílené z jiných aplikací.</string>
+    <string name="save_failed">FormDeck nemohl tento soubor uložit.</string>
+</resources>

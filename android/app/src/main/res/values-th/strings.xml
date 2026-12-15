@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_failed">FormDeck เริ่มเอนจินไม่ได้: %1$s</string>
+    <string name="webview_old">FormDeck ต้องใช้ Android System WebView รุ่นใหม่กว่านี้ อัปเดตจาก Play Store แล้วเปิด FormDeck อีกครั้ง</string>
+    <string name="open_failed">FormDeck อ่านไฟล์นั้นไม่ได้ แอปนี้เปิดงานนำเสนอ .fdec, .pptx, .potx และ .odp ที่แชร์มาจากแอปอื่นได้</string>
+    <string name="save_failed">FormDeck บันทึกไฟล์นั้นไม่ได้</string>
+</resources>

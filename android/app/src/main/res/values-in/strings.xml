@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_failed">FormDeck tidak dapat memulai mesinnya: %1$s</string>
+    <string name="webview_old">FormDeck memerlukan Android System WebView yang lebih baru. Perbarui dari Play Store, lalu buka FormDeck lagi.</string>
+    <string name="open_failed">FormDeck tidak dapat membaca file itu. FormDeck membuka presentasi .fdec, .pptx, .potx, dan .odp yang dibagikan dari aplikasi lain.</string>
+    <string name="save_failed">FormDeck tidak dapat menyimpan file itu.</string>
+</resources>
