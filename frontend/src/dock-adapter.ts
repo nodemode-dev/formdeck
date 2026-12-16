@@ -1,14 +1,18 @@
 import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockOwnChat, DockProgram, DockState, DockStore, DockTerminal, PtyKind, StoredChoice, StoredChoiceState } from './dock/adapter';
 import { t } from './i18n';
+import { onAndroid } from './io/android';
 import { streamTicket, windowKey } from './io/window-key';
 import { isMac } from './ui/dom';
+import { icon } from './ui/icons';
+import { mountTermux, TERMUX } from './ui/termux';
 
 export const DOCK_KEY = 'formdeck.dock';
 export const DOCK_OLD_KEYS = ['formdeck_dock_side', 'formdeck_dock_h', 'formdeck_dock_w'];
 export const DOCK_SIZES = { minHeight: 140, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 460, maxWidthShare: 0.6, defaultWidth: 460, keepWidth: 440 };
 const RIGHT_FROM = 900;
-export type OwnKind = 'antigravity' | 'grok';
-const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
+export type OwnKind = 'antigravity' | 'grok' | 'opencode' | 'ollama';
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
+const LABELS: Record<string, string> = { opencode: 'OpenCode', ollama: 'Ollama' };
 const NOTES = ['Agents edit live: you see every change as it happens on the slides.', 'Every agent turn can be undone at once with Edit, Undo Agent Turn.', 'You can turn this off any time in Agents.'];
 
 export interface ConsentAnswer { allowed: boolean; once?: boolean }
@@ -146,7 +150,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
   const words = { app: 'formdeck', noun: 'deck', start: './formdeck boot' };
   return {
     words: { ...words, example: 'tighten the wording on this slide', lead: 'Chat with an assistant about this deck' },
-    strings: { chatPlaceholder: 'Ask about your {noun} (Enter to send)', askLabel: 'Ask about your {noun}', send: 'Send', tourChatBody: 'Type what you want in this line, for example "{example}", and press Enter. Your assistant does it in {app}.', consentAlwaysAll: 'Always allow this tool, for any outside agent, until {app} restarts' },
+    strings: { chatPlaceholder: 'Ask about your {noun} (Enter to send)', askLabel: 'Ask about your {noun}', send: 'Send', tourChatBody: 'Type what you want in this line, for example "{example}", and press Enter. Your assistant does it in {app}.', consentAlwaysAll: 'Always allow this tool, for any outside agent, until {app} restarts', grok: 'Grok Build', tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.', tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.' },
     placement: {
       mode: 'own',
       storage: { key: DOCK_KEY, legacy: { keys: DOCK_OLD_KEYS, read: readOldDock } },
@@ -156,9 +160,9 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
     isDockChord: (e) => mod(e) && !e.altKey && !e.shiftKey && (e.code === 'Backquote' || e.code === 'KeyJ') && !(host.layerOpen() && !inDock(e)),
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
     passKey: (e) => mod(e) && e.shiftKey && !e.altKey && (e.code === 'Backquote' || e.code === 'KeyP'),
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
+    tabs: () => (onAndroid() ? { builtin: ['chat'], own: [{ id: TERMUX.id, label: TERMUX.label, icon: icon('terminal', 13), mount: (node: HTMLElement) => mountTermux(node) }] } : { builtin: ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'] }),
     classes: { iconButton: 'fd-tt-btn', button: 'fd-btn fd-btn-sm', primaryButton: 'fd-btn-primary', input: 'fd-input', select: 'fd-input', note: 'fd-note' },
-    t: (_key, english) => t(english.replace(/\{(app|noun|start)\}/g, (_m, name: 'app' | 'noun' | 'start') => words[name])),
+    t: (key, english) => LABELS[key] ?? t(english.replace(/\{(app|noun|start)\}/g, (_m, name: 'app' | 'noun' | 'start') => words[name])),
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
     keyHeaders: (): Record<string, string> => (windowKey() ? { 'X-Formdeck-Window-Key': windowKey() } : {}),
     errors: {
@@ -172,7 +176,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
         return err.status === 502 || err.status === 503 || err.status === 504 ? 'unreachable' : null;
       },
     },
-    firstRun: () => host.firstRun(),
+    firstRun: () => !onAndroid() && host.firstRun(),
     terminal: {
       list: async () => (await call<{ terminals: EngineTerminal[] }>('/api/terminal')).terminals.map(record),
       open: async (kind, o) => {
@@ -195,9 +199,9 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
       let said: Partial<Record<DockProgram | OwnKind, { installed?: unknown; version?: unknown; install?: unknown; signedIn?: unknown; said?: unknown }>>;
       try { said = await call('/api/agent/status'); } catch { return null; }
       const out: DockAgentStatus<OwnKind> = {};
-      for (const kind of ['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const) {
+      for (const kind of ['claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'] as const) {
         const s = said[kind];
-        if (s) out[kind] = { installed: s.installed === true, version: text(s.version) || null, install: text(s.install), signedIn: typeof s.signedIn === 'boolean' ? s.signedIn : null, ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}) };
+        if (s) out[kind] = { installed: s.installed === true, version: text(s.version) || null, install: text(s.install), signedIn: typeof s.signedIn === 'boolean' ? s.signedIn : null, ...(LABELS[kind] ? { label: LABELS[kind] } : {}), ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}) };
       }
       return out;
     },

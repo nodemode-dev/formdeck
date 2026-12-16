@@ -8,12 +8,12 @@
   with an MCP server so an agent can draft a deck from your material. Local-first, no account.</p>
 
 <p align="center">
-  <img alt="version 0.50.0" src="https://img.shields.io/badge/version-0.50.0-eef0f4?style=flat-square">
+  <img alt="version 0.51.0" src="https://img.shields.io/badge/version-0.51.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.50.0" src="https://img.shields.io/badge/status-Live%20--%20v0.50.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.51.0" src="https://img.shields.io/badge/status-Live%20--%20v0.51.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -90,15 +90,27 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 34 MCP tools drive the same engine as the window: ingest, draft, build, render, lint and edit.
 
 ```sh
-./formdeck agents install    # writes .mcp.json (Claude Code and Grok), .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
+./formdeck agents install    # writes .mcp.json (Claude Code and Grok Build), .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
 ./formdeck build-deck notes.md shots/ --template aurora --out update.pptx   # a deck without opening the window
 ./formdeck cli list          # the editor's command catalogue; run needs the window open and counts as an outside agent (it asks there)
-./formdeck mcp               # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formdeck mcp               # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity
 ```
 
-The agent dock holds Claude Code, Codex, Cursor, Antigravity and Grok, with an Install button that runs the maker's own installer in a dock tab for any of them that is missing. It opens on Claude Code by default (a shell with the install command when Claude Code is not installed) and has its own button at the top right, beside the gear, and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
+The agent dock holds Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama, with an Install button that runs the maker's own installer in a dock tab for any of them that is missing. It opens on Claude Code by default (a shell with the install command when Claude Code is not installed) and has its own button at the top right, beside the gear, and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.
+
+OpenCode tabs connect to formdeck's MCP server through their own `opencode.json`; Ollama tabs run the model chosen for Ollama in the chat panel.
+
+The chat panel answers through your connected agent, your Claude Code sign-in, or a language model provider: OpenCode (`https://opencode.ai/inference/openai/v1`, the model decides between Responses, Messages and Chat Completions), OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or a provider of your own with its address, key and model. Keys are kept in the system keychain, or without one in an encrypted file readable only by you with its key kept apart, and go only to their own provider.
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
+
+## Menus and the title bar
+
+On Linux and Windows FormDeck draws its own title bar: the menus, the deck title, minimise, maximise and close, with the window dragged from empty title bar space and resized from any edge. On Linux, Preferences > General > Title Bar switches to the desktop's own title bar, with the menus in a row of their own under it. On macOS the menus are only in the system menu bar at the top of the screen.
+
+## Android
+
+FormDeck for Android (Android 14 or newer, arm64) is the same window and engine: the engine runs inside the app, and the window takes the desktop layout on a wide screen with a mouse, a touch-sized one on tablets and the phone layout below that, with the full menu row on every size. It opens .fdec, .pptx, .potx and .odp files shared from other apps and saves exports through Android's save dialog. Claude Code, Codex, OpenCode and Grok Build run in Termux from the agent dock's Termux tab, and every language model provider works in the chat panel. Remove Background runs its model in the window there (WebGPU where offered, otherwise WebAssembly). Terminal tabs and the desktop agent programs are not available on Android, and the app says so where each is asked for. Build it with `setup/build_android`; see [`android/README.md`](android/README.md).
 
 ## Extensions
 
@@ -110,7 +122,7 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 - **Window:** vanilla TypeScript and Vite, with an inline-SVG icon set and no UI framework.
 - **Desktop:** a Tauri 2 shell around the same window, with the engine frozen as a sidecar.
 - **Format:** `.fdec` is a package around `deck.json`, documented in [`docs/FORMAT.md`](docs/FORMAT.md).
-- **Size, in lines:** about 48,600 of TypeScript, 3,100 of CSS, 28,600 of Python, 1,100 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
+- **Size, in lines:** about 48,900 of TypeScript, 3,100 of CSS, 29,500 of Python, 1,200 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
 - **Tested:** pytest suites in `backend/tests` and a browser window test in `frontend/tests`.
 
 ## Download
@@ -141,7 +153,7 @@ cd formdeck
 `./formdeck desktop dev` opens the desktop window instead. On Windows use `formdeck.bat install` and `formdeck.bat`. The engine listens on `127.0.0.1:8197` (MCP at `/mcp`); `FORMDECK_DATA_DIR` moves the data folder from `~/formdeck`.
 
 > [!IMPORTANT]
-> **Status:** live. FormDeck is built and released for macOS, Windows and Linux. Sharing beyond your network needs a relay you run yourself, the 25 translations are machine made and not yet reviewed, and a phone or tablet cannot reach the engine yet. See [`docs/PARITY.md`](docs/PARITY.md).
+> **Status:** live. FormDeck is built and released for macOS, Windows and Linux. Sharing beyond your network needs a relay you run yourself, the 25 translations are machine made and not yet reviewed, and the Android app has not yet been released. See [`docs/PARITY.md`](docs/PARITY.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md). Report security issues privately as [`SECURITY.md`](SECURITY.md) describes.
 
@@ -153,6 +165,7 @@ cd formdeck
 | `frontend/` | Vanilla TypeScript and Vite window: render, editor, present, ui |
 | `setup/` | Install, boot, build, freeze and agent setup scripts |
 | `src-tauri/` | Desktop shell and the engine sidecar |
+| `android/` | Android shell: the engine under Chaquopy and the window in a WebView |
 | `docs/` | FORMAT.md, MANUAL.md, ADDINS.md, PARITY.md |
 
 Docs: [`.docs/wiki`](.docs/wiki) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md) · Contributing: [`.docs/BRANCHING.md`](.docs/BRANCHING.md)

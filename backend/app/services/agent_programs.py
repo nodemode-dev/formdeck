@@ -6,17 +6,24 @@ import time
 from pathlib import Path
 
 from app.core import config
-from app.services import agent_lookup, claude_code, terminal
+from app.services import agent_extra, agent_lookup, claude_code, terminal
 
+agent_extra.register(agent_lookup)
 TOKEN_VAR = "FORMDECK_INAPP_TOKEN"
 CLAUDE_INSTALL = agent_lookup.install("claude")
 PROGRAMS = {
     "codex": {"bin": "codex", "title": "Codex", "name": "Codex in formdeck", "install": agent_lookup.install("codex"), "config": (".codex", "config.toml")},
+    "opencode": {"bin": "opencode", "title": "OpenCode", "name": "OpenCode in formdeck", "install": agent_lookup.install("opencode"), "config": (".", "opencode.json")},
+    "grok": {"bin": "grok", "title": "Grok Build", "name": "Grok Build in formdeck", "install": agent_lookup.install("grok"), "config": (".", ".mcp.json")},
     "cursor": {"bin": "cursor-agent", "title": "Cursor", "name": "Cursor in formdeck", "install": agent_lookup.install("cursor"), "config": (".cursor", "mcp.json")},
     "antigravity": {"bin": "agy", "title": "Antigravity", "name": "Antigravity in formdeck", "install": agent_lookup.install("antigravity"), "config": (".agents", "mcp_config.json")},
-    "grok": {"bin": "grok", "title": "Grok", "name": "Grok in formdeck", "install": agent_lookup.install("grok"), "config": (".", ".mcp.json")},
+    "ollama": {"bin": "ollama", "title": "Ollama", "name": "Ollama in formdeck", "install": agent_lookup.install("ollama"), "config": None},
 }
-OWN_FOLDER = ("antigravity", "grok")
+OWN_FOLDER = ("antigravity", "grok", "opencode")
+SERVERS_KEY = {"opencode": "mcp"}
+OPENCODE_SCHEMA = "https://opencode.ai/config.json"
+GROK_PLAN = "Grok Build needs a SuperGrok or X Premium+ plan to sign in; formdeck works the same without it."
+OLLAMA_WAIT = 15.0
 TAB_ENTRY = "formdeck_tab"
 _cache: dict = {"at": 0.0, "value": None}
 
@@ -45,8 +52,48 @@ def status(fresh: bool = False) -> dict:
     for kind, program in PROGRAMS.items():
         found = claude_code.located(kind, fresh)
         out[kind] = agent_lookup.answer(found, program["install"], claude_code.otherwise(kind)) | {"signedIn": None, "install": program["install"], "title": program["title"]}
+        if kind == "grok" and found.state != "runs":
+            out[kind]["said"] = f"{out[kind].get('said') or ''} {GROK_PLAN}".strip()
+    if config.on_android():
+        for kind, value in out.items():
+            value.update(install="", said=claude_code.on_android(kind))
+        _cache["value"], _cache["at"] = out, time.time()
+        return out
+    address = ollama_row().get("base_url") or ""
+    if address and ollama_answers(address):
+        out["ollama"]["server"] = address
+        if out["ollama"].get("installed") is not True:
+            out["ollama"]["said"] = f"An Ollama server answers at {address}. Choose Ollama as the provider in the chat panel settings to use its models there."
     _cache["value"], _cache["at"] = out, time.time()
     return out
+
+
+def ollama_row() -> dict:
+    from app.services import providers
+
+    return providers.find(providers.stored(), "ollama") or {}
+
+
+def ollama_answers(address: str) -> bool:
+    import httpx
+
+    base = address[:-3] if address.rstrip("/").endswith("/v1") else address
+    try:
+        return httpx.get(base.rstrip("/") + "/api/tags", timeout=2.0, trust_env=False).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def ollama_argv(path: str) -> list[str]:
+    chosen = ollama_row().get("model")
+    if chosen:
+        return [path, "run", chosen]
+    try:
+        listed = agent_lookup.run([path, "list"], claude_code.child_env(path), OLLAMA_WAIT)
+        rows = [line.split()[0] for line in (listed.stdout or "").splitlines()[1:] if line.strip()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        rows = []
+    return [path, "run", rows[0]] if rows else [path, "list"]
 
 
 def tab_folder(kind: str) -> Path:
@@ -64,13 +111,17 @@ def _tab_entry(kind: str, token: str) -> dict:
     url = terminal.engine_url() + "/mcp"
     if kind == "grok":
         return {"type": "http", "url": url, "headers": {claude_code.INAPP_HEADER: token}}
+    if kind == "opencode":
+        return {"type": "remote", "url": url, "headers": {claude_code.INAPP_HEADER: token}, "enabled": True}
     return {"serverUrl": url, "headers": {claude_code.INAPP_HEADER: token}}
 
 
-def _servers(path: Path) -> dict:
+def _servers(path: Path, kind: str = "antigravity") -> dict:
     data = json.loads(path.read_text(encoding="utf-8") or "{}") if path.exists() else {}
-    if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
+    if not isinstance(data, dict) or not isinstance(data.get(SERVERS_KEY.get(kind, "mcpServers"), {}), dict):
         raise OSError(f"{path} is not an MCP servers file formdeck can read, so it was left alone")
+    if kind == "opencode":
+        data.setdefault("$schema", OPENCODE_SCHEMA)
     return data
 
 
@@ -84,19 +135,20 @@ def _replace(path: Path, data: dict) -> None:
 
 def write_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
     path = _mcp_file(folder, kind)
-    data = _servers(path)
-    data.setdefault("mcpServers", {})[TAB_ENTRY] = _tab_entry(kind, token)
+    data = _servers(path, kind)
+    data.setdefault(SERVERS_KEY.get(kind, "mcpServers"), {})[TAB_ENTRY] = _tab_entry(kind, token)
     _replace(path, data)
 
 
 def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
     path = _mcp_file(folder, kind)
+    servers = SERVERS_KEY.get(kind, "mcpServers")
     try:
-        data = _servers(path)
-        entry = data.get("mcpServers", {}).get(TAB_ENTRY)
+        data = _servers(path, kind)
+        entry = data.get(servers, {}).get(TAB_ENTRY)
         if not isinstance(entry, dict) or (entry.get("headers") or {}).get(claude_code.INAPP_HEADER) != token:
             return
-        del data["mcpServers"][TAB_ENTRY]
+        del data[servers][TAB_ENTRY]
         _replace(path, data)
     except (OSError, ValueError):
         return
@@ -143,9 +195,14 @@ def write_config(kind: str, folder: Path) -> bool:
 
 def open_tab(kind: str, cols: int = 100, rows: int = 30) -> dict:
     program = PROGRAMS[kind]
+    if config.on_android():
+        raise LookupError(config.not_on_android(f"The {program['title']} program", "Agents that run in Termux are in the dock's Termux tab."))
     found = claude_code.usable(kind)
     if found.state != "runs":
         raise LookupError(claude_code.said(found))
+    if kind == "ollama":
+        session = terminal.open_session(str(claude_code.workdir()), cols, rows, program["title"], agent_lookup.start_argv(ollama_argv(found.path)), claude_code.child_env(found.path), kind)
+        return session.describe() | {"mcpConfig": False}
     own = tab_folder(kind) if kind in OWN_FOLDER else None
     folder = own or claude_code.workdir()
     token = claude_code.issue_plain(program["name"])

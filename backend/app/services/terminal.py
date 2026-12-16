@@ -126,6 +126,8 @@ def _spawn(session: Session) -> None:
 
 def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title: str | None = None,
                  argv: list[str] | None = None, env: dict | None = None, kind: str = "shell") -> Session:
+    if config.on_android():
+        raise OSError(config.not_on_android("A terminal tab", "Agents that run in Termux are in the agent dock's Termux tab."))
     where = cwd or str(Path.home())
     if not os.path.isdir(where):
         raise FileNotFoundError(f"No folder {where}")

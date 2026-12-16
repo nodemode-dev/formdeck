@@ -219,7 +219,7 @@ No arguments. Returns one line per extension: `id · name version · source · s
 ### extension_command
 - id (required), command (required): from extensions_list
 - args: object passed to the extension with the command
-Runs the command as the person's click on Extensions > `Name: Title` would. The first run of a version shows the person a consent dialog and waits for it; Not Now comes back as an error. Returns `Name: Title ran in the window.` and structured `{id, command, result}` with what the extension handed back. Each command's changes are one undo step labelled by the extension. The CLI equivalents are `./formdeck cli extensions` and `./formdeck cli extension <id> <command> [key=value ...]`.
+Runs the command as the person's click on Extensions > `Name: Title` would. The first run of a version shows the person a consent dialog and waits for it; Not Now comes back as an error. Returns `Name: Title ran in the window.` and structured `{id, command, result}` with what the extension handed back. Each command's changes are one undo step labelled by the extension. The CLI equivalents are `./formdeck cli extensions` and `./formdeck cli extension [id] [command] [key=value ...]`.
 
 ## Chat and commands
 

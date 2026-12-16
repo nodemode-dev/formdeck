@@ -6,6 +6,7 @@ mod engine_start;
 mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
+mod titlebar;
 mod ui_scale;
 #[cfg(windows)]
 mod win_job;
@@ -208,6 +209,8 @@ async fn open_window(app: tauri::AppHandle, window: tauri::WebviewWindow, url: S
     let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(target))
         .title("formdeck")
         .initialization_script(app.state::<KeyScript>().0.lock().unwrap().clone())
+        .initialization_script(titlebar::script(&app))
+        .decorations(titlebar::decorated(&app))
         .inner_size(width, height)
         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
         .accept_first_mouse(true)
@@ -309,7 +312,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set])
+        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set])
         .on_page_load(|webview, _payload| ui_scale::apply(webview))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -454,6 +457,8 @@ fn main() {
                         if let Ok(main) = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::External(url))
                             .title("formdeck")
                             .initialization_script(key_script)
+                            .initialization_script(titlebar::script(&handle))
+                            .decorations(titlebar::decorated(&handle))
                             .inner_size(width, height)
                             .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
                             .center()

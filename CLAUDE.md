@@ -18,7 +18,9 @@ PDF editing lives in formpdf (github.com/nodemode-dev/formpdf).
 
 ## Developing formdeck
 
-- Engine: backend/ (FastAPI, Python 3.12, venv at backend/venv). Frontend: frontend/ (vanilla TypeScript, Vite on 5197 with host false). Desktop: src-tauri/.
+- Engine: backend/ (FastAPI, Python 3.12, venv at backend/venv). Frontend: frontend/ (vanilla TypeScript, Vite on 5197 with host false). Desktop: src-tauri/. Android: android/ with setup/build_android (android/README.md); what cannot run there says so through `config.not_on_android`.
+- Provider keys live only in the family key store (`backend/app/core/form_secrets.py`, never edited here; `services/chat/keys.py` wraps it). `android/.../Termux.kt`, `EngineProvider.kt` and `SecretKey.kt` are shared files: only their package line is ours.
+- Menus: one command list; macOS uses only the global menu bar, Linux and Windows draw formdeck's title bar with the menus inside (`ui/titlebar.ts`, `src-tauri/src/titlebar.rs`).
 - Edits are surgical, one region at a time; no scripted edits. Near-zero comments: rationale goes in frontend/HASHOUT_LOG.md and backend/HASHOUT_LOG.md.
 - Tests live in `tests/` folders and run in CI; write only tests this plan or its successor names (`FAMILY_TEST_PLAN.md` in the formai_dev sidecar): `backend/tests`.
 - No emoji, no em dashes in markdown, icons are inline currentColor SVG in ui/icons.ts, z-index only from tokens.css.

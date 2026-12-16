@@ -1,3 +1,4 @@
+import { onAndroid } from '../io/android';
 import { guest } from '../io/guest';
 import { Dialog } from './dialogs';
 import { el, q, setClass, setDisabled, setHidden, setStyleVar, setText, setTitle } from './dom';
@@ -49,7 +50,9 @@ export const bgrModel = {
   status: (): Promise<ModelStatus> => request<ModelStatus>('/model'),
   install: (): Promise<ModelStatus> => request<ModelStatus>('/model', json('POST', {})),
   remove: (): Promise<ModelStatus> => request<ModelStatus>('/model', { method: 'DELETE' }),
-  cut: (media: string, signal: AbortSignal): Promise<{ media: CutMedia; coverage?: number }> => request<{ media: CutMedia; coverage?: number }>('/remove', json('POST', { media }, signal)),
+  cut: (media: string, signal: AbortSignal): Promise<{ media: CutMedia; coverage?: number }> => (onAndroid()
+    ? import('../editor/remove-bg-window').then((m) => m.cutInWindow(media, signal))
+    : request<{ media: CutMedia; coverage?: number }>('/remove', json('POST', { media }, signal))),
 };
 
 const listeners = new Set<(s: ModelStatus | null, err: BgrError | null) => void>();
@@ -165,7 +168,7 @@ class FirstUse {
       setDisabled(this.go, err?.fault === 'cannot-run');
       return;
     }
-    if (!s.runtime) { this.paint(null, new BgrError('cannot-run', RUNTIME_TEXT)); return; }
+    if (!s.runtime) { this.paint(null, new BgrError('cannot-run', s.error || RUNTIME_TEXT)); return; }
     paintBar(this.bar, s);
     if (s.installed && !s.downloading) {
       setText(this.line, 'Downloaded. Removing the background...');
@@ -226,7 +229,7 @@ export function mountModelRow(host: HTMLElement): () => void {
       return;
     }
     const name = s.name || 'U2-Net';
-    if (!s.runtime) setText(status, `${name}: cannot run here, the engine has no model runtime.`);
+    if (!s.runtime) setText(status, s.error || `${name}: cannot run here, the engine has no model runtime.`);
     else if (s.downloading) setText(status, `Downloading ${name}${pct(s)} of ${formatSize(s.size)}...`);
     else if (s.installed) setText(status, `${name} is installed (${formatSize(s.size)}). Remove Background works offline.`);
     else setText(status, s.error ? `${s.error}` : `Not installed. ${name} downloads once (${formatSize(s.size)}) the first time you remove a background, or now with Install.`);

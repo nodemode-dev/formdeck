@@ -100,14 +100,18 @@ class Anthropic(Provider):
     id = "anthropic"
     label = "Anthropic API"
 
-    def __init__(self, base: str, model: str, key: str):
+    def __init__(self, base: str, model: str, key: str, url: str = "", bearer: bool = False, label: str = ""):
         base = (base or "https://api.anthropic.com").rstrip("/")
         self.base = base[:-3] if base.endswith("/v1") else base
+        self.url = url or f"{self.base}/v1/messages"
+        self.bearer = bearer
         self.model = model
         self.key = key
+        self.label = label or self.label
 
     def _headers(self) -> dict:
-        return {"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+        auth = {"authorization": f"Bearer {self.key}"} if self.bearer else {"x-api-key": self.key}
+        return {**auth, "anthropic-version": "2023-06-01", "content-type": "application/json"}
 
     @staticmethod
     def wire(history: list) -> list:
@@ -131,7 +135,7 @@ class Anthropic(Provider):
         turn = Turn()
         blocks: dict[int, dict] = {}
         async with self._client() as client:
-            async with client.stream("POST", f"{self.base}/v1/messages", headers=self._headers(), json=body) as resp:
+            async with client.stream("POST", self.url, headers=self._headers(), json=body) as resp:
                 if resp.status_code != 200:
                     raise await _fail(resp)
                 async for event, data in _sse(resp):
@@ -170,10 +174,12 @@ class OpenAICompat(Provider):
     id = "openai"
     label = "OpenAI-compatible API"
 
-    def __init__(self, base: str, model: str, key: str):
+    def __init__(self, base: str, model: str, key: str, models_url: str = "", label: str = ""):
         self.base = (base or "https://api.openai.com/v1").rstrip("/")
+        self.models_url = models_url or f"{self.base}/models"
         self.model = model
         self.key = key
+        self.label = label or self.label
 
     def _headers(self) -> dict:
         h = {"content-type": "application/json"}
@@ -233,12 +239,60 @@ class OpenAICompat(Provider):
                 turn.calls.append({"id": c["id"] or "call_" + uuid.uuid4().hex[:8], "name": c["name"], "args": _args(c["json"])})
         return turn
 
-    async def models(self) -> list[str]:
+    async def listing(self) -> list[dict]:
         async with self._client() as client:
-            resp = await client.get(f"{self.base}/models", headers=self._headers())
+            resp = await client.get(self.models_url, headers=self._headers())
             if resp.status_code != 200:
                 raise await _fail(resp)
-            return sorted(m["id"] for m in resp.json().get("data", []) if isinstance(m, dict) and m.get("id"))
+            body = resp.json()
+            rows = (body.get("data") or body.get("models") or []) if isinstance(body, dict) else []
+            return [m for m in rows if isinstance(m, dict)] if isinstance(rows, list) else []
+
+    async def models(self) -> list[str]:
+        return sorted({str(m.get("id") or m.get("name") or "").removeprefix("models/") for m in await self.listing()} - {""})
+
+
+class Responses(OpenAICompat):
+    @staticmethod
+    def wire_input(history: list) -> list:
+        out: list = []
+        for item in history:
+            if item["role"] == "user":
+                out.append({"role": "user", "content": item["text"] or "."})
+                continue
+            if item["text"]:
+                out.append({"role": "assistant", "content": item["text"]})
+            for c in item["calls"]:
+                out.append({"type": "function_call", "call_id": c["id"], "name": c["name"], "arguments": json.dumps(c["args"])})
+                out.append({"type": "function_call_output", "call_id": c["id"], "output": c["result"] or "."})
+        return out
+
+    async def complete(self, system, history, tools, on_text):
+        body = {"model": self.model, "instructions": system, "input": self.wire_input(history), "stream": True}
+        if tools:
+            body["tools"] = [{"type": "function", "name": t["name"], "description": t["description"], "parameters": t["schema"]} for t in tools]
+        turn = Turn()
+        async with self._client() as client:
+            async with client.stream("POST", f"{self.base}/responses", headers=self._headers(), json=body) as resp:
+                if resp.status_code != 200:
+                    raise await _fail(resp)
+                async for event, data in _sse(resp):
+                    try:
+                        msg = json.loads(data)
+                    except ValueError:
+                        continue
+                    kind = msg.get("type") or event
+                    if kind == "response.output_text.delta" and msg.get("delta"):
+                        turn.text += msg["delta"]
+                        await on_text(msg["delta"])
+                    elif kind == "response.output_item.done":
+                        item = msg.get("item") or {}
+                        if item.get("type") == "function_call" and item.get("name"):
+                            turn.calls.append({"id": item.get("call_id") or "call_" + uuid.uuid4().hex[:8], "name": item["name"], "args": _args(item.get("arguments"))})
+                    elif kind in ("error", "response.failed"):
+                        err = msg.get("error") or (msg.get("response") or {}).get("error") or {}
+                        raise ProviderError(keys.redact(str(err.get("message") if isinstance(err, dict) else err) or "The provider reported an error."))
+        return turn
 
 
 class Ollama(Provider):

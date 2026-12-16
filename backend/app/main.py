@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import mimetypes
 import os
 import time
@@ -19,6 +20,7 @@ from app.services import claude_code, relay
 from app.services import agent_calls
 from app.services import share as sharing
 from app.services import terminal as terminals
+from app.services.chat import keys as chat_keys
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -46,6 +48,10 @@ def _clear_discovery() -> None:
 @asynccontextmanager
 async def lifespan(this: FastAPI):
     _write_discovery()
+    try:
+        chat_keys.start()
+    except chat_keys.KeyStoreError as exc:
+        logging.getLogger("formdeck").warning("saved provider keys cannot be used: %s", exc)
     agent_key.issue(config.data_dir())
     window_key.restore(config.data_dir())
     window_key.announce(config.env("WINDOW_URL") or f"http://127.0.0.1:{int(config.env('PORT') or config.BACKEND_PORT)}")

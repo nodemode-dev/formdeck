@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_failed">FormDeck không thể khởi động công cụ của nó: %1$s</string>
+    <string name="webview_old">FormDeck cần phiên bản Android System WebView mới hơn. Hãy cập nhật từ Cửa hàng Play, rồi mở lại FormDeck.</string>
+    <string name="open_failed">FormDeck không thể đọc tệp đó. Ứng dụng mở các bản trình bày .fdec, .pptx, .potx và .odp được chia sẻ từ ứng dụng khác.</string>
+    <string name="save_failed">FormDeck không thể lưu tệp đó.</string>
+</resources>

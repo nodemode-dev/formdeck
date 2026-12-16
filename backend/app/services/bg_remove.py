@@ -3,6 +3,7 @@ import threading
 
 from PIL import Image, ImageChops, ImageOps
 
+from app.core import config
 from app.services import bg_model
 
 MAX_PIXELS = 64_000_000
@@ -45,6 +46,8 @@ def _first_line(exc: Exception) -> str:
 
 
 def session():
+    if config.on_android():
+        raise Unavailable(bg_model.WINDOW)
     if not bg_model.runtime():
         raise Unavailable("This engine cannot run the background model: the model runtime is not installed. Reinstall the engine (./formdeck install) to add it.")
     if not bg_model.installed():
@@ -98,6 +101,24 @@ def coverage(alpha: Image.Image) -> float:
     hist = alpha.histogram()
     total = sum(hist)
     return sum(hist[128:]) / total if total else 0.0
+
+
+def apply(data: bytes, mask_png: bytes) -> tuple[bytes, float, tuple[int, int]]:
+    if len(data) > MAX_BYTES:
+        raise TooLarge(f"The picture file is over {MAX_BYTES // (1024 * 1024)} MB, too large for removing its background.")
+    try:
+        mask = Image.open(io.BytesIO(mask_png), formats=("PNG",))
+        mask.load()
+        mask = mask.convert("L")
+    except Exception as exc:
+        raise Unreadable("The mask the window made could not be read.") from exc
+    with _cut_lock:
+        image = _open(data)
+        alpha = ImageChops.multiply(image.getchannel("A"), mask.resize(image.size, Image.Resampling.LANCZOS))
+        image.putalpha(alpha)
+        out = io.BytesIO()
+        image.save(out, format="PNG")
+        return out.getvalue(), coverage(alpha), image.size
 
 
 def cut(data: bytes) -> tuple[bytes, float, tuple[int, int]]:

@@ -5,6 +5,7 @@ import { rasterSlide, toBlob } from '../render/raster';
 import { Dialog } from './dialogs';
 import { el, escapeHtml, q, setDisabled, setText } from './dom';
 import { toast } from './toast';
+import { onAndroid, saveOnDevice } from '../io/android';
 
 interface PublishOpts { hidden: boolean; advance: number; loop: boolean; quality: 'standard' | 'high' }
 
@@ -118,15 +119,18 @@ class PublishDialog extends Dialog {
     try {
       const html = await build(ed.doc.deck, o, (i, n) => setText(this.status, `Drawing slide ${i + 1} of ${n}...`));
       const name = fileName(ed.doc.deck.title || 'Presentation');
-      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      a.hidden = true;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (onAndroid()) await saveOnDevice(new Blob([html], { type: 'text/html' }), name);
+      else {
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.hidden = true;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
       setText(this.status, `Saved ${name} (${Math.max(1, Math.round(html.length / 1024))} KB). Upload it next to your page and paste the embed code there.`);
     } catch (err) {
       setText(this.status, `Could not publish: ${(err as Error).message}`);

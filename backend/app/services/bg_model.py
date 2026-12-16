@@ -18,6 +18,7 @@ SIZE = 175_997_641
 LICENSE = "Apache-2.0"
 CHUNK = 1 << 20
 HEADER = "X-Formdeck-Model"
+WINDOW = "On Android the window runs the background model; this engine route is not used there."
 
 _lock = threading.Lock()
 _cancel = threading.Event()
@@ -44,6 +45,8 @@ def _sidecar() -> Path:
 
 
 def runtime() -> bool:
+    if config.on_android():
+        return False
     try:
         return all(importlib.util.find_spec(m) is not None for m in ("onnxruntime", "numpy"))
     except (ImportError, ValueError):
@@ -76,7 +79,7 @@ def status() -> dict:
         except OSError:
             received = 0
     return {
-        "id": ID, "name": NAME, "installed": done, "runtime": runtime(), "downloading": busy,
+        "id": ID, "name": NAME, "installed": done, "runtime": runtime() or config.on_android(), "window": config.on_android(), "downloading": busy,
         "progress": round(received / SIZE, 4) if busy or received else None, "received": received, "size": SIZE,
         "license": LICENSE, "sha256": SHA256, "error": None if busy or done else _job["error"],
     }

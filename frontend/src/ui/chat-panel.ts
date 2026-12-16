@@ -8,16 +8,19 @@ import { signedUrl } from '../io/signed-url';
 const STREAM_RETRY_MS = 2000;
 
 type Role = 'user' | 'assistant' | 'tool' | 'note';
-type Mode = 'connected' | 'claudecode' | 'anthropic' | 'openai' | 'ollama';
+type Mode = 'connected' | 'claudecode' | 'provider';
 
 interface Msg { id: string; role: Role; text: string; state?: string; ok?: boolean; result?: string; level?: string; by?: string; at: number }
+interface Row { id: string; kind: 'preset' | 'custom'; name: string; base_url: string; model: string; key_ref: string }
+interface Providers { active: string; list: Row[] }
 interface Cfg {
   provider: Mode;
   claudecode: { model: string };
-  anthropic: { model: string; baseUrl: string };
-  openai: { model: string; baseUrl: string };
-  ollama: { model: string; url: string };
-  hasKey: { anthropic: boolean; openai: boolean };
+  providers: Providers;
+  presets: string[];
+  hasKey: Record<string, boolean>;
+  keyProblem: string;
+  keysWhere: string;
 }
 interface Status { busy: boolean; listening: number; lastPoll: number }
 
@@ -26,11 +29,13 @@ export interface ChatHooks { copyPrompt?: () => void; mcpCommand?: () => Promise
 const MODES: { id: Mode; label: string }[] = [
   { id: 'connected', label: 'Connected agent (no key)' },
   { id: 'claudecode', label: 'Claude Code (your sign-in)' },
-  { id: 'anthropic', label: 'Anthropic API key' },
-  { id: 'openai', label: 'OpenAI-compatible API key' },
-  { id: 'ollama', label: 'Local model (Ollama)' },
+  { id: 'provider', label: 'Language model provider' },
 ];
-const PROVIDER_NAME: Record<Mode, string> = { connected: 'Connected agent', claudecode: 'Claude Code', anthropic: 'Anthropic API', openai: 'OpenAI-compatible API', ollama: 'Local model (Ollama)' };
+const PROVIDER_NAME: Record<Mode, string> = { connected: 'Connected agent', claudecode: 'Claude Code', provider: 'Provider' };
+const LOCAL_PRESETS = ['ollama', 'lmstudio'];
+const ADD_OWN = '+own';
+const activeRow = (c: Cfg): Row | undefined => c.providers.list.find((r) => r.id === c.providers.active);
+const editableRow = (r: Row): boolean => r.kind === 'custom' || LOCAL_PRESETS.includes(r.id);
 
 async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const r = await fetch(url, { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -133,8 +138,9 @@ export class ChatPanel {
       else if (a === 'copy-cmd') void this.copyCommand();
       else if (a === 'claude-terminal') void this.toTerminal();
       else if (a === 'claude-adopt') void this.adopt();
-      else if (a === 'save-key') void this.saveKey(t.closest<HTMLElement>('[data-a]')?.dataset.p as 'anthropic' | 'openai');
-      else if (a === 'remove-key') void this.removeKey(t.closest<HTMLElement>('[data-a]')?.dataset.p as 'anthropic' | 'openai');
+      else if (a === 'save-key') void this.saveKey();
+      else if (a === 'remove-key') void this.removeKey();
+      else if (a === 'remove-provider') void this.removeProvider();
       else if (a === 'test') void this.test();
       else if (a === 'tool') this.toggleTool(t.closest<HTMLElement>('.fd-chat-tool'));
       else if (a === 'hint') { const hint = t.closest<HTMLElement>('[data-a]')?.dataset.t ?? ''; if (!this.hooks.fill?.(hint)) void this.ask(hint); }
@@ -305,8 +311,9 @@ export class ChatPanel {
     const c = this.cfg;
     if (!c) return;
     const mode = c.provider;
-    const model = mode === 'connected' ? '' : c[mode].model;
-    setText(this.provName, PROVIDER_NAME[mode] + (model ? ` · ${model}` : ''));
+    const row = activeRow(c);
+    const model = mode === 'connected' ? '' : mode === 'claudecode' ? c.claudecode.model : row?.model ?? '';
+    setText(this.provName, (mode === 'provider' && row ? row.name : PROVIDER_NAME[mode]) + (model ? ` · ${model}` : ''));
     let where = 'Handled by your own agent session';
     let dot = 'is-off';
     if (mode === 'connected') {
@@ -318,10 +325,9 @@ export class ChatPanel {
       where = 'Your Claude Code sign-in, run on this computer';
       dot = 'is-on';
     } else {
-      const url = mode === 'ollama' ? c.ollama.url : c[mode].baseUrl;
-      const h = hostOf(url);
+      const h = hostOf(row?.base_url ?? '');
       where = isLocalHost(h) ? 'Stays on this computer' : `Sends your messages to ${h}`;
-      dot = mode === 'ollama' || c.hasKey[mode] ? 'is-on' : 'is-off';
+      dot = row && (editableRow(row) || c.hasKey[row.id]) ? 'is-on' : 'is-off';
     }
     setText(this.where, where);
     this.dot.className = `fd-chat-dot ${dot}`;
@@ -330,7 +336,7 @@ export class ChatPanel {
   private buildEmpty(): void {
     this.empty.innerHTML = `<div class="fd-chat-empty-in"><div class="fd-chat-empty-title">${icon('agent', 16)}<span>Chat with an assistant about this deck</span></div>
 <p class="fd-chat-empty-lead"></p>
-<ol class="fd-chat-steps"><li>Connect your agent once: paste the prompt below into Claude Code, Codex, Cursor, Antigravity or Grok, or add formdeck as an MCP server.</li><li>Ask it to check the formdeck chat. It reads your messages and answers here, and its edits are undoable.</li></ol>
+<ol class="fd-chat-steps"><li>Connect your agent once: paste the prompt below into Claude Code, Codex, Cursor, Antigravity or Grok Build, or add formdeck as an MCP server.</li><li>Ask it to check the formdeck chat. It reads your messages and answers here, and its edits are undoable.</li></ol>
 <div class="fd-chat-empty-acts"><button class="fd-btn fd-btn-sm" type="button" data-a="copy-prompt">${icon('agent', 14)}Copy a prompt for your agent</button><button class="fd-btn fd-btn-sm" type="button" data-a="copy-cmd">${icon('link', 14)}Copy MCP command</button></div>
 <div class="fd-chat-hints"><button class="fd-chat-hint" type="button" data-a="hint" data-t="Tighten the wording on this slide.">Tighten the wording on this slide</button><button class="fd-chat-hint" type="button" data-a="hint" data-t="Suggest a stronger title for every slide.">Suggest stronger titles</button></div></div>`;
   }
@@ -346,8 +352,8 @@ export class ChatPanel {
     setHidden(acts, !connected);
     setHidden(this.empty.querySelector('.fd-chat-hints') as HTMLElement, connected);
     setText(this.empty.querySelector('.fd-chat-empty-lead'), connected
-      ? 'No key needed. Your own Claude Code, Codex, Cursor, Antigravity or Grok session answers here over MCP; formdeck sends nothing anywhere.'
-      : `Using ${PROVIDER_NAME[this.cfg.provider]}. Ask for edits in plain words; each edit is an undoable agent turn and follows the Allow switch above.`);
+      ? 'No key needed. Your own Claude Code, Codex, Cursor, Antigravity or Grok Build session answers here over MCP; formdeck sends nothing anywhere.'
+      : `Using ${this.cfg.provider === 'provider' ? activeRow(this.cfg)?.name ?? PROVIDER_NAME.provider : PROVIDER_NAME[this.cfg.provider]}. Ask for edits in plain words; each edit is an undoable agent turn and follows the Allow switch above.`);
   }
 
   private async toTerminal(): Promise<void> {
@@ -382,21 +388,22 @@ export class ChatPanel {
   }
 
   private buildSettings(): void {
-    const keyBlock = (p: 'anthropic' | 'openai', base: string) => `<div class="fd-chat-sec" data-p="${p}" hidden>
-<label class="fd-chat-lab">Model</label><input class="fd-input" data-f="${p}.model" list="fd-chat-models-${p}" spellcheck="false" autocomplete="off"><datalist id="fd-chat-models-${p}"></datalist>
-<label class="fd-chat-lab">Base URL</label><input class="fd-input" data-f="${p}.baseUrl" placeholder="${base}" spellcheck="false" autocomplete="off">
-<label class="fd-chat-lab">API key</label><div class="fd-chat-keyrow"><input class="fd-input" type="password" data-key="${p}" autocomplete="new-password" spellcheck="false" placeholder="Paste a key"><button class="fd-btn fd-btn-sm" type="button" data-a="save-key" data-p="${p}">Save</button><button class="fd-btn fd-btn-sm" type="button" data-a="remove-key" data-p="${p}">Remove</button></div>
-<div class="fd-note fd-chat-keynote" data-keynote="${p}"></div></div>`;
+    const providerBlock = `<div class="fd-chat-sec" data-p="provider" hidden>
+<label class="fd-chat-lab">Provider</label><select class="fd-input" data-g="active" aria-label="Provider"></select>
+<div class="fd-chat-own" hidden><label class="fd-chat-lab">Name</label><input class="fd-input" data-g="name" spellcheck="false" autocomplete="off"></div>
+<label class="fd-chat-lab">Address</label><input class="fd-input" data-g="base_url" spellcheck="false" autocomplete="off">
+<label class="fd-chat-lab">Model</label><input class="fd-input" data-g="model" list="fd-chat-models" spellcheck="false" autocomplete="off"><datalist id="fd-chat-models"></datalist>
+<label class="fd-chat-lab">API key</label><div class="fd-chat-keyrow"><input class="fd-input" type="password" data-key="provider" autocomplete="new-password" spellcheck="false" placeholder="Paste a key"><button class="fd-btn fd-btn-sm" type="button" data-a="save-key">Save</button><button class="fd-btn fd-btn-sm" type="button" data-a="remove-key">Remove</button></div>
+<div class="fd-note fd-chat-keynote"></div><div class="fd-note fd-chat-keywhere"></div>
+<div class="fd-chat-own fd-chat-empty-acts" hidden><button class="fd-btn fd-btn-sm" type="button" data-a="remove-provider">Remove this provider</button></div>
+<div class="fd-note">Models without tool support can chat but cannot edit the deck.</div></div>`;
     this.settings.innerHTML = `<div class="fd-chat-set-in"><label class="fd-chat-lab">Assistant</label><select class="fd-input" data-f="provider" aria-label="Assistant">${MODES.map((m) => `<option value="${m.id}">${m.label}</option>`).join('')}</select>
-<div class="fd-chat-sec" data-p="connected"><div class="fd-note">Your Claude Code, Codex, Cursor, Antigravity or Grok session connects over MCP and answers in this panel. No key, nothing sent by formdeck.</div>
+<div class="fd-chat-sec" data-p="connected"><div class="fd-note">Your Claude Code, Codex, Cursor, Antigravity or Grok Build session connects over MCP and answers in this panel. No key, nothing sent by formdeck.</div>
 <div class="fd-chat-empty-acts"><button class="fd-btn fd-btn-sm" type="button" data-a="copy-prompt">${icon('agent', 14)}Copy a prompt</button><button class="fd-btn fd-btn-sm" type="button" data-a="copy-cmd">${icon('link', 14)}Copy MCP command</button></div></div>
 <div class="fd-chat-sec" data-p="claudecode" hidden><div class="fd-note">formdeck runs your own Claude Code (claude -p) with formdeck's tools only. It uses your Claude sign-in; no key is stored here. Run claude once in a terminal to sign in.</div>
 <label class="fd-chat-lab">Model</label><select class="fd-input" data-f="claudecode.model" aria-label="Claude Code model"><option value="">Claude Code default</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="haiku">Haiku</option></select>
 <div class="fd-chat-empty-acts"><button class="fd-btn fd-btn-sm" type="button" data-a="claude-terminal">${icon('terminal', 14)}Continue in the terminal</button><button class="fd-btn fd-btn-sm" type="button" data-a="claude-adopt" title="Bring a conversation you had in a Claude Code tab into this chat">From Claude Code...</button></div></div>
-${keyBlock('anthropic', 'https://api.anthropic.com')}${keyBlock('openai', 'https://api.openai.com/v1')}
-<div class="fd-chat-sec" data-p="ollama" hidden><label class="fd-chat-lab">Ollama address</label><input class="fd-input" data-f="ollama.url" placeholder="http://127.0.0.1:11434" spellcheck="false" autocomplete="off">
-<label class="fd-chat-lab">Model</label><select class="fd-input" data-f="ollama.model" aria-label="Ollama model"><option value="">Test the connection to list models</option></select>
-<div class="fd-note">Runs on this computer. Models without tool support can chat but cannot edit the deck.</div></div>
+${providerBlock}
 <div class="fd-chat-testrow"><button class="fd-btn fd-btn-sm" type="button" data-a="test">Test connection</button><span class="fd-note fd-chat-testmsg" role="status"></span></div></div>`;
   }
 
@@ -427,44 +434,96 @@ ${keyBlock('anthropic', 'https://api.anthropic.com')}${keyBlock('openai', 'https
     const set = (path: string, v: string): void => { const f = this.field(path); if (f && f.value !== v && document.activeElement !== f) f.value = v; };
     set('provider', c.provider);
     set('claudecode.model', c.claudecode?.model ?? '');
-    set('anthropic.model', c.anthropic.model);
-    set('anthropic.baseUrl', c.anthropic.baseUrl);
-    set('openai.model', c.openai.model);
-    set('openai.baseUrl', c.openai.baseUrl);
-    set('ollama.url', c.ollama.url);
-    const sel = this.field('ollama.model') as HTMLSelectElement;
-    if (c.ollama.model && !Array.from(sel.options).some((o) => o.value === c.ollama.model)) sel.add(new Option(c.ollama.model, c.ollama.model));
-    set('ollama.model', c.ollama.model);
     this.settings.querySelectorAll<HTMLElement>('.fd-chat-sec').forEach((s) => setHidden(s, s.dataset.p !== c.provider));
     setHidden(this.settings.querySelector('.fd-chat-testrow') as HTMLElement, c.provider === 'connected');
-    for (const p of ['anthropic', 'openai'] as const) {
-      setText(this.settings.querySelector(`[data-keynote="${p}"]`), c.hasKey[p] ? 'A key is saved on this computer. It is never shown again or sent anywhere except this provider.' : p === 'openai' ? 'Optional for local OpenAI-compatible servers. Stored only on this computer.' : 'Stored only on this computer, in the formdeck data folder.');
-      const rm = this.settings.querySelector<HTMLButtonElement>(`[data-a="remove-key"][data-p="${p}"]`);
-      if (rm) rm.disabled = !c.hasKey[p];
-    }
+    this.paintProvider();
     this.paintHead();
+  }
+
+  private grab(name: string): HTMLInputElement {
+    return this.settings.querySelector(`[data-g="${name}"]`) as HTMLInputElement;
+  }
+
+  private paintProvider(): void {
+    const c = this.cfg;
+    if (!c) return;
+    const row = activeRow(c);
+    const sel = this.settings.querySelector('[data-g="active"]') as HTMLSelectElement;
+    const order = [...c.presets.map((id) => c.providers.list.find((r) => r.id === id)), ...c.providers.list.filter((r) => r.kind === 'custom')].filter((r): r is Row => !!r);
+    const want: Array<[string, string]> = [...order.map((r): [string, string] => [r.id, r.name || r.id]), [ADD_OWN, 'Add your own...']];
+    const have = Array.from(sel.options);
+    if (have.length !== want.length) sel.replaceChildren(...want.map(([v, label]) => new Option(label, v)));
+    else want.forEach(([v, label], i) => { const o = have[i]!; if (o.value !== v) o.value = v; if (o.text !== label) o.text = label; });
+    if (sel.value !== c.providers.active) sel.value = c.providers.active;
+    if (!row) return;
+    const put = (name: string, v: string): void => { const f = this.grab(name); if (f.value !== v && document.activeElement !== f) f.value = v; };
+    put('name', row.name);
+    put('base_url', row.base_url);
+    put('model', row.model);
+    const own = row.kind === 'custom';
+    this.settings.querySelectorAll<HTMLElement>('.fd-chat-own').forEach((n) => setHidden(n, !own));
+    const base = this.grab('base_url');
+    if (base.readOnly === editableRow(row)) base.readOnly = !editableRow(row);
+    const has = c.hasKey[row.id] === true;
+    setText(this.settings.querySelector('.fd-chat-keynote'), c.keyProblem || (has ? 'A key is saved. It is never shown again or sent anywhere except this provider.' : editableRow(row) ? 'Optional for providers on your own computer or network.' : 'This provider needs a key.'));
+    setText(this.settings.querySelector('.fd-chat-keywhere'), c.keysWhere);
+    const rm = this.settings.querySelector<HTMLButtonElement>('[data-a="remove-key"]');
+    if (rm && rm.disabled === has) rm.disabled = !has;
+  }
+
+  private async saveProviders(next: Providers): Promise<void> {
+    if (!this.cfg) return;
+    try {
+      const got = await call<Cfg>('/api/chat/providers', 'PUT', next);
+      this.cfg.providers = got.providers;
+      this.cfg.hasKey = got.hasKey;
+      this.cfg.keyProblem = got.keyProblem;
+      this.paintSettings();
+      this.paintEmpty();
+    } catch (err) { toast((err as Error).message, 'error'); this.paintSettings(); }
+  }
+
+  private onProviderField(name: string, v: string): void {
+    const c = this.cfg;
+    if (!c) return;
+    if (name === 'active') {
+      if (v !== ADD_OWN) { void this.saveProviders({ ...c.providers, active: v }).then(() => this.test(true)); return; }
+      let n = 1;
+      while (c.providers.list.some((r) => r.id === `custom-${n}`)) n += 1;
+      const id = `custom-${n}`;
+      const row: Row = { id, kind: 'custom', name: 'My provider', base_url: '', model: '', key_ref: `provider:${id}` };
+      void this.saveProviders({ active: id, list: [...c.providers.list, row] });
+      return;
+    }
+    const list = c.providers.list.map((r) => (r.id === c.providers.active ? { ...r, [name]: v } : r));
+    void this.saveProviders({ ...c.providers, list }).then(() => { if (name === 'base_url') void this.test(true); });
+  }
+
+  private async removeProvider(): Promise<void> {
+    const c = this.cfg;
+    const row = c && activeRow(c);
+    if (!c || !row || row.kind !== 'custom') return;
+    await this.saveProviders({ active: c.presets[0] ?? '', list: c.providers.list.filter((r) => r.id !== row.id) });
   }
 
   private onField(t: HTMLElement): void {
     const c = this.cfg;
+    const g = (t as HTMLInputElement).dataset.g;
+    if (c && g) { this.onProviderField(g, (t as HTMLInputElement).value.trim()); return; }
     const f = (t as HTMLInputElement).dataset.f;
     if (!c || !f) return;
     const v = (t as HTMLInputElement).value.trim();
     if (f === 'provider') c.provider = v as Mode;
-    else {
-      const [p, k] = f.split('.') as ['claudecode' | 'anthropic' | 'openai' | 'ollama', string];
-      c[p] ??= { model: '' } as never;
-      (c[p] as Record<string, string>)[k] = v;
-    }
+    else if (f === 'claudecode.model') c.claudecode = { model: v };
     this.paintSettings();
     this.paintEmpty();
-    void this.persist().then(() => { if (f === 'provider' || f === 'ollama.url') void this.test(true); });
+    void this.persist().then(() => { if (f === 'provider') void this.test(true); });
   }
 
   private async persist(): Promise<void> {
     const c = this.cfg;
     if (!c) return;
-    const chat = { provider: c.provider, claudecode: c.claudecode, anthropic: c.anthropic, openai: c.openai, ollama: c.ollama };
+    const chat = { provider: c.provider, claudecode: c.claudecode };
     try { await call('/api/settings', 'POST', { chat }); } catch (err) { toast((err as Error).message, 'error'); }
   }
 
@@ -476,10 +535,10 @@ ${keyBlock('anthropic', 'https://api.anthropic.com')}${keyBlock('openai', 'https
     if (!quiet) setText(msg, 'Testing...');
     try {
       await this.persist();
-      const r = await call<{ ok: boolean; message: string; models: string[] }>('/api/chat/test', 'POST', { provider: c.provider });
+      const r = await call<{ ok: boolean; message: string; models: string[] }>('/api/chat/test', 'POST', { provider: c.provider, id: c.providers.active });
       setText(msg, r.ok ? r.message : `Failed. ${r.message}`);
       msg.classList.toggle('is-bad', !r.ok);
-      if (r.ok) this.fillModels(c.provider, r.models);
+      if (r.ok && c.provider === 'provider') this.fillModels(r.models);
     } catch (err) {
       setText(msg, (err as Error).message);
       msg.classList.add('is-bad');
@@ -488,39 +547,33 @@ ${keyBlock('anthropic', 'https://api.anthropic.com')}${keyBlock('openai', 'https
     }
   }
 
-  private fillModels(p: Mode, models: string[]): void {
-    if (p === 'ollama') {
-      const sel = this.field('ollama.model') as HTMLSelectElement;
-      const cur = this.cfg?.ollama.model ?? '';
-      const want = ['', ...models.filter((m) => m !== '')];
-      if (cur && !want.includes(cur)) want.push(cur);
-      const have = Array.from(sel.options).map((o) => o.value);
-      if (have.join('|') !== want.join('|')) {
-        sel.replaceChildren(...want.map((m) => new Option(m || (models.length ? 'Choose a model' : 'No models installed'), m)));
-        sel.value = cur;
-      }
-    } else if (p !== 'connected' && p !== 'claudecode') {
-      const dl = this.settings.querySelector(`#fd-chat-models-${p}`);
-      if (dl) dl.replaceChildren(...models.map((m) => new Option(m, m)));
-    }
+  private fillModels(models: string[]): void {
+    const dl = this.settings.querySelector('#fd-chat-models');
+    if (!dl) return;
+    const have = Array.from(dl.children) as HTMLOptionElement[];
+    if (have.length === models.length && have.every((o, i) => o.value === models[i])) return;
+    dl.replaceChildren(...models.map((m) => new Option(m, m)));
   }
 
-  private async saveKey(p: 'anthropic' | 'openai'): Promise<void> {
-    const input = this.settings.querySelector<HTMLInputElement>(`[data-key="${p}"]`);
+  private async saveKey(): Promise<void> {
+    const input = this.settings.querySelector<HTMLInputElement>('[data-key="provider"]');
     const key = input?.value.trim() ?? '';
-    if (!input || !key || !this.cfg) return;
+    const id = this.cfg?.providers.active;
+    if (!input || !key || !this.cfg || !id) return;
     try {
-      this.cfg.hasKey = await call<Cfg['hasKey']>('/api/chat/key', 'PUT', { provider: p, key });
+      this.cfg.hasKey = await call<Cfg['hasKey']>('/api/chat/key', 'PUT', { provider: id, key });
       input.value = '';
       this.paintSettings();
-      toast('Key saved on this computer.');
+      toast('Key saved.');
+      void this.test(true);
     } catch (err) { toast((err as Error).message, 'error'); }
   }
 
-  private async removeKey(p: 'anthropic' | 'openai'): Promise<void> {
-    if (!this.cfg) return;
+  private async removeKey(): Promise<void> {
+    const id = this.cfg?.providers.active;
+    if (!this.cfg || !id) return;
     try {
-      this.cfg.hasKey = await call<Cfg['hasKey']>('/api/chat/key', 'PUT', { provider: p, key: '' });
+      this.cfg.hasKey = await call<Cfg['hasKey']>('/api/chat/key', 'PUT', { provider: id, key: '' });
       this.paintSettings();
     } catch (err) { toast((err as Error).message, 'error'); }
   }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_failed">A FormDeck nem tudta elindítani a motorját: %1$s</string>
+    <string name="webview_old">A FormDecknek újabb Android System WebView kell. Frissítse a Play Áruházból, majd nyissa meg újra a FormDecket.</string>
+    <string name="open_failed">A FormDeck nem tudta beolvasni ezt a fájlt. Más alkalmazásokból megosztott .fdec, .pptx, .potx és .odp bemutatókat nyit meg.</string>
+    <string name="save_failed">A FormDeck nem tudta menteni ezt a fájlt.</string>
+</resources>

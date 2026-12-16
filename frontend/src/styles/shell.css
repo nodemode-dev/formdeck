@@ -23,6 +23,26 @@ body.nm-home #toast-root { z-index: var(--z-home-preview); }
 .fd-menu-btn:hover, .fd-menu-btn.is-open { background: var(--bg-tertiary); color: var(--text-primary); }
 .has-native-menus .fd-menubar { display: none; }
 .has-native-menus .fd-titlebar { grid-template-columns: auto minmax(0, 1fr) auto; }
+.fd-win-ctl { display: none; align-self: stretch; align-items: stretch; margin-right: calc(-1 * var(--space-3)); }
+.fd-win-btn { display: inline-flex; align-items: center; justify-content: center; width: 46px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
+.fd-win-btn:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.fd-win-btn.is-close:hover { background: var(--danger-fill); color: #ffffff; }
+.fd-win-btn .fd-win-restore, .fd-win-btn.is-max .fd-win-max { display: none; }
+.fd-win-btn.is-max .fd-win-restore { display: inline-flex; }
+.tb-own .fd-win-ctl { display: flex; }
+.tb-own .fd-titlebar { grid-template-columns: auto auto minmax(0, 1fr) auto auto; }
+.tb-own .fd-app.is-narrow .fd-titlebar, .tb-own .fd-app.is-view-only .fd-titlebar { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.fd-win-edges { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-chrome); }
+.tb-desktop .fd-win-edges, .tb-mac .fd-win-edges { display: none; }
+.fd-win-edge { position: absolute; pointer-events: auto; }
+.fd-win-edge.is-north { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fd-win-edge.is-south { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fd-win-edge.is-east { top: 8px; bottom: 8px; right: 0; width: 4px; cursor: ew-resize; }
+.fd-win-edge.is-west { top: 8px; bottom: 8px; left: 0; width: 4px; cursor: ew-resize; }
+.fd-win-edge.is-northeast { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.fd-win-edge.is-northwest { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.fd-win-edge.is-southeast { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.fd-win-edge.is-southwest { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 .fd-tabs { display: flex; align-items: stretch; min-width: 0; padding: 0 var(--space-2); background: var(--surface-1); border-bottom: 1px solid var(--line-0); overflow: hidden; }
 .fd-tab-list { display: flex; align-items: stretch; flex: 1 1 0; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .fd-tab-list::-webkit-scrollbar { display: none; }

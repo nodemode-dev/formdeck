@@ -8,42 +8,36 @@ import httpx
 
 from app.core import config
 from app.services import agent_lookup, claude_code
+from app.services import providers as presets
 from app.services.chat import convo as cv
 from app.services.chat import keys, tools as ctools
-from app.services.chat.providers import Anthropic, OpenAICompat, Ollama, Provider, ProviderError, ToolsUnsupported
+from app.services.chat.providers import Anthropic, OpenAICompat, Ollama, Provider, ProviderError, Responses, ToolsUnsupported
 from app.services.store import STORE
 
 MAX_STEPS = 20
 HISTORY_MESSAGES = 60
 HISTORY_RESULT = 3000
 STORED_RESULT = 3000
-PROVIDERS = ("connected", "claudecode", "anthropic", "openai", "ollama")
-DEFAULTS = {
-    "provider": "connected",
-    "claudecode": {"model": ""},
-    "anthropic": {"model": "claude-sonnet-5-5", "baseUrl": "https://api.anthropic.com"},
-    "openai": {"model": "gpt-4.1", "baseUrl": "https://api.openai.com/v1"},
-    "ollama": {"model": "", "url": "http://127.0.0.1:11434"},
-}
+PROVIDERS = ("connected", "claudecode", "provider")
+DEFAULTS = {"provider": "connected", "claudecode": {"model": ""}}
 NO_TOOLS: set[str] = set()
-
-
-def _text(v, default: str) -> str:
-    return v.strip() if isinstance(v, str) and v.strip() else default
 
 
 def settings() -> dict:
     raw = config.read_settings().get("chat")
     raw = raw if isinstance(raw, dict) else {}
-    out = {"provider": raw.get("provider") if raw.get("provider") in PROVIDERS else DEFAULTS["provider"]}
-    for name in ("claudecode", "anthropic", "openai", "ollama"):
-        sub = raw.get(name) if isinstance(raw.get(name), dict) else {}
-        out[name] = {k: sub.get(k).strip() if isinstance(sub.get(k), str) else d for k, d in DEFAULTS[name].items()} if name == "claudecode" else {k: _text(sub.get(k), d) for k, d in DEFAULTS[name].items()}
-    return out
+    mode = raw.get("provider")
+    if mode in presets.LEGACY_MODES:
+        mode = "provider"
+    sub = raw.get("claudecode") if isinstance(raw.get("claudecode"), dict) else {}
+    model = sub.get("model")
+    return {"provider": mode if mode in PROVIDERS else DEFAULTS["provider"], "claudecode": {"model": model.strip() if isinstance(model, str) else ""}}
 
 
 def public() -> dict:
-    return {**settings(), "hasKey": keys.status(), "defaults": DEFAULTS}
+    data = presets.stored()
+    return {**settings(), "providers": data, "presets": [p.id for p in presets.PRESETS], "hasKey": presets.key_views(data),
+            "keyProblem": keys.problem(), "keysWhere": keys.where(), "defaults": DEFAULTS}
 
 
 def _url(value: str) -> str:
@@ -53,16 +47,37 @@ def _url(value: str) -> str:
     return value
 
 
-def make(provider: str | None = None, cfg: dict | None = None) -> Provider | None:
+async def client(row: dict, model: str | None = None) -> Provider:
+    model = row.get("model", "") if model is None else model
+    base = _url(row["base_url"])
+    try:
+        key = presets.key_for(row)
+    except (presets.SettingError, keys.KeyStoreError) as exc:
+        raise ProviderError(str(exc)) from None
+    label = row["name"]
+    if row["id"] == "ollama":
+        return Ollama(base[:-3] if base.endswith("/v1") else base, model)
+    if row["id"] == presets.OPENCODE and not model.startswith("gpt-") and not any(m["id"] == model for m in presets._models.get(row["base_url"], [])):
+        try:
+            presets.remember_models(row, await OpenAICompat(base, model, key, presets.models_url(row)).listing())
+        except (httpx.HTTPError, ProviderError):
+            pass
+    wire = presets.wire(row, model)
+    if wire == "messages":
+        return Anthropic(base, model, key, presets.messages_url(row) if row["id"] != "anthropic" else "", row["id"] != "anthropic", label)
+    if wire == "responses":
+        return Responses(base, model, key, presets.models_url(row), label)
+    return OpenAICompat(base, model, key, presets.models_url(row), label)
+
+
+async def make(cfg: dict | None = None) -> Provider | None:
     cfg = cfg or settings()
-    name = provider or cfg["provider"]
-    if name == "anthropic":
-        return Anthropic(_url(cfg["anthropic"]["baseUrl"]), cfg["anthropic"]["model"], keys.get("anthropic"))
-    if name == "openai":
-        return OpenAICompat(_url(cfg["openai"]["baseUrl"]), cfg["openai"]["model"], keys.get("openai"))
-    if name == "ollama":
-        return Ollama(_url(cfg["ollama"]["url"]), cfg["ollama"]["model"])
-    return None
+    if cfg["provider"] != "provider":
+        return None
+    row = presets.find(presets.stored())
+    if row is None:
+        raise ProviderError("Choose a provider in the chat panel settings.")
+    return await client(row)
 
 
 def active_label(cfg: dict | None = None) -> str:
@@ -72,7 +87,7 @@ def active_label(cfg: dict | None = None) -> str:
         return "Connected agent"
     if name == "claudecode":
         return "Claude Code" + (f" · {cfg['claudecode']['model']}" if cfg["claudecode"]["model"] else "")
-    return {"anthropic": "Anthropic API", "openai": "OpenAI-compatible API", "ollama": "Local model (Ollama)"}[name] + (f" · {cfg[name]['model']}" if cfg[name]["model"] else "")
+    return presets.label(presets.find(presets.stored()))
 
 
 def build_history(c: cv.Convo) -> list:
@@ -243,15 +258,12 @@ async def _run(c: cv.Convo, cfg: dict, deck_id: str | None) -> None:
     streaming: dict | None = None
     running: dict | None = None
     try:
-        prov = make(cfg=cfg)
+        reason = presets.ready(presets.find(presets.stored()))
+        if reason:
+            c.add("note", reason, level="error")
+            return
+        prov = await make(cfg=cfg)
         if prov is None:
-            return
-        needs_key = cfg["provider"] == "anthropic" or (cfg["provider"] == "openai" and "api.openai.com" in cfg["openai"]["baseUrl"])
-        if needs_key and not keys.has(cfg["provider"]):
-            c.add("note", "Add your API key in the panel settings first.", level="error")
-            return
-        if not getattr(prov, "model", ""):
-            c.add("note", "Pick a model in the panel settings first.", level="error")
             return
         agent = _agent(c, prov.label)
         agent.turn = None
@@ -297,7 +309,7 @@ async def _run(c: cv.Convo, cfg: dict, deck_id: str | None) -> None:
         c.add("note", "Could not reach the model server. Check the address in the panel settings and that it is running.", level="error")
     except httpx.TimeoutException:
         c.add("note", "The model server took too long to answer.", level="error")
-    except (ProviderError, OSError, ValueError) as exc:
+    except (ProviderError, keys.KeyStoreError, OSError, ValueError) as exc:
         c.add("note", keys.redact(str(exc) or type(exc).__name__), level="error")
     except Exception as exc:
         c.add("note", keys.redact(f"{type(exc).__name__}: {str(exc)[:200]}"), level="error")

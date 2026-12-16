@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_failed">FormDeck 无法启动其引擎：%1$s</string>
+    <string name="webview_old">FormDeck 需要更新版本的 Android System WebView。请在 Play 商店中更新，然后重新打开 FormDeck。</string>
+    <string name="open_failed">FormDeck 无法读取该文件。它可打开从其他应用分享的 .fdec、.pptx、.potx 和 .odp 演示文稿。</string>
+    <string name="save_failed">FormDeck 无法保存该文件。</string>
+</resources>

@@ -18,7 +18,8 @@ import { Home } from './ui/home';
 import { DEMOS, makeDemo, type DemoId } from './ui/demos';
 import { icon } from './ui/icons';
 import { MenuBar, PopupMenu, type MenuDef, type MenuItem } from './ui/menu';
-import { NativeMenus, wantsNativeMenus, isMacDesktop, menusInWindow, MENUS_IN_WINDOW_KEY } from './ui/native-menu';
+import { NativeMenus, wantsNativeMenus } from './ui/native-menu';
+import { bindTitlebar, WINDOW_CONTROLS } from './ui/titlebar';
 import { registerModel3dCommands, MODEL3D_MENU } from './editor/model3d-commands';
 import { installModelHandle } from './editor/model3d-handle';
 import { applyTheme, keepLook } from './ui/themes';
@@ -87,6 +88,7 @@ const SHELL = `<div class="fd-app">
 <div class="fd-present-btn"><button class="fd-present-main" type="button" data-cmd="present-current">${icon('play', 14)}<span>Present</span></button><button class="fd-present-more" type="button" aria-expanded="false" aria-label="Present options" data-act="present-menu">${icon('chevronDown', 14)}</button></div>
 <div class="fd-tt-end"><button class="fd-tt-btn icon-btn fd-tt-agent" type="button" data-cmd="view-terminal" data-dock-toggle title="Agent dock" aria-label="Agent dock" aria-pressed="false">${icon('agentDock', 16)}</button><button class="fd-tt-btn icon-btn fd-tt-prefs" type="button" data-cmd="preferences" data-prefs-open title="Preferences" aria-label="Preferences" aria-haspopup="dialog" aria-expanded="false">${icon('prefsGear', 16)}</button></div>
 </div>
+${WINDOW_CONTROLS}
 </header>
 <div class="fd-tabs" role="tablist" aria-label="Open decks"></div>
 <div class="fd-options"></div>
@@ -123,7 +125,7 @@ ${EXT_PANE_HTML}
 </div>`;
 
 const ENGINE_GRACE_MS = 20000;
-const INSTALLS: Array<[string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']];
+const INSTALLS: Array<[string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['ollama', 'Ollama']];
 
 export async function startApp(): Promise<void> {
   keepLook();
@@ -706,7 +708,6 @@ export async function startApp(): Promise<void> {
     { id: 'ui-zoom-out', label: 'Interface Zoom Out', group: 'View', when: 'Use when the whole interface, menus and panels included, should be smaller.', run: () => void zoomOut() },
     { id: 'ui-zoom-reset', label: 'Interface Actual Size', group: 'View', when: 'Use when the interface should go back to 100%.', run: () => void zoomReset() },
     ...INSTALLS.map(([kind, name]) => ({ id: `install-${kind}`, label: `Install ${name}`, group: 'Agents', when: `Use when ${name} is not on this computer and its maker's install command should run in a dock tab.`, enabled: () => !!dock, run: () => void dock?.install(kind) })),
-    { id: 'menus-in-window', label: 'Menus in Window', enabled: isMacDesktop, checked: menusInWindow, run: () => { const next = !menusInWindow(); try { localStorage.setItem(MENUS_IN_WINDOW_KEY, next ? '1' : '0'); } catch { return; } toast(next ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.', 'info'); } },
     { id: 'save-copy', label: 'Save a Copy in Library...', enabled: () => !!editor, run: () => { if (editor) dialogs.saveCopyDialog(editor); } },
     { id: 'new-window', label: 'New Window', icon: 'newWindow', keys: ['Shift+Mod+N'], run: () => void openWindow().catch((e: unknown) => toast(`Could not open a new window: ${e instanceof Error ? e.message : e}`, 'error')) },
     { id: 'deck-new-window', label: 'Move Deck to New Window', icon: 'newWindow', enabled: () => !!editor, run: () => { const id = editor?.doc.id; if (!id) return; void openWindow(id).then(() => closeDeck(id), (e: unknown) => toast(`Could not open a new window: ${e instanceof Error ? e.message : e}`, 'error')); } },
@@ -723,7 +724,7 @@ export async function startApp(): Promise<void> {
   const menus: MenuDef[] = [
     { label: 'File', items: ['home', 'new-deck', 'open', '-', 'new-window', 'deck-new-window', 'close-tab', 'close-other-tabs', '-', 'save', 'save-as', 'save-copy', 'save-version', 'save-template', '-', { label: 'Export', items: ['export-pptx', 'export-potx', 'export-odp', 'export-pdf', 'export-png', 'export-fdec', '-', 'export-web', 'export-video', 'export-gif', '-', 'export-txt', 'export-rtf'] }, 'share-network', 'print', '-', { label: 'Options', items: ['preferences', '-', 'ribbon-customize', 'qat-customize'] }, '-', 'delete-deck'] },
     { label: 'Edit', items: ['undo', 'redo', 'undo-agent', '-', 'cut', 'copy', 'copy-slide-picture', 'paste', 'paste-source', 'duplicate', 'delete', '-', 'select-all', 'find'] },
-    { label: 'View', items: ['view-normal', 'view-sorter', 'view-outline', 'view-master', '-', 'zoom-in', 'zoom-out', 'zoom-fit', 'zoom-100', { label: 'Interface Size', items: ['ui-zoom-in', 'ui-zoom-out', 'ui-zoom-reset'] }, '-', 'view-ruler', 'view-gridlines', 'view-guides', 'grid-guides', '-', 'toggle-strip', 'toggle-props', 'toggle-notes', 'follow-agent', 'panel-layout-reset', '-', 'next-tab', 'prev-tab', '-', 'view-terminal', 'new-terminal', 'claude-code', 'agent-chat', { label: 'Install Agent Program', items: INSTALLS.map(([kind]) => `install-${kind}`) }, 'command-palette', ...(isMacDesktop() ? ['menus-in-window'] : []), 'media-controls-editor', '-', { label: 'Macros', items: ['macro-dialog', 'macro-editor'] }, { label: 'Ribbon Options', items: ['ribbon-compact', 'ribbon-collapse', 'ribbon-simplified', '-', 'ribbon-customize', 'qat-customize'] }] },
+    { label: 'View', items: ['view-normal', 'view-sorter', 'view-outline', 'view-master', '-', 'zoom-in', 'zoom-out', 'zoom-fit', 'zoom-100', { label: 'Interface Size', items: ['ui-zoom-in', 'ui-zoom-out', 'ui-zoom-reset'] }, '-', 'view-ruler', 'view-gridlines', 'view-guides', 'grid-guides', '-', 'toggle-strip', 'toggle-props', 'toggle-notes', 'follow-agent', 'panel-layout-reset', '-', 'next-tab', 'prev-tab', '-', 'view-terminal', 'new-terminal', 'claude-code', 'agent-chat', { label: 'Install Agent Program', items: INSTALLS.map(([kind]) => `install-${kind}`) }, 'command-palette', 'media-controls-editor', '-', { label: 'Macros', items: ['macro-dialog', 'macro-editor'] }, { label: 'Ribbon Options', items: ['ribbon-compact', 'ribbon-collapse', 'ribbon-simplified', '-', 'ribbon-customize', 'qat-customize'] }] },
     { label: 'Insert', items: ['new-slide', 'duplicate-slide', '-', 'insert-text', 'insert-wordart', 'insert-image', 'insert-stock', 'insert-ai-image', 'insert-media', 'insert-icons', 'insert-model3d', 'insert-diagram', 'insert-shapes', 'insert-line', 'insert-arrow', { label: 'Connector', items: ['draw-connector', 'draw-connector-arrow', 'draw-elbow', 'draw-elbow-arrow', 'draw-curved', 'draw-curved-arrow'] }, 'draw-freeform', 'draw-scribble', 'insert-table', { label: 'Table', items: ['table-row-above', 'table-row-below', 'table-col-left', 'table-col-right', '-', 'table-delete-row', 'table-delete-col', '-', 'table-merge', 'table-split', '-', 'table-distribute-rows', 'table-distribute-cols', '-', 'table-select', 'table-header-row', 'table-banded-rows'] }, 'insert-chart', 'insert-equation', '-', 'insert-svg-shapes', 'component-insert', 'add-font', 'insert-pdf-pages', 'insert-slide-zoom', 'insert-camera', '-', 'insert-link', 'header-footer', 'add-comment', '-', ADDIN_MENU] },
     { label: 'Format', items: ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'all-caps', 'small-caps', '-', 'grow-font', 'shrink-font', 'change-case', 'clear-format', 'replace-fonts', 'format-copy', 'format-paste', 'format-painter-frame', '-', 'text-style-apply', 'text-style-save', 'text-style-update', '-', 'colour-style-apply', 'colour-style-save', 'colour-style-update', '-', 'text-effects', 'text-transform', 'clear-text-effects', '-', 'text-align-l', 'text-align-c', 'text-align-r', 'text-align-j', '-', 'bullets', 'numbering', 'indent', 'outdent', '-', 'anchor-t', 'anchor-m', 'anchor-b', '-', 'fill-color', 'line-color', 'outline-format', 'alt-text', 'picture-credit', { label: 'Picture', items: ['remove-background', 'restore-background', '-', 'picture-reset', 'picture-reset-size', 'compress-pictures', '-', 'crop-aspect-1-1', 'crop-aspect-4-3', 'crop-aspect-16-9'] }, 'edit-points', 'svg-convert', MERGE_MENU, MEDIA_MENU, DIAGRAM_MENU, MODEL3D_MENU, { label: 'Chart', items: ['edit-chart', 'chart-refresh', 'chart-break-link'] }, '-', { label: 'Table Style', items: ['table-style-none', 'table-style-light1', 'table-style-medium2', 'table-style-dark1', 'table-style-lines', 'table-style-grid'] }, { label: 'Table Borders', items: TABLE_BORDER_MENU }] },
     { label: 'Slide', items: () => editor && editor.holderKind !== 'slide' ? MASTER_MENU : ['new-slide', 'duplicate-slide', 'delete-slide', 'hide-slide', '-', { label: 'Layout', items: editor ? layoutMenuItems(editor.doc.deck, (id) => !!commands.get(id)) : [] }, 'design-ideas', 'reset-slide', 'reset-placeholder', 'slide-background', 'format-background', '-', 'apply-template', 'slide-size', '-', 'add-section', 'rename-section'] },
@@ -735,6 +736,7 @@ export async function startApp(): Promise<void> {
   ];
   toolbar.fileItems = menus[0].items as MenuItem[];
   new MenuBar(q(root, '.fd-menubar'), commands, menus);
+  bindTitlebar(q(root, '.fd-titlebar'));
   if (wantsNativeMenus()) {
     nativeMenus = new NativeMenus(commands, () => menus);
     void nativeMenus.build().catch(() => undefined);

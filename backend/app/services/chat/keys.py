@@ -1,57 +1,139 @@
 import json
-import os
+import threading
 
-from app.core import config
+from app.core import config, form_secrets
 
-KEY_PROVIDERS = ("anthropic", "openai")
+APP_ID = "formdeck"
+LEGACY_FILE = "chat-keys.json"
+LEGACY_PROVIDERS = ("anthropic", "openai")
+_lock = threading.Lock()
+_state: dict = {"ready": False, "error": ""}
 
 
-def _path():
-    return config.data_dir() / "chat-keys.json"
+class KeyStoreError(Exception):
+    pass
 
 
-def _load() -> dict:
+def ref(provider: str) -> str:
+    return f"provider:{provider}"
+
+
+def _legacy_path():
+    return config.data_dir() / LEGACY_FILE
+
+
+def _legacy() -> dict:
     try:
-        data = json.loads(_path().read_text(encoding="utf-8"))
+        data = json.loads(_legacy_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {k: v for k, v in data.items() if k in KEY_PROVIDERS and isinstance(v, str) and v}
+    return {k: v for k, v in data.items() if k in LEGACY_PROVIDERS and isinstance(v, str) and v.strip()} if isinstance(data, dict) else {}
+
+
+def _seal_legacy() -> None:
+    found = _legacy()
+    if not found and not _legacy_path().exists():
+        return
+    for provider, value in found.items():
+        form_secrets.migrate_plain(ref(provider), value.strip())
+    _legacy_path().unlink(missing_ok=True)
+
+
+def _start_legacy() -> None:
+    try:
+        _seal_legacy()
+        _state["error"] = ""
+    except (form_secrets.SecretsError, OSError) as exc:
+        _state["error"] = f"Keys saved by an earlier formdeck could not be sealed and were left where they were: {exc}"
+
+
+def use_android_key(key: bytes) -> None:
+    with _lock:
+        form_secrets.configure(APP_ID, config.data_dir(), android_key=key)
+        _state["ready"] = True
+        _start_legacy()
+
+
+def start() -> None:
+    with _lock:
+        if _state["ready"]:
+            return
+        if config.on_android():
+            raise KeyStoreError("formdeck for Android was started without the key that opens its saved keys, so no key can be read or saved.")
+        try:
+            form_secrets.configure(APP_ID, config.data_dir())
+        except form_secrets.SecretsError as exc:
+            raise KeyStoreError(str(exc)) from None
+        _state["ready"] = True
+        _start_legacy()
+
+
+def _store():
+    start()
+    return form_secrets
 
 
 def get(provider: str) -> str:
-    return _load().get(provider, "")
+    try:
+        return _store().get(ref(provider)) or ""
+    except form_secrets.SecretsError as exc:
+        raise KeyStoreError(f"The saved key for this provider cannot be read: {exc}") from None
 
 
 def has(provider: str) -> bool:
     return bool(get(provider))
 
 
-def status() -> dict:
-    data = _load()
-    return {p: p in data for p in KEY_PROVIDERS}
+def status(providers=LEGACY_PROVIDERS) -> dict:
+    out = {}
+    for provider in providers:
+        try:
+            out[provider] = has(provider)
+        except KeyStoreError:
+            out[provider] = False
+    return out
+
+
+def problem() -> str:
+    try:
+        start()
+    except KeyStoreError as exc:
+        return str(exc)
+    return _state["error"]
+
+
+def where() -> str:
+    try:
+        kept = _store().where()
+    except (KeyStoreError, form_secrets.SecretsError) as exc:
+        return f"Keys cannot be kept right now: {exc}"
+    if kept["store"] == "system":
+        return "Keys are kept in this computer's keychain and are sent only to the address of their own provider."
+    if config.on_android():
+        return "Keys are kept in an encrypted file in formdeck's own storage, its key held by the Android Keystore, and are sent only to the address of their own provider."
+    return "This computer has no keychain, so keys are kept in an encrypted file readable only by you, its key in your user config folder, and are sent only to the address of their own provider."
 
 
 def put(provider: str, key: str) -> None:
-    if provider not in KEY_PROVIDERS:
-        raise KeyError(provider)
-    data = _load()
     key = key.strip()
-    if key:
-        data[provider] = key
-    else:
-        data.pop(provider, None)
-    path = _path()
-    tmp = path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(json.dumps(data))
-    os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    if any(c.isspace() for c in key) or len(key) > 4096:
+        raise KeyStoreError("That does not look like a key.")
+    try:
+        if key:
+            _store().set(ref(provider), key)
+        else:
+            _store().delete(ref(provider))
+    except form_secrets.SecretsError as exc:
+        raise KeyStoreError(f"The key was not {'saved' if key else 'removed'}: {exc}") from None
 
 
 def redact(text: str) -> str:
     out = str(text)
-    for key in _load().values():
-        if len(key) >= 6:
+    try:
+        values = [_store().get(name) for name in _store().names()]
+    except (KeyStoreError, form_secrets.SecretsError):
+        return out
+    for key in values:
+        if key and len(key) >= 6:
             out = out.replace(key, "***")
     return out

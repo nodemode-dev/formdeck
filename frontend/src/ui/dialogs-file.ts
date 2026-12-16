@@ -22,6 +22,8 @@ import { thirdPartyNotices } from './notices';
 import { THEMES, applyDensity, readChoice, readDensity, setAccent, setTheme, themeSwatchesHtml, type Density } from './themes';
 import { dismissToast, pushToast, toast } from './toast';
 import { entryStatus, setEntry } from './desktop-entry';
+import { titlebarState, useDesktopTitlebar } from './titlebar';
+import { onAndroid, saveOnDevice } from '../io/android';
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
@@ -514,7 +516,7 @@ class IntakeDialog extends Dialog {
     this.handoff = el(`<div class="fd-intake-handoff" hidden>
 <div class="fd-intake-handoff-head"><span class="fd-intake-handoff-icon">${icon('agent', 20)}</span><div><div class="fd-intake-handoff-title">Your material is ready for an agent</div><div class="fd-note fd-intake-handoff-sub"></div></div></div>
 <div class="fd-dlg-code"><div class="fd-dlg-code-head"><span class="fd-dlg-code-title">Prompt</span>${copyBtn('')}</div><pre class="fd-dlg-code-text fd-intake-prompt"></pre></div>
-<ol class="fd-dlg-steps"><li>Open Claude Code, Codex, Cursor, Antigravity or Grok with the formdeck MCP server connected.</li><li>Paste the prompt. The agent reads your material, writes a slide script and builds the deck in your template.</li><li>Watch the slides land here as it works. Edit &gt; Undo Agent Turn takes back a whole turn.</li></ol>
+<ol class="fd-dlg-steps"><li>Open Claude Code, Codex, Cursor, Antigravity or Grok Build with the formdeck MCP server connected.</li><li>Paste the prompt. The agent reads your material, writes a slide script and builds the deck in your template.</li><li>Watch the slides land here as it works. Edit &gt; Undo Agent Turn takes back a whole turn.</li></ol>
 <button class="fd-dlg-link" type="button" data-agents>${icon('link2', 14)}<span>Connect an agent to formdeck</span></button>
 </div>`);
     this.body.append(this.form, this.handoff);
@@ -870,6 +872,7 @@ const isMotion = (f: ExportFormat): f is 'video' | 'gif' => f === 'video' || f =
 const isOutline = (f: ExportFormat): f is 'txt' | 'rtf' => f === 'txt' || f === 'rtf';
 
 function saveBlob(blob: Blob, name: string): void {
+  if (onAndroid()) { void saveOnDevice(blob, name).catch((e) => toast(`Could not save the file: ${errText(e)}`, 'error')); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -1865,6 +1868,7 @@ class PreferencesDialog extends Dialog {
     const body: Record<string, string> = {
       General: grp('Saving', check('data-f="autosave"', 'Save to the library as you work'))
         + `<section class="fd-prefs-group fd-prefs-entry" hidden><h3 class="fd-prefs-label">Applications Menu</h3>${check('data-entry', 'Add to the applications menu (AppImage)')}${nt('On, FormDeck keeps an entry with its icon in your desktop\'s applications menu that opens this AppImage, and moves it with the file. Off removes the entry.')}</section>`
+        + `<section class="fd-prefs-group fd-prefs-titlebar" hidden><h3 class="fd-prefs-label">Title Bar</h3>${check('data-titlebar', 'Use the desktop\'s titlebar')}${nt('On, the desktop draws the window\'s title bar and formdeck\'s menus sit in their own row under it. Off, formdeck draws its own title bar with the menus inside it.')}</section>`
         + grp('Reset', `<div class="fd-field fd-prefs-run"><span>Every preference kept in this window, the ribbon and toolbar arrangement included, goes back to how formdeck comes. Decks and the library are kept.</span><button class="fd-btn fd-btn-danger" type="button" data-reset>Reset All Preferences...</button></div>`),
       Interface: grp('Theme', `<div class="fd-field is-top"><span>Theme</span><div><div class="nm-theme-grid fd-dlg-themes">${themeSwatchesHtml(c.theme, c.accentColor)}</div><div class="fd-note fd-dlg-theme-name"></div></div></div>
 <div class="fd-field"><span>Accent</span><div class="fd-dlg-accents">${ACCENTS.map((a) => `<button class="fd-swatch" type="button" data-accent="${a}" style="--swatch:${a}" aria-label="Accent ${a}" title="${a}"></button>`).join('')}<label class="fd-dlg-color" title="Custom accent">${icon('palette', 14)}<input type="color" aria-label="Custom accent colour"></label></div></div>`
@@ -1874,8 +1878,8 @@ class PreferencesDialog extends Dialog {
         + grp('Interface Size', `<div class="fd-field"><span>Size</span><div class="fd-seg is-quiet" data-seg="uiscale">${UI_SCALE_PRESETS.map((p) => `<button type="button" data-v="${p}">${Math.round(p * 100)}%</button>`).join('')}</div></div>
 <label class="fd-field"><span>Custom</span><span class="fd-dlg-scale-row"><input class="fd-input fd-dlg-scale" type="number" min="50" max="200" step="5" inputmode="numeric" aria-label="Interface size in percent"><span>%</span></span></label>` + nt('From 50% to 200%. Also View, Interface Size. Every FormDeck window on this computer takes the same size.')),
       Tools: grp('Ribbon and Toolbars', run('ribbon-customize', 'Customize the Ribbon') + run('qat-customize', 'Customize Quick Access Toolbar') + run('shortcuts', 'Keyboard Shortcuts')
-        + check('data-cmdtoggle="ribbon-compact"', 'Icons-only ribbon') + check('data-cmdtoggle="ribbon-simplified"', 'Simplified ribbon') + check('data-cmdtoggle="menus-in-window"', 'Menus in the window')
-        + nt('The ribbon tabs, their groups and buttons, the Quick Access Toolbar and the keyboard shortcuts are kept on this device. Menus in the window applies to the macOS desktop app, whose menus otherwise sit in the system menu bar.')),
+        + check('data-cmdtoggle="ribbon-compact"', 'Icons-only ribbon') + check('data-cmdtoggle="ribbon-simplified"', 'Simplified ribbon')
+        + nt('The ribbon tabs, their groups and buttons, the Quick Access Toolbar and the keyboard shortcuts are kept on this device.')),
       'New Decks': grp('Template and Size', `<div class="fd-field"><span>Template</span><select class="fd-dlg-pref-tpl" aria-label="Default template"></select></div>
 <div class="fd-field"><span>Slide size</span><select class="fd-input fd-dlg-pref-size" aria-label="Default slide size"><option value="">Template's size</option>${Object.entries(SLIDE_SIZES).map(([v, s]) => `<option value="${v}">${s.label}</option>`).join('')}</select></div>`)
         + grp('Fonts and Author', `<div class="fd-field"><span>Fonts</span><div class="fd-dlg-pref-fonts"><select class="fd-input" data-font="major" aria-label="Heading font" title="Heading font"><option value="">Template's heading font</option>${BUNDLED_FONTS.map((f) => `<option value="${f}">${f}</option>`).join('')}</select><select class="fd-input" data-font="minor" aria-label="Body font" title="Body font"><option value="">Template's body font</option>${BUNDLED_FONTS.map((f) => `<option value="${f}">${f}</option>`).join('')}</select></div></div>
@@ -1887,7 +1891,7 @@ class PreferencesDialog extends Dialog {
         + nt('On, every video added to a slide gets its second frame as its poster frame, so the picture does not jump when it starts to play (a clip\'s first frame is often black or a fade). Off, added videos keep the first frame. Poster Frame on the Video Playback tab still sets any frame.'))
         + grp('Video Player', check('data-cmdtoggle="media-controls-editor"', 'Video player in the editor')
         + nt('On, a video\'s own play, pause and seek controls work on the slide and the video cannot be moved; the Video Playback tab stays open. Double-click a video to turn the player off; Shift and double-click a video to turn it on.')),
-      Plugins: grp('Outside Agents', check('data-f="agents"', 'Let Claude Code, Codex, Cursor, Antigravity and Grok read and edit decks'))
+      Plugins: grp('Outside Agents', check('data-f="agents"', 'Let Claude Code, Codex, Cursor, Antigravity and Grok Build read and edit decks'))
         + grp('Layout Ideas', check('data-f="agentLayoutIdeas"', 'Agent layout ideas')
         + `<div class="fd-field"><span>Agent</span><span class="fd-note fd-dlg-ideas-status"></span></div>`
         + nt("On, Crafter Ideas sends this slide's content (element kinds, text and sizes) and the names of the master's layouts to the agent you have connected, and shows the placements it returns. Off, nothing leaves formdeck and Crafter Ideas lists every layout of the master in order."))
@@ -1898,7 +1902,7 @@ class PreferencesDialog extends Dialog {
         + grp('Other Agent Programs', `<label class="fd-field"><span translate="no">Codex</span><input class="fd-input" type="text" spellcheck="false" data-p="codexBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Cursor</span><input class="fd-input" type="text" spellcheck="false" data-p="cursorBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>
-<label class="fd-field"><span translate="no">Grok</span><input class="fd-input" type="text" spellcheck="false" data-p="grokBin" placeholder="Found automatically; or the full path to the program"></label>`),
+<label class="fd-field"><span translate="no">Grok Build</span><input class="fd-input" type="text" spellcheck="false" data-p="grokBin" placeholder="Found automatically; or the full path to the program"></label>`),
       Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+\x60')}.`)),
     };
     const box = el('<div class="fd-prefs-pages"></div>');
@@ -1973,6 +1977,13 @@ class PreferencesDialog extends Dialog {
     this.autosave = q<HTMLInputElement>(box, '[data-f="autosave"]');
     this.entry = q<HTMLInputElement>(box, '[data-entry]');
     this.entry.addEventListener('change', () => void setEntry(this.entry.checked));
+    const titlebar = q<HTMLInputElement>(box, '[data-titlebar]');
+    titlebar.addEventListener('change', () => { void useDesktopTitlebar(titlebar.checked).then((s) => { if (s && titlebar.checked !== s.desktop) titlebar.checked = s.desktop; }).catch((e) => toast(`Could not save the preference: ${errText(e)}`, 'error')); });
+    void titlebarState().then((s) => {
+      if (!s?.setting) return;
+      if (titlebar.checked !== s.desktop) titlebar.checked = s.desktop;
+      setHidden(titlebar.closest<HTMLElement>('.fd-prefs-titlebar') ?? titlebar, false);
+    });
     this.agents = q<HTMLInputElement>(box, '[data-f="agents"]');
     for (const b of Array.from(this.themes.querySelectorAll<HTMLElement>('[data-theme-id]'))) { b.setAttribute('type', 'button'); b.setAttribute('aria-label', b.title); }
     this.button('Done', 'primary', () => this.close());
@@ -2336,7 +2347,7 @@ class HelpDialog extends Dialog {
 <li><strong>Start from your material.</strong> Drop notes, documents, pictures or an old deck (.pptx or .odp) on Home and formdeck drafts the slides in your template.</li>
 <li><strong>Pick a template.</strong> Change it any time with Slide &gt; Apply Template. Your content follows.</li>
 <li><strong>Edit on the slide.</strong> Double-click to type, drop pictures anywhere, and use the panel on the right for layout, colours and review status.</li>
-<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor, Antigravity or Grok from Review &gt; Agents. It edits the same deck live and every turn undoes as one step. The terminal dock opens on Claude Code, and the Follow agent switch in the status bar takes the window to the slide the agent is working on.</li>
+<li><strong>Bring in your agent.</strong> Connect Claude Code, Codex, Cursor, Antigravity or Grok Build from Review &gt; Agents. It edits the same deck live and every turn undoes as one step. The terminal dock opens on Claude Code, and the Follow agent switch in the status bar takes the window to the slide the agent is working on.</li>
 <li><strong>Present and share.</strong> Present from the title bar, export .pptx for PowerPoint, Keynote and Google Slides, .odp for LibreOffice Impress, or PDF and pictures.</li>
 </ol></section>
 <section class="fd-dlg-section"><div class="fd-dlg-section-title">Learn more</div>

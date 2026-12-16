@@ -62,6 +62,9 @@ NOT_TEXT = {
     # 0.50.0: the family's theme name FORM-DARK is a name, and the light themes' shadows are CSS.
     "FORM-DARK", "0 5px 14px rgba(60,60,50,0.14)", "0 5px 14px rgba(50,65,85,0.15)",
     "0 5px 14px rgba(55,75,50,0.15)", "0 5px 14px rgba(95,60,70,0.15)",
+    # 0.51.0: product names (Grok Build, Ollama, Termux), the window's resize edge names passed to
+    # Tauri, and a console line for developers.
+    "Grok Build", "Ollama", "Termux", "North", "South", "East", "West", "formdeck could not build the macOS menu bar",
     # 0.49.0: tooltips that carry a literal shortcut or Esc suffix; the runtime strips the suffix and
     # translates the keyed text (parts 48, 51, 52, 59), as it does for every shortcut tooltip.
     "Follow agent: go to the slide the agent is working on as it moves (Alt+Shift+F)",

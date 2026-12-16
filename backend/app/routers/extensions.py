@@ -19,6 +19,7 @@ from app.core import config
 from app.routers.terminal import require_local
 from app.services import bridge
 from app.services import formext_host as fx
+from app.services import formportal_paths
 
 router = APIRouter(prefix="/api/extensions", tags=["extensions"])
 PRODUCT = "formdeck"
@@ -48,7 +49,7 @@ class CommandBody(BaseModel):
 
 
 def _root() -> Path:
-    return fx.portal_root()
+    return formportal_paths.portal_root()
 
 
 def found(force: bool = False) -> tuple[list[fx.Extension], tuple[float, float]]:
