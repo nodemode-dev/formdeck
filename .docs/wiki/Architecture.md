@@ -1,10 +1,33 @@
 # Architecture
 
+formdeck has one owner of deck state, the engine, and several surfaces that send it changes: the window, agents over MCP, the headless CLI and extensions. The desktop and Android apps are thin shells that start the engine and show the same window.
+
 ```
-frontend/  vanilla TypeScript and Vite: engine/ (model, ops, DeckDoc), render/, editor/, present/, automation/, live/, ui/
-backend/   FastAPI engine: routers/ (decks, live, mcp, intake, exports, media, system), services/ (store, ops, compiler, autodraft, intake, templates, pptx, pdf_pages, lint)
-src-tauri/ the desktop shell; the engine runs as a frozen sidecar
+window (frontend/, TypeScript)  ──WebSocket /api/live──┐
+agents (MCP, HTTP /mcp or stdio) ──────────────────────┼──> engine (backend/app, FastAPI) ──> ~/formdeck
+headless CLI (setup/build_deck)  ──────────────────────┘          STORE.step: ops, inverse, revision, broadcast, autosave
+desktop shell (src-tauri/) starts the frozen engine sidecar; Android shell (android/) starts it under Chaquopy
 ```
+
+## Top-level folders
+
+| Path | What lives there |
+| --- | --- |
+| `backend/app/` | The engine: `main.py` (the FastAPI app and its routers), `core/` (config, ids, the window key and agent key guards, the sealed key store), `routers/` (HTTP, WebSocket and MCP endpoints), `services/` (store, ops, compiler, intake, templates, pptx, odp, chat, agents) |
+| `backend/formdeck_engine.py` | The entry the desktop freeze runs; `--selfcheck` is run by CI |
+| `backend/formdeck_android.py` | The entry Chaquopy runs on Android |
+| `backend/tests/` | The engine's pytest suites |
+| `frontend/src/` | The window: `engine/` (model, ops, `DeckDoc`), `render/`, `editor/`, `present/`, `automation/`, `live/`, `dock/`, `extensions/`, `io/`, `i18n/`, `ui/`, `styles/` |
+| `frontend/tests/window/` | The Playwright window smoke test |
+| `src-tauri/` | The Tauri 2 desktop shell ([[Desktop-Shell]]) |
+| `android/` | The Kotlin Android shell ([[Android]]) |
+| `setup/` | Install, boot, build, freeze, MCP stdio bridge, agent setup, notices and i18n tools |
+| `agents/manifest.json` | The family agent manifest: MCP tools, skills, dock tabs, extension API |
+| `.claude/skills/` | `formdeck-harness` (building decks) and `formdeck-skillset` (developing formdeck), mirrored to `.agents/skills/` |
+| `relay/` | The optional sharing relay ([[Sharing-and-Relay]]) |
+| `addins/` | formdeck's own add-ins and their index ([[Extensions-and-Add-ins]]) |
+| `docs/` | `MANUAL.md`, `FORMAT.md`, `PARITY.md`, `EXTENSIONS.md`, `ADDINS.md`, `AGENT_FOCUS.md` |
+| `demo/`, `demos/` | Offline browser demos of the renderer, the show and the deck builder |
 
 ## The engine is authoritative
 
@@ -28,4 +51,19 @@ A slide is DOM laid out in points (`frontend/src/render/slide.ts SlideView`, 1px
 
 ## From material to slides
 
-`services/intake` reads files into an intake with a digest; `services/autodraft.py` drafts a markdown slide script; `services/compiler` compiles the script or a JSON spec into slides on the template's semantic layouts.
+`services/intake` reads files into an intake with a digest; `services/autodraft.py` drafts a markdown slide script; `services/compiler` compiles the script or a JSON spec into slides on the template's semantic layouts. See [[Intake-and-Compiler]].
+
+## How one action flows
+
+1. The person drags a shape, or an agent calls `edit_elements`. Either way the change becomes a list of ops.
+2. The window sends a `step` over `/api/live`; an agent's tool call reaches `routers/mcp.py`, which first asks for consent in the window when the agent has none, then calls the same `STORE.step`.
+3. `STORE.step` applies the ops to the deck, records the inverse for undo, raises the revision, broadcasts an `ops` message to every subscriber and schedules an autosave of `Decks/<id>/deck.json` 0.8 seconds later.
+4. Each window's `DeckDoc` applies the ops and the renderer patches only the elements the step touched.
+
+## The two keys
+
+The engine listens on 127.0.0.1; only when network sharing is turned on does a second server answer share links on port 8298 of every address ([[Sharing-and-Relay]]). `core/window_key.py` refuses writes that do not carry the window key, which the engine hands only to the window it opened. `core/agent_key.py` writes a per-boot `mcp-agent.key` into the data folder; `setup/mcp_stdio.py` reads it and sends it as a bearer token, which is why agents connect through `./formdeck mcp` or the configs `./formdeck agents install` writes.
+
+## Related
+
+[[Engine-and-Live-Channel]] · [[Renderer-and-Export]] · [[Agents-and-MCP]] · [[Desktop-Shell]] · [[Android]]

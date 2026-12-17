@@ -1,14 +1,33 @@
 **formdeck**
 
-- [Home](Home)
-- [Getting Started](Getting-Started)
-- [Building Decks with Agents](Building-Decks-with-Agents)
-- [Templates](Templates)
-- [Editing](Editing)
-- [Presenting](Presenting)
-- [Import and Export](Import-and-Export)
-- [Architecture](Architecture)
-- [Development](Development)
+- [[Home]]
+- [[Getting-Started]]
+- [[Architecture]]
+
+**Using formdeck**
+
+- [[Editing]]
+- [[Templates]]
+- [[Presenting]]
+- [[Import-and-Export]]
+
+**Subsystems**
+
+- [[Engine-and-Live-Channel]]
+- [[Renderer-and-Export]]
+- [[Intake-and-Compiler]]
+- [[Agents-and-MCP]]
+- [[Chat-and-Providers]]
+- [[Extensions-and-Add-ins]]
+- [[Sharing-and-Relay]]
+- [[Desktop-Shell]]
+- [[Android]]
+
+**Operations**
+
+- [[Development-Workflow]]
+- [[Releasing]]
+- [[Troubleshooting]]
 
 **Documents**
 

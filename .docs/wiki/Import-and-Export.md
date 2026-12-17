@@ -3,7 +3,8 @@
 ## PowerPoint and Google Slides
 
 - **Open** .pptx, .potx, .ppsx and .pptm (`backend/app/services/pptx/reader.py`). Masters, layouts, theme, placeholders, text, shapes, pictures, tables, native charts, video and audio, sections, transitions, notes and links come in. A toast lists what could not be kept: animations, ink, embedded fonts, linked media; SmartArt arrives as grouped shapes and a second master's theme is dropped.
-- **Save** .pptx and .potx (`writer.py`): editable slides with native charts and tables, sections, transitions and notes. Fonts are not embedded.
+- **Save** .pptx and .potx (`writer.py`): editable slides with native charts and tables, sections, transitions and notes. Fonts: Do not embed, Only characters used or All characters (`embed_fonts.py`); a font whose licence forbids embedding is skipped with a warning. A .pptx that embeds fonts brings them in on open.
+- **OpenDocument**: .odp and .otp open as decks and Save writes an .odp back to its file; File > Export > OpenDocument Presentation writes one (`backend/app/services/odp/reader.py`, `writer.py`).
 - **Google Slides**: download your presentation as .pptx and open it in formdeck; upload an exported .pptx to Drive and choose Open with Google Slides to go back. The Google Slides 16:9 size (720 by 405 points) is a preset.
 
 ## Slides from PDF pages
@@ -24,4 +25,8 @@ Full page slides, notes pages, outline, or handouts with 2, 3 (with lines), 4, 6
 
 ## From the command line and agents
 
-`./formdeck build-deck ... --out deck.pptx` (or `.fdec`, `.potx`) writes a file without the window. Agents use `export_deck` (pptx, potx, fdec, pdf, png) and `open_file`.
+`./formdeck build-deck ... --out deck.pptx` (or `.fdec`, `.potx`) writes a file without the window. Agents use `export_deck` (pptx, potx, fdec, odp, pdf, png, gif, txt, rtf, with `embedFonts` for pptx and potx) and `open_file`.
+
+## On Android
+
+Exports leave the app through Android's save sheet: the shell offers every file to `ACTION_CREATE_DOCUMENT`, so the person picks the folder and name. See [[Android]]. How the window draws the pictures behind PDF and image export is on [[Renderer-and-Export]].
