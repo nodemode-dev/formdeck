@@ -42,4 +42,4 @@ Agent contact sheets (`render_slides`) and measuring for `lint_deck` use the sam
 
 ## Related
 
-[[Import-and-Export]] · [[Engine-and-Live-Channel]] · [[Presenting]]
+[[Manual-Import-Export-and-Print]] · [[Engine-and-Live-Channel]] · [[Manual-Presenting]]

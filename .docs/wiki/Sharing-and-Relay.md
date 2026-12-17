@@ -38,4 +38,4 @@ Every rule is enforced by formdeck itself. Removing a link, turning the relay of
 
 ## Related
 
-[[Engine-and-Live-Channel]] · [[Presenting]]
+[[Engine-and-Live-Channel]] · [[Manual-Presenting]] · [[Manual-Review-and-Sharing]]

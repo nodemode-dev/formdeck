@@ -50,4 +50,4 @@ The engine listens on 127.0.0.1:8197 (`FORMDECK_PORT`), the Vite app on localhos
 
 ## First deck
 
-On Home choose Choose files, drop your notes, documents and pictures, write a line about what the deck is for, pick a template and press Draft the deck. Or start from a template, or open a .pptx. See [[Editing]] next, and [[Architecture]] for how the parts fit.
+On Home choose Choose files, drop your notes, documents and pictures, write a line about what the deck is for, pick a template and press Draft the deck. Or start from a template, or open a .pptx. See the [[User-Manual]] next, and [[Architecture]] for how the parts fit.

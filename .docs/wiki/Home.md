@@ -22,7 +22,7 @@ formdeck (shown as FormDeck in the app) makes presentations and pitch decks. It 
 
 - New machine or new contributor: [[Getting-Started]]
 - How the parts fit together: [[Architecture]]
-- Using the app: [[Editing]] · [[Templates]] · [[Presenting]] · [[Import-and-Export]]
+- Using the app, the full user manual: [[User-Manual]] · [[Manual-Home-and-Decks]] · [[Manual-Editing]] · [[Manual-Templates-and-Design]] · [[Manual-Presenting]] · [[Manual-Review-and-Sharing]] · [[Manual-Import-Export-and-Print]] · [[Manual-Agents-and-Chat]] · [[Manual-Macros-Add-ins-and-Extensions]] · [[Manual-Keyboard-Shortcuts]] · [[Manual-Preferences]] · [[Manual-Android-and-Touch]]
 - Subsystems: [[Engine-and-Live-Channel]] · [[Renderer-and-Export]] · [[Intake-and-Compiler]] · [[Agents-and-MCP]] · [[Chat-and-Providers]] · [[Extensions-and-Add-ins]] · [[Sharing-and-Relay]] · [[Desktop-Shell]] · [[Android]]
 - Conventions, CI and branches: [[Development-Workflow]]
 - Building a release: [[Releasing]]

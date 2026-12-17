@@ -2,14 +2,25 @@
 
 - [[Home]]
 - [[Getting-Started]]
+
+**User Manual**
+
+- [[User-Manual]]
+- [[Manual-Home-and-Decks]]
+- [[Manual-Editing]]
+- [[Manual-Templates-and-Design]]
+- [[Manual-Presenting]]
+- [[Manual-Review-and-Sharing]]
+- [[Manual-Import-Export-and-Print]]
+- [[Manual-Agents-and-Chat]]
+- [[Manual-Macros-Add-ins-and-Extensions]]
+- [[Manual-Keyboard-Shortcuts]]
+- [[Manual-Preferences]]
+- [[Manual-Android-and-Touch]]
+
+**For developers**
+
 - [[Architecture]]
-
-**Using formdeck**
-
-- [[Editing]]
-- [[Templates]]
-- [[Presenting]]
-- [[Import-and-Export]]
 
 **Subsystems**
 

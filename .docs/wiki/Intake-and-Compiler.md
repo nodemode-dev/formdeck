@@ -13,7 +13,7 @@ This is the path from a person's material to slides. Intake reads files into a s
 | `backend/app/services/compiler/__init__.py` | `to_spec`, `build` (a new deck) and `slides_ops` (slides added to an open deck as ops) |
 | `backend/app/services/compiler/spec.py`, `text.py` | The slide script parser and text handling |
 | `backend/app/services/compiler/compile.py` | `choose_layout`, slot filling, charts, tables, steps and people |
-| `backend/app/services/templates/` | The 67 templates: `catalog.py`, `generator.py`, `masters.py`, `samples.py`, `remap.py`, `art.py`, `design.py` ([[Templates]]) |
+| `backend/app/services/templates/` | The 67 templates: `catalog.py`, `generator.py`, `masters.py`, `samples.py`, `remap.py`, `art.py`, `design.py` ([[Manual-Templates-and-Design]]) |
 | `backend/app/services/lint.py` | The engine side of Check Deck and `lint_deck` |
 | `setup/cli.py`, `setup/build_deck` | The headless CLI behind `./formdeck build-deck` |
 
@@ -40,4 +40,4 @@ Because every template answers to the same layouts and slot names, Change templa
 
 ## Related
 
-[[Templates]] · [[Agents-and-MCP]] · [[Engine-and-Live-Channel]]
+[[Manual-Templates-and-Design]] · [[Agents-and-MCP]] · [[Engine-and-Live-Channel]]
