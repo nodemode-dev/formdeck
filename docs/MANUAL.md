@@ -630,7 +630,7 @@ Help > Preferences (Mod+,), also the gear in the title bar. The sections sit in 
 - **Editing**: units (points, inches, centimetres or pixels) and what a drag box selects.
 - **Video and Audio**: use the second frame as the poster of an added video (on by default; off keeps the first frame), and the video player in the editor.
 - **Plugins**: let Claude Code, Codex and Cursor read and edit decks, and where Claude Code is found and starts.
-- **Agents**: Show the agent dock, the same switch as View > Agent Dock and the agent button in the title bar.
+- **Agents**: Show the agent dock, the same switch as View > Agent Dock and the agent button in the title bar. Show agent dock tour again brings the dock's short tour back; by itself it shows only the first time you open the dock.
 
 ## The data folder
 

@@ -76,6 +76,14 @@
 .fd-prefs-dlg .nm-theme-swatch { width: 32px; height: 32px; border-radius: var(--radius); }
 .fd-prefs-dlg .fd-field.is-top { align-items: start; }
 .fd-prefs-dlg .fd-field.is-top > span:first-child { padding-top: 7px; }
+.fd-prefs-dlg .fd-dialog-head { touch-action: none; }
+@media (max-width: 900px) {
+  .fd-dialog.fd-prefs-dlg { width: calc(100vw - 140px); margin-left: 104px; }
+  .fd-prefs-dlg .fd-prefs-rail { width: 76px; }
+  .fd-prefs-dlg .fd-prefs-nav { align-items: center; }
+  .fd-prefs-dlg .fd-prefs-railtab { justify-content: center; width: 44px; height: 44px; padding: 0; }
+  .fd-prefs-dlg .fd-prefs-tablabel, .fd-prefs-dlg .fd-prefs-fold { display: none; }
+}
 
 .fd-dlg-link { display: inline-flex; align-items: center; justify-self: start; gap: 6px; height: 24px; padding: 0 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-ink); font: inherit; font-size: var(--fd-13); white-space: nowrap; cursor: pointer; }
 .fd-dlg-link:hover { text-decoration: underline; text-underline-offset: 3px; }
