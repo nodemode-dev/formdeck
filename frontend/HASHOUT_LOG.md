@@ -1973,3 +1973,7 @@ The dock module marks its tour as seen only when it is finished or closed with i
 
 Up, Down, Home and End walk the rail, which is one Tab stop; Tab stays inside the window and Mod+comma closes it again. Dragging the head moves the window with its rail and wire, since they are its children, and the place is kept in `formdeck.dialogSpots`, held so that part of the head can always be reached. Opening Preferences again scrolls to the section the rail shows; the hidden pane had lost its scroll and showed the first one. Under 900 px the rail shows icons only.
 
+## 257. Home's side panel from the keyboard · _v0.52.0 (ui/home.ts sidePanel, NAV_MIN, NAV_MAX, NAV_DEFAULT; styles/shell.css .fd-home-resizer)
+
+The edge is a Tab stop now: the arrows move it 8 px (32 with Shift), Home and End go to 180 and 420 px, Enter or a double-click goes back to 232. Hiding or showing the panel moves the focus to the button that undoes it, and a drag that folds the panel away keeps the width it started with instead of 180 px. The family's other apps copied this panel and got these keys first.
+
