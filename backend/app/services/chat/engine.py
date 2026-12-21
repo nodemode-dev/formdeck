@@ -36,7 +36,7 @@ def settings() -> dict:
 
 def public() -> dict:
     data = presets.stored()
-    return {**settings(), "providers": data, "presets": [p.id for p in presets.PRESETS], "hasKey": presets.key_views(data),
+    return {**settings(), "providers": data, "presets": [p.id for p in presets.PRESETS], "hasKey": presets.key_views(data), "keyEnds": presets.key_ends(data),
             "keyProblem": keys.problem(), "keysWhere": keys.where(), "defaults": DEFAULTS}
 
 

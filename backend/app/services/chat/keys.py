@@ -87,6 +87,21 @@ def has(provider: str) -> bool:
         raise KeyStoreError(f"The saved keys cannot be listed: {exc}") from None
 
 
+def last4(provider: str) -> str:
+    try:
+        return _listed().summary(ref(provider))[1]
+    except (form_secrets.SecretsError, OSError) as exc:
+        raise KeyStoreError(f"The saved keys cannot be listed: {exc}") from None
+
+
+def look() -> None:
+    """The person opened the key settings: when the keychain refused the first look for older keys, asks once more."""
+    try:
+        _listed().adopt()
+    except (KeyStoreError, form_secrets.SecretsError, OSError):
+        return
+
+
 def status(providers=LEGACY_PROVIDERS) -> dict:
     out = {}
     for provider in providers:

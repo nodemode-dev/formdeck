@@ -29,7 +29,10 @@ def _convo(cid: str) -> cv.Convo:
 
 
 @router.get("/config")
-def get_config() -> dict:
+def get_config(request: Request, look: bool = False) -> dict:
+    if look:
+        window_key.require(request)
+        keys.look()
     return engine.public()
 
 
@@ -66,7 +69,8 @@ def put_key(body: dict, request: Request) -> dict:
         keys.put(provider, str(body.get("key") or ""))
     except keys.KeyStoreError as exc:
         raise HTTPException(409, str(exc))
-    return presets.key_views(presets.stored())
+    data = presets.stored()
+    return {"hasKey": presets.key_views(data), "keyEnds": presets.key_ends(data)}
 
 
 @router.post("/test")

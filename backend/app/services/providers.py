@@ -182,6 +182,16 @@ def key_views(data: dict) -> dict:
     return out
 
 
+def key_ends(data: dict) -> dict:
+    ends = {}
+    for p in data["list"]:
+        try:
+            ends[p["id"]] = keys.last4(p["id"])
+        except keys.KeyStoreError:
+            continue
+    return {pid: end for pid, end in ends.items() if end}
+
+
 def needs_key(row: dict) -> bool:
     return not editable(row)
 
