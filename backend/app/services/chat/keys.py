@@ -70,7 +70,6 @@ def start() -> None:
 
 def _listed():
     start()
-    key_index.adopt()
     return key_index
 
 
