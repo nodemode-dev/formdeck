@@ -24,7 +24,7 @@ usage: ./formdeck [command] [options]
   cli list|describe|run|batch  the editor's command catalogue from a terminal: list [text], run <id> (the window must be open)
   i18n check|scan|export|import  the translations: check for gaps, find new strings, or a language as CSV for a native reviewer and back
   pdf-check FILE.pdf  validate an exported PDF as PDF/UA-1 with veraPDF (installed separately, needs Java)
-  mcp                 formdeck over MCP's stdio transport, for Claude Desktop and other MCP clients
+  run mcp [--check]   formdeck over MCP's stdio transport, for Claude Desktop and other MCP clients (mcp alone works too; --check prints one line: the app, its version and how many tools it lists)
   agents install|sync  set up Claude Code, Codex, Cursor, Antigravity and Grok for building decks in plain language (install), or refresh the skill (sync)
   build-deck [args]   build a deck from files headlessly, without the window
   templates export [dir]  write the built-in templates as .pptx files
@@ -34,6 +34,10 @@ EOF
 }
 cmd="${1:-boot}"
 [ $# -gt 0 ] && shift
+if [ "$cmd ${1:-}" = "run mcp" ]; then
+  cmd=mcp
+  shift
+fi
 case "$cmd" in
   boot|dev) exec setup/boot_all "$@" ;;
   install) exec setup/install_all "$@" ;;
@@ -58,7 +62,13 @@ case "$cmd" in
   cli) exec python3 setup/catalogue.py "$@" ;;
   i18n) exec python3 setup/i18n_tool.py "$@" ;;
   pdf-check) exec python3 setup/pdf_check.py "$@" ;;
-  mcp) exec python3 setup/mcp_stdio.py "$@" ;;
+  mcp)
+    if [ "${1:-}" = --check ]; then
+      py=backend/venv/bin/python
+      [ -x "$py" ] || py=python3
+      exec "$py" backend/formdeck_engine.py run mcp --check
+    fi
+    exec python3 setup/mcp_stdio.py "$@" ;;
   agents) exec python3 setup/agents.py "$@" ;;
   build-deck) exec setup/build_deck "$@" ;;
   templates) exec setup/templates "$@" ;;

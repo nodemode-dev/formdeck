@@ -17,6 +17,10 @@ set "SEEN=1"
 goto :collect
 :dispatch
 if "%CMD%"=="" set "CMD=boot"
+if /i not "%CMD% %ARG%"=="run mcp" goto :command
+set "CMD=mcp"
+set REST=%REST2%
+:command
 if /i "%CMD%"=="boot" ( call setup\boot_all.bat %REST% & goto :eof )
 if /i "%CMD%"=="dev" ( call setup\boot_all.bat %REST% & goto :eof )
 if /i "%CMD%"=="install" ( call setup\install_all.bat %REST% & goto :eof )
@@ -39,6 +43,7 @@ if /i "%CMD%"=="claude" ( python setup\claude_launch.py %REST% & goto :eof )
 if /i "%CMD%"=="cli" ( python setup\catalogue.py %REST% & goto :eof )
 if /i "%CMD%"=="i18n" ( python setup\i18n_tool.py %REST% & goto :eof )
 if /i "%CMD%"=="pdf-check" ( python setup\pdf_check.py %REST% & goto :eof )
+if /i "%CMD%"=="mcp" if "%REST%"==" --check" ( backend\venv\Scripts\python.exe backend\formdeck_engine.py run mcp --check & goto :eof )
 if /i "%CMD%"=="mcp" ( python setup\mcp_stdio.py %REST% & goto :eof )
 if /i "%CMD%"=="agents" ( python setup\agents.py %REST% & goto :eof )
 if /i "%CMD%"=="build-deck" ( call setup\build_deck.bat %REST% & goto :eof )
@@ -76,7 +81,7 @@ echo   claude [args]       Claude Code in this terminal with formdeck's MCP tool
 echo   cli list^|describe^|run^|batch  the editor's command catalogue from a terminal (the window must be open)
 echo   i18n check^|scan^|export^|import  the translations: check for gaps, find new strings, or a language as CSV for a native reviewer and back
 echo   pdf-check FILE.pdf  validate an exported PDF as PDF/UA-1 with veraPDF (installed separately, needs Java)
-echo   mcp                formdeck over MCP's stdio transport, for Claude Desktop and other MCP clients
+echo   run mcp [--check]   formdeck over MCP's stdio transport, for Claude Desktop and other MCP clients (mcp alone works too; --check prints one line: the app, its version and how many tools it lists)
 echo   agents install^|sync  set up Claude Code, Codex, Cursor, Antigravity and Grok for building decks in plain language (install), or refresh the skill (sync)
 echo   build-deck [args]   build a deck from files headlessly, without the window
 echo   templates export [dir]  write the built-in templates as .pptx files

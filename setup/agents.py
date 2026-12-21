@@ -176,6 +176,18 @@ def _names(folder: Path) -> list:
     return sorted(p.name for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []
 
 
+def _launch() -> dict:
+    bins = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["externalBin"]
+    engine = next((Path(b).name for b in bins if (ROOT / "backend" / f"{Path(b).name.replace('-', '_')}.py").is_file()), None)
+    if engine is None:
+        raise SystemExit("agents: no program in externalBin has its entry file in backend")
+    entry = ast.parse((ROOT / "backend" / f"{engine.replace('-', '_')}.py").read_text(encoding="utf-8"))
+    if not any(isinstance(n, ast.Call) and ast.unparse(n.func) == "engine_start.prepare" for n in ast.walk(entry)):
+        raise SystemExit(f"agents: {engine} does not take the MCP words")
+    words = _assigned(ast.parse((ROOT / "backend" / "engine_start.py").read_text(encoding="utf-8")), "MCP_WORDS")
+    return {"binary": engine, "args": ast.literal_eval(words)[0]}
+
+
 def manifest_data() -> dict:
     tree = ast.parse((ROOT / "backend" / "app" / "routers" / "mcp.py").read_text(encoding="utf-8"))
     tools, read_only = [], []
@@ -201,7 +213,7 @@ def manifest_data() -> dict:
         "format": "form-agent-manifest",
         "version": 1,
         "app": REGISTRY_NAME,
-        "mcp": {"tools": tools, "read_only": read_only, "approval_gated": [t for t in tools if t in gated], "transports": transports},
+        "mcp": {"tools": tools, "read_only": read_only, "approval_gated": [t for t in tools if t in gated], "transports": transports, "launch": _launch()},
         "skills": [{"name": n, "sub_skills": _names(folder / n / "sub-skills")} for n in _names(folder) if (folder / n / "SKILL.md").is_file()],
         "dock": DOCK,
         "extensions": {"host_api": _assigned(host, "API").value},

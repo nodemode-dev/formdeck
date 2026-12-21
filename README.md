@@ -93,7 +93,8 @@ Interface languages: English and 25 more, from Spanish and French to Japanese an
 ./formdeck agents install    # writes .mcp.json (Claude Code and Grok Build), .codex/config.toml, .cursor/mcp.json and Antigravity's ~/.gemini/config/mcp_config.json, installs the skills
 ./formdeck build-deck notes.md shots/ --template aurora --out update.pptx   # a deck without opening the window
 ./formdeck cli list          # the editor's command catalogue; run needs the window open and counts as an outside agent (it asks there)
-./formdeck mcp               # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity
+./formdeck run mcp           # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; in an installed app: formdeck-engine run mcp
+./formdeck run mcp --check   # one line: the app, its version and how many tools it lists
 ```
 
 The agent dock holds Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity and Ollama, with an Install button that runs the maker's own installer in a dock tab for any of them that is missing. It opens on Claude Code by default (a shell with the install command when Claude Code is not installed) and has its own button at the top right, beside the gear, and the **Follow agent** switch in the bottom bar, off until you turn it on, takes the window to the slide the agent is working on as it moves, and highlights that slide in the slide sorter.

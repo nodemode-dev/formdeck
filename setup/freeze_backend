@@ -12,12 +12,15 @@ ext="$(fd_exe)"
 extra=()
 if [ -d "$FORMDECK_ROOT/backend/app/fonts" ]; then extra+=(--add-data "$FORMDECK_ROOT/backend/app/fonts${sep}fonts"); fi
 if [ "$(fd_os)" = windows ] && [ "${FORMDECK_ENGINE_WINDOWED:-1}" != 0 ]; then extra+=(--noconsole); fi
+layout=(--onefile)
+if [ "$(fd_os)" = windows ]; then layout=(--onedir --contents-directory formdeck-engine-files); fi
 rm -rf build/pyinstaller dist-engine
-pyinstaller --noconfirm --clean --onefile --name formdeck-engine \
+pyinstaller --noconfirm --clean "${layout[@]}" --name formdeck-engine \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
   --add-data "$FORMDECK_ROOT/frontend/dist${sep}frontend_dist" \
   --add-data "$FORMDECK_ROOT/addins${sep}addins" \
   --add-data "$FORMDECK_ROOT/THIRD-PARTY-NOTICES.txt${sep}." \
+  --add-data "$FORMDECK_ROOT/setup/mcp_stdio.py${sep}." \
   --collect-submodules app --collect-submodules uvicorn \
   --collect-all pptx --collect-all pdfplumber --hidden-import pypdfium2 \
   --collect-all latex2mathml --collect-submodules keyring --collect-all onnxruntime --add-data "$FORMDECK_ROOT/backend/app/services/odp/presets.json${sep}app/services/odp" \
@@ -25,6 +28,14 @@ pyinstaller --noconfirm --clean --onefile --name formdeck-engine \
   "$FORMDECK_ROOT/backend/formdeck_engine.py"
 mkdir -p "$FORMDECK_ROOT/src-tauri/binaries"
 out="$FORMDECK_ROOT/src-tauri/binaries/formdeck-engine-${triple}${ext}"
-cp "dist-engine/formdeck-engine${ext}" "$out"
-"$out" --selfcheck
+if [ "$(fd_os)" = windows ]; then
+  built="dist-engine/formdeck-engine"
+  "$built/formdeck-engine${ext}" --selfcheck
+  rm -rf "$FORMDECK_ROOT/src-tauri/binaries/formdeck-engine-files"
+  cp -r "$built/formdeck-engine-files" "$FORMDECK_ROOT/src-tauri/binaries/formdeck-engine-files"
+  cp "$built/formdeck-engine${ext}" "$out"
+else
+  cp "dist-engine/formdeck-engine${ext}" "$out"
+  "$out" --selfcheck
+fi
 fd_say "sidecar ready: $out"

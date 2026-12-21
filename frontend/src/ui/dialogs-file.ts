@@ -2219,7 +2219,7 @@ const SETUP: Array<{ id: string; tab: string; title: string; note: string; text:
   { id: 'claude', tab: 'Claude Code', title: 'In a terminal', note: 'Run once. Then ask Claude Code to build or edit a deck.', text: (u) => `claude mcp add --transport http formdeck ${u}` },
   { id: 'codex', tab: 'Codex', title: '~/.codex/config.toml', note: 'Add this table, then restart Codex.', text: (u) => `[mcp_servers.formdeck]\nurl = "${u}"` },
   { id: 'cursor', tab: 'Cursor', title: '~/.cursor/mcp.json', note: 'Or .cursor/mcp.json inside a project. Cursor picks it up on the next chat.', text: (u) => `{\n  "mcpServers": {\n    "formdeck": { "url": "${u}" }\n  }\n}` },
-  { id: 'desktop', tab: 'Claude Desktop', title: 'claude_desktop_config.json', note: 'Claude Desktop starts local servers over stdio: ./formdeck mcp runs the same tools. Use the full path to your formdeck folder.', text: () => '{\n  "mcpServers": {\n    "formdeck": { "command": "/path/to/formdeck/formdeck", "args": ["mcp"] }\n  }\n}' },
+  { id: 'desktop', tab: 'Claude Desktop', title: 'claude_desktop_config.json', note: 'Claude Desktop starts local servers over stdio: ./formdeck mcp runs the same tools. Use the full path to your formdeck folder.', text: () => '{\n  "mcpServers": {\n    "formdeck": { "command": "/path/to/formdeck/formdeck", "args": ["run", "mcp"] }\n  }\n}' },
 ];
 
 let sealNotice = false;
