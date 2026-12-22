@@ -2,7 +2,7 @@
 
 formdeck (shown as FormDeck in the app) makes presentations and pitch decks. It is an open alternative to PowerPoint, Keynote and Google Slides, built so that Claude Code, Codex, OpenCode, Cursor, Antigravity or Grok Build can draft a whole deck from your material in your chosen template, live in the window, then hand it to you for review. A local Python engine holds every deck and applies every change as an undoable step; the window is vanilla TypeScript and Vite, run in the browser, in a Tauri 2 desktop app with the engine frozen as a sidecar, or in an Android shell that runs the engine with Chaquopy. It opens and saves .pptx, .potx and .odp, exports PDF, pictures and video, and serves 34 MCP tools to agents.
 
-**Current version:** v0.51.0 · **Stack:** Python 3.12 and FastAPI (engine), vanilla TypeScript and Vite (window), Rust and Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, web (browser from source), Android 14 or later (arm64)
+**Current version:** v0.52.0 · **Stack:** Python 3.12 and FastAPI (engine), vanilla TypeScript and Vite (window), Rust and Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, web (browser from source), Android 14 or later (arm64)
 
 ## Status at a glance
 

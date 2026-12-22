@@ -8,12 +8,12 @@
   with an MCP server so an agent can draft a deck from your material. Local-first, no account.</p>
 
 <p align="center">
-  <img alt="version 0.51.0" src="https://img.shields.io/badge/version-0.51.0-eef0f4?style=flat-square">
+  <img alt="version 0.52.0" src="https://img.shields.io/badge/version-0.52.0-eef0f4?style=flat-square">
   <img alt="TypeScript and Vite" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python and FastAPI" src="https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.51.0" src="https://img.shields.io/badge/status-Live%20--%20v0.51.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.52.0" src="https://img.shields.io/badge/status-Live%20--%20v0.52.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -123,7 +123,7 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 - **Window:** vanilla TypeScript and Vite, with an inline-SVG icon set and no UI framework.
 - **Desktop:** a Tauri 2 shell around the same window, with the engine frozen as a sidecar.
 - **Format:** `.fdec` is a package around `deck.json`, documented in [`docs/FORMAT.md`](docs/FORMAT.md).
-- **Size, in lines:** about 48,900 of TypeScript, 3,100 of CSS, 29,500 of Python, 1,200 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
+- **Size, in lines:** about 49,200 of TypeScript, 3,100 of CSS, 29,800 of Python, 1,200 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
 - **Tested:** pytest suites in `backend/tests` and a browser window test in `frontend/tests`.
 
 ## Download
