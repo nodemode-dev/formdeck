@@ -1170,6 +1170,8 @@ On Android the window runs U2-Net with onnxruntime-web, so the engine does the p
 
 ## 166. No WMI question at the start · _v0.52.0 (engine_start.py no_wmi, watch_start; formdeck_engine.py main, serve)
 
+**The pipe from the window (2026-12-21).** `own_stdin()`, called by `prepare()`, moves stdin to a private descriptor and gives 0 the null device before anything loads. On Windows the C runtime locks descriptor 0 while a read waits; NumPy's OpenBLAS (its Fortran runtime looks at stdin as it loads), or a program that inherits the pipe, then waits for ever. This, not WMI, is what stopped FormWav 2.48.5: no report has shown the WMI hang described below, so that part is a precaution. GFORTRAN_STDIN_UNIT=-1 is set with `os.putenv`, so programs given a copy of `os.environ` do not get it. Checked on Linux with a shim that adds Windows' lock; not run on Windows.
+
 Python 3.12's `platform` module asks Windows' WMI service for the machine name and version, with no time limit. On a PC whose WMI never answers, an import that asks (several libraries do) hangs and the window gives up after 90 seconds. `engine_start.prepare()` is the first call in `main` and makes the WMI question fail at once, so `platform` falls back to what it knows without it. `watch_start` writes where the engine is, once, when it is still starting after 30 seconds, so the log names the step. `engine_start.py` is the family's copy.
 
 ## 167. One folder instead of one file on Windows · _v0.52.0 (setup/freeze_backend.bat, setup/freeze_backend, src-tauri/tauri.windows.conf.json)
