@@ -25,6 +25,7 @@ import { entryStatus, setEntry } from './desktop-entry';
 import { titlebarState, useDesktopTitlebar } from './titlebar';
 import { onAndroid, saveOnDevice } from '../io/android';
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_PRESETS } from './ui-scale';
+import { keepInside, movable, railKeys } from './prefs-frame';
 import { fidelityReport } from './report-dialog';
 import { signedUrl } from '../io/signed-url';
 
@@ -1822,7 +1823,8 @@ export async function saveTemplateDialog(ed: Editor): Promise<void> {
   saveTplDlg.show(ed);
 }
 
-interface AgentHooks { agentsAllowed: () => boolean; setAgents: (on: boolean) => void; commands?: Commands }
+interface AgentHooks { agentsAllowed: () => boolean; setAgents: (on: boolean) => void; commands?: Commands; tourAgain?: () => boolean }
+const SPOT_KEY = 'formdeck.dialogSpots';
 const PREF_ORDER = ['General', 'Interface', 'Tools', 'New Decks', 'Editing', 'Video and Audio', 'Plugins', 'Agents'];
 const PREF_ICONS: Record<string, string> = { General: 'pfGeneral', Interface: 'pfInterface', Tools: 'pfTools', 'New Decks': 'pfFile', Editing: 'pfCursor', 'Video and Audio': 'film', Plugins: 'pfPlugins', Agents: 'agentDock' };
 const RAIL_KEY = 'formdeck.prefsRailCollapsed';
@@ -1903,7 +1905,8 @@ class PreferencesDialog extends Dialog {
 <label class="fd-field"><span translate="no">Cursor</span><input class="fd-input" type="text" spellcheck="false" data-p="cursorBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Antigravity</span><input class="fd-input" type="text" spellcheck="false" data-p="antigravityBin" placeholder="Found automatically; or the full path to the program"></label>
 <label class="fd-field"><span translate="no">Grok Build</span><input class="fd-input" type="text" spellcheck="false" data-p="grokBin" placeholder="Found automatically; or the full path to the program"></label>`),
-      Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+\x60')}.`)),
+      Agents: grp('Dock', check('data-cmdtoggle="view-terminal"', 'Show the agent dock') + nt(`Also the agent button at the top right, View, Agent Dock, or ${formatKeys('Mod+\x60')}.`)
+        + `<div class="fd-field fd-prefs-run" data-tour-row><span>Agent dock tour</span><button class="fd-btn fd-btn-ghost" type="button" data-tour-again>Show agent dock tour again</button></div><p class="fd-note fd-prefs-note" data-tour-note>The tour shows the parts of the dock in a few short steps.</p>`),
     };
     const box = el('<div class="fd-prefs-pages"></div>');
     for (const name of PREF_ORDER) {
@@ -1945,6 +1948,13 @@ class PreferencesDialog extends Dialog {
     const wire = el('<svg class="fd-prefs-wire" aria-hidden="true"><path class="fd-prefs-wire-shade"></path><path class="fd-prefs-wire-line"></path></svg>');
     const port = el('<span class="fd-prefs-port" aria-hidden="true"></span>');
     frame.append(rail, wire, port);
+    railKeys(this.nav, (name) => this.showSection(name, 'smooth'));
+    keepInside(this.scrim, frame, () => this.close());
+    this.settle = movable(frame, q<HTMLElement>(frame, '.fd-dialog-head'), SPOT_KEY);
+    q<HTMLButtonElement>(box, '[data-tour-again]').addEventListener('click', () => {
+      if (this.h?.tourAgain?.()) this.close();
+      else setText(q(box, '[data-tour-note]'), 'The tour starts the next time you open the agent dock.');
+    });
     this.shell = { frame, rail, port, shade: q<SVGPathElement>(wire, '.fd-prefs-wire-shade'), line: q<SVGPathElement>(wire, '.fd-prefs-wire-line') };
     box.addEventListener('scroll', () => this.queueSpy(), { passive: true });
     new ResizeObserver(() => this.queueWire()).observe(frame);
@@ -2029,6 +2039,7 @@ class PreferencesDialog extends Dialog {
 
   private scaleSeg!: HTMLElement;
   private scaleInput!: HTMLInputElement;
+  private settle!: () => void;
 
   private syncScale(scale: number): void {
     segSet(this.scaleSeg, String(scale));
@@ -2101,7 +2112,7 @@ class PreferencesDialog extends Dialog {
     if (this.current === name) return;
     this.current = name;
     for (const [n, page] of this.sections) setClass(page, 'is-current', n === name);
-    for (const tab of Array.from(this.nav.children) as HTMLElement[]) { const on = tab.dataset.section === name; setClass(tab, 'is-active', on); setAttr(tab, 'aria-selected', String(on)); }
+    for (const tab of Array.from(this.nav.children) as HTMLElement[]) { const on = tab.dataset.section === name; setClass(tab, 'is-active', on); setAttr(tab, 'aria-selected', String(on)); setAttr(tab, 'tabindex', on ? '0' : '-1'); }
     this.queueWire();
   }
 
@@ -2180,8 +2191,12 @@ class PreferencesDialog extends Dialog {
     this.showSection(section && this.sections.has(section) ? section : this.current || PREF_ORDER[0]);
     syncModelRow(this.pagesEl.querySelector<HTMLElement>('.fd-rbg-host'));
     this.open(this.themes.querySelector<HTMLElement>('.is-active'));
+    this.settle();
+    setHidden(q(this.pagesEl, '[data-tour-row]'), !h.tourAgain);
+    setHidden(q(this.pagesEl, '[data-tour-note]'), !h.tourAgain);
+    setText(q(this.pagesEl, '[data-tour-note]'), 'The tour shows the parts of the dock in a few short steps.');
     this.expandGears(true);
-    if (section) this.scrollToSection(section, 'auto');
+    this.scrollToSection(section && this.sections.has(section) ? section : this.current, 'auto');
     this.queueWire();
     void Promise.all([settings(), catalog().catch((): Catalog => ({ categories: [], templates: [], default: '' }))]).then(([s, c]) => {
       patchList(this.tpl, [{ id: '', name: 'Last used' }, ...c.templates.map((t) => ({ id: t.id, name: `${t.name} · ${t.category}` }))], {
@@ -2219,7 +2234,7 @@ const SETUP: Array<{ id: string; tab: string; title: string; note: string; text:
   { id: 'claude', tab: 'Claude Code', title: 'In a terminal', note: 'Run once. Then ask Claude Code to build or edit a deck.', text: (u) => `claude mcp add --transport http formdeck ${u}` },
   { id: 'codex', tab: 'Codex', title: '~/.codex/config.toml', note: 'Add this table, then restart Codex.', text: (u) => `[mcp_servers.formdeck]\nurl = "${u}"` },
   { id: 'cursor', tab: 'Cursor', title: '~/.cursor/mcp.json', note: 'Or .cursor/mcp.json inside a project. Cursor picks it up on the next chat.', text: (u) => `{\n  "mcpServers": {\n    "formdeck": { "url": "${u}" }\n  }\n}` },
-  { id: 'desktop', tab: 'Claude Desktop', title: 'claude_desktop_config.json', note: 'Claude Desktop starts local servers over stdio: ./formdeck mcp runs the same tools. Use the full path to your formdeck folder.', text: () => '{\n  "mcpServers": {\n    "formdeck": { "command": "/path/to/formdeck/formdeck", "args": ["mcp"] }\n  }\n}' },
+  { id: 'desktop', tab: 'Claude Desktop', title: 'claude_desktop_config.json', note: 'Claude Desktop starts local servers over stdio: ./formdeck mcp runs the same tools. Use the full path to your formdeck folder.', text: () => '{\n  "mcpServers": {\n    "formdeck": { "command": "/path/to/formdeck/formdeck", "args": ["run", "mcp"] }\n  }\n}' },
 ];
 
 let sealNotice = false;

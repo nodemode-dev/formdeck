@@ -2,6 +2,31 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
+## 0.52.0 · 2026-12-21
+
+FormDeck has a safer start on Windows, menus work from the keyboard, the agent dock's tour shows once, and agents can reach an installed FormDeck with one command.
+
+### New
+
+- `formdeck-engine run mcp` starts FormDeck's tools for Claude Desktop and other MCP programs from an installed copy, with no source folder. It lists the tools while FormDeck is closed and opens FormDeck when a tool needs it. `run mcp --check` prints one line: the version and how many tools there are. From the source folder it is `./formdeck run mcp`; `mcp` alone still works.
+- Menus from the keyboard: Alt with a menu's first letter opens it, holding Alt underlines the letters, and the arrows, Enter, Escape and the first letters of a row work in every menu, right-click menus included. The ribbon's own keys on Alt and F10 are as before.
+- Preferences, Agents has Show agent dock tour again.
+- The Preferences window can be moved by its top bar and opens where you left it. Up, Down, Home and End move through its sections.
+- Home's side panel: double-click its edge to go back to the usual width, or move the edge with the arrow keys.
+- The chat settings show the last four characters of a saved key, so you can tell which one it is.
+
+### Improved
+
+- The agent dock's tour shows the first time you open the dock and then never again by itself, also when you close the dock in the middle, restart or update. Its button says Skip.
+- Opening the chat settings no longer reads your saved keys from the system keychain. A key is read when its provider is about to be used.
+- In a narrow window the Preferences sections show as icons beside the window.
+
+### Fixed
+
+- Windows: two ways a start could hang are closed. The engine no longer asks a Windows service (WMI) that may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormDeck.
+- Windows: the engine is installed as a folder and no longer unpacks itself at every start, which virus scanners could hold up.
+- Opening Preferences again showed the first section while the list marked another one.
+
 ## 0.51.0 · 2026-12-15
 
 FormDeck for Android, language model providers in the chat panel, OpenCode and Ollama in the agent dock, and FormDeck's own title bar on Linux and Windows.

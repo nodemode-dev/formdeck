@@ -51,6 +51,14 @@ export function readOldDock(store: DockStore): (Partial<DockState> & { seen: tru
   return { open: false, side: side === 'right' ? 'right' : 'bottom', ...(h === undefined ? {} : { h }), ...(w === undefined ? {} : { w }), seen: true };
 }
 
+export function setDockTourSeen(on: boolean): void {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(DOCK_KEY) ?? 'null');
+    const { seen: _old, ...rest } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    localStorage.setItem(DOCK_KEY, JSON.stringify(on ? { ...rest, seen: true } : rest));
+  } catch { return; }
+}
+
 export function reserveDock(none: boolean): void {
   const html = document.documentElement;
   let s: Partial<DockState> = {};
@@ -150,7 +158,7 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
   const words = { app: 'formdeck', noun: 'deck', start: './formdeck boot' };
   return {
     words: { ...words, example: 'tighten the wording on this slide', lead: 'Chat with an assistant about this deck' },
-    strings: { chatPlaceholder: 'Ask about your {noun} (Enter to send)', askLabel: 'Ask about your {noun}', send: 'Send', tourChatBody: 'Type what you want in this line, for example "{example}", and press Enter. Your assistant does it in {app}.', consentAlwaysAll: 'Always allow this tool, for any outside agent, until {app} restarts', grok: 'Grok Build', tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.', tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.' },
+    strings: { tourClose: 'Skip', chatPlaceholder: 'Ask about your {noun} (Enter to send)', askLabel: 'Ask about your {noun}', send: 'Send', tourChatBody: 'Type what you want in this line, for example "{example}", and press Enter. Your assistant does it in {app}.', consentAlwaysAll: 'Always allow this tool, for any outside agent, until {app} restarts', grok: 'Grok Build', tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.', tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity and Grok Build each get a button of their own here when they are on this computer, and More agents installs any that are missing.' },
     placement: {
       mode: 'own',
       storage: { key: DOCK_KEY, legacy: { keys: DOCK_OLD_KEYS, read: readOldDock } },
@@ -176,7 +184,11 @@ export function formdeckDock(host: DockHost): DockAdapter<OwnKind> {
         return err.status === 502 || err.status === 503 || err.status === 504 ? 'unreachable' : null;
       },
     },
-    firstRun: () => !onAndroid() && host.firstRun(),
+    firstRun: () => {
+      if (onAndroid() || !host.firstRun()) return false;
+      setDockTourSeen(true);
+      return true;
+    },
     terminal: {
       list: async () => (await call<{ terminals: EngineTerminal[] }>('/api/terminal')).terminals.map(record),
       open: async (kind, o) => {

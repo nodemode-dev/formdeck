@@ -19,9 +19,11 @@ interface Cfg {
   providers: Providers;
   presets: string[];
   hasKey: Record<string, boolean>;
+  keyEnds: Record<string, string>;
   keyProblem: string;
   keysWhere: string;
 }
+type KeyInfo = Pick<Cfg, 'hasKey' | 'keyEnds'> & Partial<Pick<Cfg, 'keyProblem'>>;
 interface Status { busy: boolean; listening: number; lastPoll: number }
 
 export interface ChatHooks { copyPrompt?: () => void; mcpCommand?: () => Promise<string>; openClaude?: (resume?: string) => void; fill?: (text: string) => boolean }
@@ -411,7 +413,25 @@ ${providerBlock}
     const open = this.settings.hidden;
     setHidden(this.settings, !open);
     this.root.querySelector('[data-a="settings"]')?.setAttribute('aria-expanded', String(open));
-    if (open) this.paintSettings();
+    if (!open) return;
+    this.paintSettings();
+    void this.lookForKeys();
+  }
+
+  private async lookForKeys(): Promise<void> {
+    if (guest()) return;
+    try {
+      this.takeKeys(await call<Cfg>('/api/chat/config?look=1'));
+      this.paintEmpty();
+    } catch { return; }
+  }
+
+  private takeKeys(got: KeyInfo): void {
+    if (!this.cfg) return;
+    this.cfg.hasKey = got.hasKey;
+    this.cfg.keyEnds = got.keyEnds;
+    if (got.keyProblem !== undefined) this.cfg.keyProblem = got.keyProblem;
+    this.paintSettings();
   }
 
   private async loadConfig(): Promise<void> {
@@ -464,8 +484,8 @@ ${providerBlock}
     this.settings.querySelectorAll<HTMLElement>('.fd-chat-own').forEach((n) => setHidden(n, !own));
     const base = this.grab('base_url');
     if (base.readOnly === editableRow(row)) base.readOnly = !editableRow(row);
-    const has = c.hasKey[row.id] === true;
-    setText(this.settings.querySelector('.fd-chat-keynote'), c.keyProblem || (has ? 'A key is saved. It is never shown again or sent anywhere except this provider.' : editableRow(row) ? 'Optional for providers on your own computer or network.' : 'This provider needs a key.'));
+    const has = c.hasKey[row.id] === true, end = c.keyEnds[row.id];
+    setText(this.settings.querySelector('.fd-chat-keynote'), c.keyProblem || (has && end ? `A key ending in ${end} is saved. It is never shown again or sent anywhere except this provider.` : has ? 'A key is saved. It is never shown again or sent anywhere except this provider.' : editableRow(row) ? 'Optional for providers on your own computer or network.' : 'This provider needs a key.'));
     setText(this.settings.querySelector('.fd-chat-keywhere'), c.keysWhere);
     const rm = this.settings.querySelector<HTMLButtonElement>('[data-a="remove-key"]');
     if (rm && rm.disabled === has) rm.disabled = !has;
@@ -476,9 +496,7 @@ ${providerBlock}
     try {
       const got = await call<Cfg>('/api/chat/providers', 'PUT', next);
       this.cfg.providers = got.providers;
-      this.cfg.hasKey = got.hasKey;
-      this.cfg.keyProblem = got.keyProblem;
-      this.paintSettings();
+      this.takeKeys(got);
       this.paintEmpty();
     } catch (err) { toast((err as Error).message, 'error'); this.paintSettings(); }
   }
@@ -561,9 +579,9 @@ ${providerBlock}
     const id = this.cfg?.providers.active;
     if (!input || !key || !this.cfg || !id) return;
     try {
-      this.cfg.hasKey = await call<Cfg['hasKey']>('/api/chat/key', 'PUT', { provider: id, key });
+      const got = await call<KeyInfo>('/api/chat/key', 'PUT', { provider: id, key });
       input.value = '';
-      this.paintSettings();
+      this.takeKeys(got);
       toast('Key saved.');
       void this.test(true);
     } catch (err) { toast((err as Error).message, 'error'); }
@@ -573,8 +591,7 @@ ${providerBlock}
     const id = this.cfg?.providers.active;
     if (!this.cfg || !id) return;
     try {
-      this.cfg.hasKey = await call<Cfg['hasKey']>('/api/chat/key', 'PUT', { provider: id, key: '' });
-      this.paintSettings();
+      this.takeKeys(await call<KeyInfo>('/api/chat/key', 'PUT', { provider: id, key: '' }));
     } catch (err) { toast((err as Error).message, 'error'); }
   }
 }

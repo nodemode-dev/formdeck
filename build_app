@@ -219,6 +219,7 @@ freeze() {
       --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
       --add-data "$ROOT/frontend/dist${SEP}frontend_dist" \
       --add-data "$ROOT/addins${SEP}addins" \
+      --add-data "$ROOT/setup/mcp_stdio.py${SEP}." \
       --add-data "$ROOT/backend/app/services/odp/presets.json${SEP}app/services/odp" \
       --collect-submodules app --collect-submodules uvicorn \
       --collect-all pptx --collect-all pdfplumber --hidden-import pypdfium2 --collect-all latex2mathml \

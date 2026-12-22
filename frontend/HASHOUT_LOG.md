@@ -1961,3 +1961,19 @@ On Android `bgrModel.cut` loads `remove-bg-window.ts` on first use, so desktop b
 
 GHSA-p4f5-76q4-ffq7 (critical, 2026-12-17): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, and `npm audit` failed CI on 8.3.5. Vite moves to 8.3.8, still an exact pin (`npm install --save-exact vite@8.3.8`); 8.3.8 is the newest 8.3 release, so the window stays on the minor it was built and checked with. The dev server was never exposed (`server.host` is false) and Vite does not ship in the app. The lockfile is npm's output; it also moves rolldown 1.2.15 to 1.2.19 and @rolldown/pluginutils 1.0.1 to 1.1.2. Checked: `npm ci`, `npm audit --audit-level=low` (0 vulnerabilities), `npm run build`, `python setup/notices.py --check`.
 
+## 254. The menu bar and every menu from the keyboard · _v0.52.0 (ui/menu.ts PopupMenu.items, step, enter, leave, stepBack, MenuBar.key, altUp, open, giveBack; styles/shell.css .fd-menu-btn, .is-menu-mnemonics; styles/dialogs.css .fd-menu-item)
+
+FormVis's rules for the bar, ported into these classes. Alt with a menu's first letter opens it and holding Alt underlines the letters; in an open menu the arrows, Home, End, Enter, Space, Escape, Tab and typed letters work, submenus included, and focus goes back to where it was. The right-click menus take the same keys through `step`. A lone Alt and F10 already show the ribbon's KeyTips (`ui/key-tips.ts`, which listens on `window` and so hears them first); the bar takes them only when KeyTips did not, so nothing changed there. Home makes the app `inert`, and the bar takes no key then. Alt pressed during a drag is the snap key: a pointer press, or a move with a button down, cancels the lone Alt. Greyed rows say why in their tooltip where the engine or the window gives a reason.
+
+## 255. The dock's tour once, and again on request · _v0.52.0 (dock-adapter.ts setDockTourSeen, firstRun, strings.tourClose; app.ts tourAgain, agent-tour-again; ui/dialogs-file.ts Agents section; i18n part 68)
+
+The dock module marks its tour as seen only when it is finished or closed with its button; closing the dock in the middle brought it back. `firstRun` is the last thing the module asks before it starts the tour, so the mark is set there. It stays in `formdeck.dock`, which `io/ui-settings.ts` copies to the engine's settings, so a new port or an update keeps it, and the key has no version in its name. "Show agent dock tour again" clears the mark: the tour starts at once when the dock is open and at the next opening otherwise. The module in `src/dock/` is unchanged.
+
+## 256. Preferences: keys on the rail, a window that moves · _v0.52.0 (ui/prefs-frame.ts railKeys, keepInside, movable; ui/dialogs-file.ts PreferencesDialog; styles/app-dialogs.css)
+
+Up, Down, Home and End walk the rail, which is one Tab stop; Tab stays inside the window and Mod+comma closes it again. Dragging the head moves the window with its rail and wire, since they are its children, and the place is kept in `formdeck.dialogSpots`, held so that part of the head can always be reached. Opening Preferences again scrolls to the section the rail shows; the hidden pane had lost its scroll and showed the first one. Under 900 px the rail shows icons only.
+
+## 257. Home's side panel from the keyboard · _v0.52.0 (ui/home.ts sidePanel, NAV_MIN, NAV_MAX, NAV_DEFAULT; styles/shell.css .fd-home-resizer)
+
+The edge is a Tab stop now: the arrows move it 8 px (32 with Shift), Home and End go to 180 and 420 px, Enter or a double-click goes back to 232. Hiding or showing the panel moves the focus to the button that undoes it, and a drag that folds the panel away keeps the width it started with instead of 180 px. The family's other apps copied this panel and got these keys first.
+

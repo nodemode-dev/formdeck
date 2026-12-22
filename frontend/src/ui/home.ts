@@ -25,6 +25,7 @@ export interface HomeHooks {
 }
 
 type View = 'start' | 'recent' | 'templates' | 'trash';
+const NAV_MIN = 180, NAV_MAX = 420, NAV_DEFAULT = 232;
 
 const previewCache = new Map<string, Promise<Deck>>();
 export function templatePreview(id: string, only = 'title'): Promise<Deck> {
@@ -96,7 +97,7 @@ export class Home {
 <button class="fd-home-nav-item" type="button" data-a="local" title="Your decks stay on this computer">${icon('cloudOff', 16)}<span>Local only</span></button>
 <button class="fd-home-nav-item" type="button" data-a="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button>
 </div></nav>
-<div class="fd-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
+<div class="fd-home-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${NAV_MIN}" aria-valuemax="${NAV_MAX}" aria-valuenow="${NAV_DEFAULT}" aria-label="Resize the side panel"></div>
 <button class="fd-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
 <button class="fd-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
 <div class="fd-home-main">
@@ -151,8 +152,14 @@ export class Home {
 
   private sidePanel(): void {
     const root = this.root;
-    const bar = root.querySelector<HTMLElement>('.fd-home-resizer');
-    if (!bar) return;
+    const bar = q(root, '.fd-home-resizer'), nav = q(root, '.fd-home-nav');
+    const hideTab = q(root, '.fd-home-nav-hide'), showTab = q(root, '.fd-home-nav-show');
+    const width = (): number => Math.round(nav.getBoundingClientRect().width) || NAV_DEFAULT;
+    const setWidth = (px: number): void => {
+      const w = Math.round(Math.max(NAV_MIN, Math.min(NAV_MAX, px)));
+      root.style.setProperty('--fd-home-nav-w', `${w}px`);
+      bar.setAttribute('aria-valuenow', String(w));
+    };
     const save = (): void => {
       try {
         localStorage.setItem('formdeck.homeNav', root.style.getPropertyValue('--fd-home-nav-w'));
@@ -161,31 +168,46 @@ export class Home {
     };
     const hide = (on: boolean): void => { setClass(root, 'is-nav-hidden', on); save(); };
     try {
-      const w = localStorage.getItem('formdeck.homeNav');
-      if (w) root.style.setProperty('--fd-home-nav-w', w.trim());
+      const w = parseFloat(localStorage.getItem('formdeck.homeNav') ?? '');
+      if (Number.isFinite(w)) setWidth(w);
       if (localStorage.getItem('formdeck.homeNavHidden') === '1') root.classList.add('is-nav-hidden');
     } catch { void 0; }
-    root.querySelector('.fd-home-nav-hide')?.addEventListener('click', () => hide(true));
-    root.querySelector('.fd-home-nav-show')?.addEventListener('click', () => hide(false));
+    hideTab.addEventListener('click', () => { hide(true); showTab.focus({ preventScroll: true }); });
+    showTab.addEventListener('click', () => { hide(false); hideTab.focus({ preventScroll: true }); });
+    bar.addEventListener('dblclick', () => { setWidth(NAV_DEFAULT); save(); });
+    bar.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 32 : 8;
+      if (e.key === 'ArrowLeft') setWidth(width() - step);
+      else if (e.key === 'ArrowRight') setWidth(width() + step);
+      else if (e.key === 'Home') setWidth(NAV_MIN);
+      else if (e.key === 'End') setWidth(NAV_MAX);
+      else if (e.key === 'Enter') setWidth(NAV_DEFAULT);
+      else return;
+      e.preventDefault();
+      save();
+    });
     bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
       const x0 = e.clientX;
-      const start = root.querySelector('.fd-home-nav')?.getBoundingClientRect().width || 232;
+      const start = width();
       bar.classList.add('is-dragging');
       const mv = (ev: PointerEvent): void => {
         const raw = start + ev.clientX - x0;
         const collapse = raw < 120;
         if (root.classList.contains('is-nav-hidden') !== collapse) setClass(root, 'is-nav-hidden', collapse);
-        if (!collapse) root.style.setProperty('--fd-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);
+        setWidth(collapse ? start : raw);
       };
       const up = (): void => {
         bar.classList.remove('is-dragging');
         window.removeEventListener('pointermove', mv);
         window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
         save();
       };
       window.addEventListener('pointermove', mv);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
     });
   }
 

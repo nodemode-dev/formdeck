@@ -70,7 +70,7 @@ import type { Dock } from './dock/dock';
 import { FormdeckDock } from './dock-default';
 import { announceEntry } from './ui/desktop-entry';
 import { zoomIn, zoomOut, zoomReset } from './ui/ui-scale';
-import { formdeckDock, outsideAgents, reserveDock, type OwnKind } from './dock-adapter';
+import { formdeckDock, outsideAgents, reserveDock, setDockTourSeen, type OwnKind } from './dock-adapter';
 import { VERSION } from './version';
 import { FollowAgent } from './editor/follow-agent';
 
@@ -593,7 +593,7 @@ export async function startApp(): Promise<void> {
     editChart: () => { const ed = editor; if (ed) void dialogs.chartDialog(ed, true); },
     slideSize: () => { const ed = editor; if (ed) void dialogs.slideSizeDialog(ed); },
     background: () => { const ed = editor; if (ed) void dialogs.backgroundDialog(ed); },
-    preferences: () => dialogs.preferencesDialog({ agentsAllowed: () => agentsAllowed, setAgents, commands }),
+    preferences: () => dialogs.preferencesDialog({ agentsAllowed: () => agentsAllowed, setAgents, commands, tourAgain: () => tourAgain() }),
     intake: () => { home.open(); },
     pdfPages: () => { const ed = editor; if (ed) void ed.insertPdfPages(); },
     help: () => dialogs.helpDialog(),
@@ -698,8 +698,16 @@ export async function startApp(): Promise<void> {
     dock.onTab = () => syncChrome();
     dock.mount(root, q(root, '.fd-status'));
   }
+  const tourAgain = (): boolean => {
+    if (!dock) return false;
+    const now = dock.isOpen() && !home.isOpen;
+    setDockTourSeen(now);
+    if (now) requestAnimationFrame(() => void dock.guide());
+    return now;
+  };
   let palette: CommandPalette | null = null;
   commands.add(
+    { id: 'agent-tour-again', label: 'Show agent dock tour again', icon: 'agentDock', enabled: () => !!dock, run: () => { if (!tourAgain()) toast('The tour starts the next time you open the agent dock.'); } },
     { id: 'view-terminal', label: 'Agent Dock', icon: 'agentDock', keys: ['Mod+`'], checked: dockOpen, run: () => dock?.toggle() },
     { id: 'new-terminal', label: 'New Terminal', icon: 'terminal', run: () => void dock?.newTerminal() },
     { id: 'claude-code', label: 'Claude Code', icon: 'agent', keys: ['Shift+Mod+`'], run: () => void dock?.show('claude') },

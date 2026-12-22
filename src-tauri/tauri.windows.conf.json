@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/formdeck-engine-files": "formdeck-engine-files"
+    }
+  }
+}

@@ -4,6 +4,9 @@ import os
 import sys
 from pathlib import Path
 
+import engine_mcp
+import engine_start
+
 if sys.stdin is None:
     sys.stdin = open(os.devnull, encoding="utf-8")
 if sys.stdout is None:
@@ -66,6 +69,7 @@ def serve() -> int:
         return 5
     startup.keep_errors(logs)
     log = logging.getLogger("formdeck")
+    starting = engine_start.watch_start("formdeck")
     if startup.alone():
         beside = startup.app_beside(Path(sys.executable))
         if beside is not None and startup.open_app(beside):
@@ -112,6 +116,7 @@ def serve() -> int:
     import signal
 
     signal.signal(signal.SIGTERM, leave)
+    starting.set()
     try:
         server.run()
     finally:
@@ -119,7 +124,20 @@ def serve() -> int:
     return 0 if server.started else 3
 
 
+def mcp() -> int:
+    from app.core import startup
+
+    def route():
+        from app.routers import mcp
+
+        return mcp.router
+
+    return engine_mcp.serve("FormDeck", route, startup)
+
+
 def main() -> int:
+    if engine_start.prepare():
+        return mcp()
     if "--selfcheck" in sys.argv:
         return selfcheck()
     try:

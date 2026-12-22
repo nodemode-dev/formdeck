@@ -1,7 +1,7 @@
 import json
 import threading
 
-from app.core import config, form_secrets
+from app.core import config, form_secrets, key_index
 
 APP_ID = "formdeck"
 LEGACY_FILE = "chat-keys.json"
@@ -68,20 +68,38 @@ def start() -> None:
         _start_legacy()
 
 
-def _store():
+def _listed():
     start()
-    return form_secrets
+    return key_index
 
 
 def get(provider: str) -> str:
     try:
-        return _store().get(ref(provider)) or ""
-    except form_secrets.SecretsError as exc:
+        return _listed().get(ref(provider)) or ""
+    except (form_secrets.SecretsError, OSError) as exc:
         raise KeyStoreError(f"The saved key for this provider cannot be read: {exc}") from None
 
 
 def has(provider: str) -> bool:
-    return bool(get(provider))
+    try:
+        return _listed().summary(ref(provider))[0]
+    except (form_secrets.SecretsError, OSError) as exc:
+        raise KeyStoreError(f"The saved keys cannot be listed: {exc}") from None
+
+
+def last4(provider: str) -> str:
+    try:
+        return _listed().summary(ref(provider))[1]
+    except (form_secrets.SecretsError, OSError) as exc:
+        raise KeyStoreError(f"The saved keys cannot be listed: {exc}") from None
+
+
+def look() -> None:
+    """The person opened the key settings: when the keychain refused the first look for older keys, asks once more."""
+    try:
+        _listed().adopt()
+    except (KeyStoreError, form_secrets.SecretsError, OSError):
+        return
 
 
 def status(providers=LEGACY_PROVIDERS) -> dict:
@@ -104,10 +122,10 @@ def problem() -> str:
 
 def where() -> str:
     try:
-        kept = _store().where()
-    except (KeyStoreError, form_secrets.SecretsError) as exc:
+        start()
+    except KeyStoreError as exc:
         return f"Keys cannot be kept right now: {exc}"
-    if kept["store"] == "system":
+    if not config.on_android() and key_index.store() == "system":
         return "Keys are kept in this computer's keychain and are sent only to the address of their own provider."
     if config.on_android():
         return "Keys are kept in an encrypted file in formdeck's own storage, its key held by the Android Keystore, and are sent only to the address of their own provider."
@@ -120,20 +138,16 @@ def put(provider: str, key: str) -> None:
         raise KeyStoreError("That does not look like a key.")
     try:
         if key:
-            _store().set(ref(provider), key)
+            _listed().put(ref(provider), key)
         else:
-            _store().delete(ref(provider))
-    except form_secrets.SecretsError as exc:
+            _listed().delete(ref(provider))
+    except (form_secrets.SecretsError, OSError) as exc:
         raise KeyStoreError(f"The key was not {'saved' if key else 'removed'}: {exc}") from None
 
 
 def redact(text: str) -> str:
     out = str(text)
-    try:
-        values = [_store().get(name) for name in _store().names()]
-    except (KeyStoreError, form_secrets.SecretsError):
-        return out
-    for key in values:
-        if key and len(key) >= 6:
+    for key in key_index.held():
+        if len(key) >= 6:
             out = out.replace(key, "***")
     return out

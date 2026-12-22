@@ -16,8 +16,10 @@ if "%FORMDECK_ENGINE_WINDOWED%"=="0" set "WINDOWED="
 cd backend
 if exist build\pyinstaller rmdir /s /q build\pyinstaller
 if exist dist-engine rmdir /s /q dist-engine
-pyinstaller --noconfirm --clean --onefile %WINDOWED% --name formdeck-engine --distpath dist-engine --workpath build\pyinstaller --specpath build\pyinstaller --add-data "%ROOT%\frontend\dist;frontend_dist" --add-data "%ROOT%\addins;addins" --add-data "%ROOT%\THIRD-PARTY-NOTICES.txt;." --collect-submodules app --collect-submodules uvicorn --collect-all pptx --collect-all pdfplumber --hidden-import pypdfium2 --collect-all latex2mathml --collect-submodules keyring --collect-all onnxruntime --add-data "%ROOT%\backend\app\services\odp\presets.json;app\services\odp" %FONTS% "%ROOT%\backend\formdeck_engine.py" || exit /b 1
+pyinstaller --noconfirm --clean --onedir --contents-directory formdeck-engine-files %WINDOWED% --add-data "%ROOT%\setup\mcp_stdio.py;." --name formdeck-engine --distpath dist-engine --workpath build\pyinstaller --specpath build\pyinstaller --add-data "%ROOT%\frontend\dist;frontend_dist" --add-data "%ROOT%\addins;addins" --add-data "%ROOT%\THIRD-PARTY-NOTICES.txt;." --collect-submodules app --collect-submodules uvicorn --collect-all pptx --collect-all pdfplumber --hidden-import pypdfium2 --collect-all latex2mathml --collect-submodules keyring --collect-all onnxruntime --add-data "%ROOT%\backend\app\services\odp\presets.json;app\services\odp" %FONTS% "%ROOT%\backend\formdeck_engine.py" || exit /b 1
 if not exist "%ROOT%\src-tauri\binaries" mkdir "%ROOT%\src-tauri\binaries"
-copy /y dist-engine\formdeck-engine.exe "%ROOT%\src-tauri\binaries\formdeck-engine-%TRIPLE%.exe" >nul || exit /b 1
-"%ROOT%\src-tauri\binaries\formdeck-engine-%TRIPLE%.exe" --selfcheck || exit /b 1
+dist-engine\formdeck-engine\formdeck-engine.exe --selfcheck || exit /b 1
+if exist "%ROOT%\src-tauri\binaries\formdeck-engine-files" rmdir /s /q "%ROOT%\src-tauri\binaries\formdeck-engine-files"
+xcopy /e /i /q /y dist-engine\formdeck-engine\formdeck-engine-files "%ROOT%\src-tauri\binaries\formdeck-engine-files" >nul || exit /b 1
+copy /y dist-engine\formdeck-engine\formdeck-engine.exe "%ROOT%\src-tauri\binaries\formdeck-engine-%TRIPLE%.exe" >nul || exit /b 1
 echo [formdeck] sidecar ready: %ROOT%\src-tauri\binaries\formdeck-engine-%TRIPLE%.exe

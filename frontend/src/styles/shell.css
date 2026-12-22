@@ -20,7 +20,8 @@ body.nm-home #toast-root { z-index: var(--z-home-preview); }
 .fd-mark { display: block; flex: none; }
 .fd-menubar { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .fd-menu-btn { height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); font-size: var(--fd-12); cursor: default; }
-.fd-menu-btn:hover, .fd-menu-btn.is-open { background: var(--bg-tertiary); color: var(--text-primary); }
+.fd-menu-btn:hover, .fd-menu-btn.is-open, .fd-menu-btn:focus-visible { background: var(--bg-tertiary); color: var(--text-primary); outline: 0; }
+.is-menu-mnemonics .fd-menu-btn::first-letter { text-decoration: underline; }
 .has-native-menus .fd-menubar { display: none; }
 .has-native-menus .fd-titlebar { grid-template-columns: auto minmax(0, 1fr) auto; }
 .fd-win-ctl { display: none; align-self: stretch; align-items: stretch; margin-right: calc(-1 * var(--space-3)); }
@@ -266,7 +267,9 @@ body.theme-light .fd-seg button.is-on { color: color-mix(in srgb, var(--accent-c
 .fd-home-main { grid-column: -2 / -1; }
 .fd-home-resizer { position: relative; min-width: 0; background: var(--surface-0); cursor: col-resize; touch-action: none; }
 .fd-home-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: var(--line-0); transform-origin: right center; transition: background-color var(--transition-fast), transform var(--transition-fast); }
-.fd-home-resizer:hover::after, .fd-home-resizer.is-dragging::after { background: var(--accent-color); transform: scaleX(2); }
+.fd-home-resizer:focus { outline: 0; }
+.fd-home-resizer:hover::after, .fd-home-resizer.is-dragging::after, .fd-home-resizer:focus-visible::after { background: var(--accent-color); transform: scaleX(2); }
+.fd-home-resizer:focus-visible, .fd-home-nav-hide:focus-visible, .fd-home-nav-show:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 .fd-home-nav-hide, .fd-home-nav-show { position: absolute; top: 50%; z-index: var(--z-raised); display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 56px; margin-top: -28px; padding: 0; border: 1px solid var(--line-2); border-left: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-1); color: var(--text-secondary); cursor: pointer; }
 .fd-home-nav-hide { left: calc(var(--fd-home-nav-w, 232px) + 6px); }
 .fd-home-nav-show { left: 0; display: none; }

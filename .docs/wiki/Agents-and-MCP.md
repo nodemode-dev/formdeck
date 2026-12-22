@@ -1,6 +1,6 @@
 # Agents and MCP
 
-formdeck's engine is an MCP server with 34 tools, served over streamable HTTP at `http://127.0.0.1:8197/mcp` and over stdio by `./formdeck mcp`. An agent works on the same deck you see: its edits arrive in the open window as they happen, and each one goes through the same `STORE.step` as the person's own edits ([[Engine-and-Live-Channel]]).
+formdeck's engine is an MCP server with 34 tools, served over streamable HTTP at `http://127.0.0.1:8197/mcp` and over stdio by `./formdeck run mcp` (in an installed app, `formdeck-engine run mcp`; `run mcp --check` prints one line with the version and the number of tools). An agent works on the same deck you see: its edits arrive in the open window as they happen, and each one goes through the same `STORE.step` as the person's own edits ([[Engine-and-Live-Channel]]).
 
 ## Layout
 
