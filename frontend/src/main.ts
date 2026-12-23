@@ -1,3 +1,4 @@
+import { hideBrowserMenu } from './ui/browser-menu';
 import { bootScale, syncScale } from './ui/ui-scale';
 import { initLanguage } from './i18n';
 import { watchPlatform } from './io/android';
@@ -7,6 +8,8 @@ import { loadWindowKey } from './io/window-key';
 import { promptName } from './ui/dialogs';
 import { toast } from './ui/toast';
 
+const inDesktop = '__TAURI_INTERNALS__' in window;
+if (inDesktop) hideBrowserMenu();
 bootScale();
 void syncScale().catch(() => 1);
 watchPlatform();
@@ -37,6 +40,7 @@ void loadWindowKey().catch(() => undefined).then(() => syncUiSettings()).catch((
     document.body.appendChild(note);
     return;
   }
+  if (!inDesktop && !guest()) hideBrowserMenu();
   if (new URLSearchParams(location.search).get('audience') === '1') void import('./present/show').then((m) => m.bootAudience());
   else void import('./app').then((m) => m.startApp());
 });

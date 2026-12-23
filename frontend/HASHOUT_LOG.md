@@ -1977,3 +1977,7 @@ Up, Down, Home and End walk the rail, which is one Tab stop; Tab stays inside th
 
 The edge is a Tab stop now: the arrows move it 8 px (32 with Shift), Home and End go to 180 and 420 px, Enter or a double-click goes back to 232. Hiding or showing the panel moves the focus to the button that undoes it, and a drag that folds the panel away keeps the width it started with instead of 180 px. The family's other apps copied this panel and got these keys first.
 
+## 258. The browser's right-click menu stays closed · _v0.52.1 (ui/browser-menu.ts new, the family's file; main.ts inDesktop; public/splash.html)
+
+Every window is a web page, so a right-click nothing handled opened the web view's own menu (Back, Refresh, Save as, Print). `hideBrowserMenu` prevents it from `document` in the bubble phase, so the editor's own menus run first and are unchanged. The menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press there selects text and no browser menu exists. The desktop app's windows (main, deck-N, the slide show window) get it as the first statement of `main.ts`; in a browser it waits for `detectGuest`, because a share link's page belongs to its visitor and keeps the browser's menu. Add-in panes and extension frames are sandboxed without `allow-same-origin`, so the window cannot reach into them and they are as before.
+
