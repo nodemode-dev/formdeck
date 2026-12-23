@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser_menu;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -210,6 +211,7 @@ async fn open_window(app: tauri::AppHandle, window: tauri::WebviewWindow, url: S
         .title("formdeck")
         .initialization_script(app.state::<KeyScript>().0.lock().unwrap().clone())
         .initialization_script(titlebar::script(&app))
+        .initialization_script_for_all_frames(browser_menu::FRAMES)
         .decorations(titlebar::decorated(&app))
         .inner_size(width, height)
         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
@@ -458,6 +460,7 @@ fn main() {
                             .title("formdeck")
                             .initialization_script(key_script)
                             .initialization_script(titlebar::script(&handle))
+                            .initialization_script_for_all_frames(browser_menu::FRAMES)
                             .decorations(titlebar::decorated(&handle))
                             .inner_size(width, height)
                             .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)

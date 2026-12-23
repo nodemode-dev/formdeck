@@ -835,7 +835,7 @@ class Show {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (this.closed) return;
+    if (this.closed || (e.target as Element | null)?.closest?.('.fd-scrim')) return;
     e.stopPropagation();
     if ((e.target as Element | null)?.closest?.('.fd-show-ask')) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
     const k = e.key, mod = e.ctrlKey || e.metaKey;

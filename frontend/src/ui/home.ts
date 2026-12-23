@@ -9,6 +9,7 @@ import { anyDialogOpen, Dialog } from './dialogs';
 import { el, escapeHtml, patchList, q, setClass, setHidden, setText, setTitle } from './dom';
 import { icon } from './icons';
 import { barFloor, MENU_CARD, menuCap, moreHint } from './menu';
+import { isReloadOrBack } from './reload-guard';
 import { dismissToast, pushToast, toast } from './toast';
 import { signedUrl } from '../io/signed-url';
 
@@ -273,7 +274,7 @@ export class Home {
       this.requestDelete(this.selected.has(id) ? [...this.selected] : [id]);
     });
     document.addEventListener('keydown', (e) => {
-      if (!this.isOpen || anyDialogOpen() || e.defaultPrevented || this.consumed.has(e) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!this.isOpen || anyDialogOpen() || (e.defaultPrevented && !isReloadOrBack(e)) || this.consumed.has(e) || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const t = e.target as HTMLElement;
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable) return;
       if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); this.goBack(); return; }

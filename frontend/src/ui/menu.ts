@@ -2,6 +2,7 @@ import { el, isMac, q, setClass, setDisabled, setText } from './dom';
 import { icon } from './icons';
 import { anyDialogOpen } from './dialogs';
 import type { Commands } from './commands';
+import { isReloadOrBack } from './reload-guard';
 
 export type MenuItem = string | '-' | SubMenu;
 export interface SubMenu { label: string; items: MenuItem[] }
@@ -295,7 +296,7 @@ export class MenuBar {
     }, true);
     window.addEventListener('blur', () => { this.close(); this.altOff(); });
     window.addEventListener('resize', () => this.close());
-    document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && this.key(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    document.addEventListener('keydown', (e) => { if ((!e.defaultPrevented || isReloadOrBack(e)) && this.key(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
     document.addEventListener('keyup', (e) => this.altUp(e), true);
     document.addEventListener('pointerdown', () => this.altOff(), true);
     document.addEventListener('pointermove', (e) => { if (e.buttons) this.altLone = false; }, { capture: true, passive: true });

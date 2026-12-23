@@ -102,21 +102,23 @@ export function askSaveChanges(name: string): Promise<'save' | 'discard' | 'canc
 
 class Confirm extends Dialog {
   private readonly text = el('<p class="fd-note"></p>');
+  private readonly keep: HTMLButtonElement;
   private readonly ok: HTMLButtonElement;
   private resolve: ((v: boolean) => void) | null = null;
   constructor() {
     super('Confirm', 400);
     this.body.appendChild(this.text);
-    this.button('Cancel', 'ghost', () => this.finish(false));
+    this.keep = this.button('Cancel', 'ghost', () => this.finish(false));
     this.ok = this.button('OK', 'primary', () => this.finish(true));
     this.onClose = () => this.finish(false);
   }
-  ask(title: string, text: string, okLabel: string, danger: boolean): Promise<boolean> {
+  ask(title: string, text: string, okLabel: string, danger: boolean, keepLabel?: string): Promise<boolean> {
     this.setTitle(title);
     setText(this.text, text);
+    setText(this.keep, keepLabel ?? 'Cancel');
     setText(this.ok, okLabel);
     this.ok.className = danger ? 'fd-btn fd-btn-danger' : 'fd-btn fd-btn-primary';
-    this.open(this.ok);
+    this.open(keepLabel ? this.keep : this.ok);
     return new Promise((r) => { this.resolve = r; });
   }
   private finish(v: boolean): void {
@@ -158,9 +160,9 @@ class Prompt extends Dialog {
 let confirmDialog: Confirm | null = null;
 let promptDialog: Prompt | null = null;
 
-export function confirmAction(title: string, text: string, okLabel = 'OK', danger = false): Promise<boolean> {
+export function confirmAction(title: string, text: string, okLabel = 'OK', danger = false, keepLabel?: string): Promise<boolean> {
   confirmDialog ??= new Confirm();
-  return confirmDialog.ask(title, text, okLabel, danger);
+  return confirmDialog.ask(title, text, okLabel, danger, keepLabel);
 }
 
 export function promptName(title: string, value: string, okLabel = 'OK'): Promise<string | null> {

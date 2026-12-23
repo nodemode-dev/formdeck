@@ -2,6 +2,15 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
+## 0.52.1 · 2026-12-23
+
+A small fix release.
+
+### Fixed
+
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormDeck's own right-click menus work as before. In the desktop app the panels of add-ins and extensions follow the same rule.
+- Recording a slide show: Ctrl+R, Ctrl+Shift+R, F5, Alt+Left (Cmd+R, Cmd+Shift+R and Cmd+[ on a Mac) and a mouse's Back button no longer reload the window or go back while narration is being recorded, is paused or is not saved yet; they could, and the recording was lost. Closing the window in that time asks first, and so does Quit in the macOS menu bar.
+
 ## 0.52.0 · 2026-12-21
 
 FormDeck has a safer start on Windows, menus work from the keyboard, the agent dock's tour shows once, and agents can reach an installed FormDeck with one command.

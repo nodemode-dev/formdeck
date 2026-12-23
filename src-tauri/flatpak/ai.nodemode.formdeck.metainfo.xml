@@ -15,6 +15,7 @@
   <url type="homepage">https://github.com/nodemode-dev/formdeck</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.52.1" date="2026-12-23"/>
     <release version="0.52.0" date="2026-12-21"/>
     <release version="0.51.0" date="2026-12-15"/>
     <release version="0.50.0" date="2026-12-11"/>
