@@ -1,6 +1,7 @@
 body.fd-showing #overlay-root { z-index: var(--z-overlay); }
 body.fd-showing #toast-root { z-index: var(--z-overlay-modal); bottom: var(--space-6); }
 body.fd-showing #app { visibility: hidden; }
+body.fd-showing .fd-scrim { z-index: var(--z-overlay-modal); }
 
 .fd-show { --fd-show-black: #000; --fd-show-white: #fff; position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; background: var(--fd-show-black); color: var(--text-primary); outline: 0; user-select: none; -webkit-user-select: none; }
 .fd-show [hidden] { display: none !important; }

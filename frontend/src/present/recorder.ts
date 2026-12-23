@@ -4,6 +4,7 @@ import { slidePath, type Op } from '../engine/ops';
 import { api } from '../io/api';
 import { el, q, setClass, setHtml, setText, setTitle } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { holdPageWhile } from '../ui/reload-guard';
 import { toast } from '../ui/toast';
 import { buildSteps, modelParas } from './steps';
 
@@ -67,6 +68,11 @@ function retime(slide: Slide, clicks: number[], size: { w: number; h: number }):
   return anims;
 }
 
+export const NARRATION_EVENT = 'formdeck:narration';
+const recorders = new Set<Recorder>();
+export const narrationUnsaved = (): boolean => [...recorders].some((r) => r.holdsTake);
+holdPageWhile(narrationUnsaved);
+
 export class Recorder {
   readonly bar: HTMLElement;
   private state: State = 'ready';
@@ -105,7 +111,10 @@ export class Recorder {
     this.totalTime = q(this.bar, '.fd-show-rec-total');
     this.status = q(this.bar, '.fd-show-rec-status');
     this.sync();
+    recorders.add(this);
   }
+
+  get holdsTake(): boolean { return this.take !== null || this.takes.size > 0; }
 
   async init(): Promise<void> {
     this.run();
@@ -183,6 +192,10 @@ export class Recorder {
   async save(): Promise<void> {
     if (this.saved) return;
     this.saved = true;
+    try { await this.place(); } finally { recorders.delete(this); window.dispatchEvent(new Event(NARRATION_EVENT)); }
+  }
+
+  private async place(): Promise<void> {
     window.clearTimeout(this.countTimer);
     const doc = this.h.doc;
     const done = [...this.takes.values()].filter((t) => doc.slide(t.slide) && t.ms > 300);
@@ -256,6 +269,7 @@ export class Recorder {
       }
     }
     this.take = t;
+    window.dispatchEvent(new Event(NARRATION_EVENT));
   }
 
   private finish(t: Take): Promise<Blob | null> {

@@ -2,6 +2,7 @@ import type { Commands } from './commands';
 import type { MenuDef, MenuItem as MenuSpec } from './menu';
 import { anyDialogOpen } from './dialogs';
 import { t } from '../i18n';
+import { NARRATION_EVENT, narrationUnsaved } from '../present/recorder';
 
 export const isMacDesktop = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
 export const wantsNativeMenus = (): boolean => isMacDesktop();
@@ -51,6 +52,7 @@ export class NativeMenus {
     document.addEventListener('focusin', focus);
     document.addEventListener('focusout', focus);
     window.addEventListener('focus', () => { if (this.items.length) void this.build().catch(() => undefined); });
+    window.addEventListener(NARRATION_EVENT, () => this.refresh());
     void this.watchNative();
   }
 
@@ -75,7 +77,7 @@ export class NativeMenus {
   }
 
   private signature(): string {
-    return JSON.stringify(this.menus().map((d) => (typeof d.items === 'function' ? d.items() : d.items)));
+    return JSON.stringify([narrationUnsaved(), ...this.menus().map((d) => (typeof d.items === 'function' ? d.items() : d.items))]);
   }
 
   async build(force = false): Promise<void> {
@@ -126,7 +128,9 @@ export class NativeMenus {
         await api.PredefinedMenuItem.new({ item: 'HideOthers' }),
         await api.PredefinedMenuItem.new({ item: 'ShowAll' }),
         await sep(),
-        await api.PredefinedMenuItem.new({ item: 'Quit' }),
+        narrationUnsaved()
+          ? await api.MenuItem.new({ text: t('Quit FormDeck'), accelerator: accelerator('Mod+Q') ?? undefined, action:() => void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().close()) })
+          : await api.PredefinedMenuItem.new({ item: 'Quit' }),
       ] as never[] }));
       const defs = this.menus();
       let help: { setAsHelpMenuForNSApp(): Promise<void> } | null = null;

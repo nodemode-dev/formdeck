@@ -11,7 +11,7 @@ import { prepareStills } from './render/video-still';
 import { brandMark } from './ui/brand';
 import { pickColor } from './ui/colorpop';
 import { Commands, comboOf } from './ui/commands';
-import { anyDialogOpen } from './ui/dialogs';
+import { anyDialogOpen, confirmAction } from './ui/dialogs';
 import { el, isMac, mountOnce, q, revealApp, setClass, setDisabled, setHidden, setText, setStyleVar, setValue } from './ui/dom';
 import { enhanceAllSelects } from './ui/dropdown';
 import { Home } from './ui/home';
@@ -37,6 +37,7 @@ import { registerTableCommands, TABLE_BORDER_MENU } from './editor/table-edit';
 import { registerTextFxCommands } from './editor/text-effects';
 import { editorTheme, gateSlideCommands, layoutMenuItems, MASTER_MENU, registerMasterCommands } from './editor/master-view';
 import { MERGE_MENU, registerMergeCommands } from './editor/merge-shapes';
+import { narrationUnsaved } from './present/recorder';
 import { registerShowCommands } from './present/show-commands';
 import { registerDrawCommands } from './editor/draw-commands';
 import { installPanelDock } from './ui/panel-dock';
@@ -501,10 +502,11 @@ export async function startApp(): Promise<void> {
     let closing = false;
     let final = false;
     void getCurrentWindow().onCloseRequested(async (ev) => {
-      if (final || (!closing && !unsaved())) return;
+      if (final || (!closing && !unsaved() && !narrationUnsaved())) return;
       ev.preventDefault();
       if (closing) return;
       closing = true;
+      if (narrationUnsaved() && !(await confirmAction('Close while recording?', 'The narration recorded so far is not saved.', 'Close', true, 'Keep Recording'))) { closing = false; return; }
       const back = editor?.doc ?? null;
       detach();
       for (let n = 0; unsaved() && n < 50; n++) await new Promise((r) => window.setTimeout(r, 100));
