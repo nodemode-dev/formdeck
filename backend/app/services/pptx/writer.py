@@ -11,6 +11,7 @@ from pptx.opc.package import Part
 from pptx.parts.slide import SlideLayoutPart, SlideMasterPart
 
 from .colors import SLOTS, solid_hex
+from .comments import CommentWriter
 from .embed_fonts import embed as embed_fonts
 from .ooxml import NS, find, findall, make, parse, pt_emu, sub
 from .read_context import text_keys
@@ -47,8 +48,7 @@ def write_pptx(deck: dict, media, out: str | Path | BinaryIO, *, template: bool 
     exporter = _Exporter(deck, media, font_scales or {}, embed_fonts if embed_fonts in ("used", "all") else None)
     prs = exporter.build(template)
     prs.save(str(out) if isinstance(out, (str, Path)) else out)
-    left_out = ["Comments are not written to PowerPoint files; they stay in your formdeck library."] if deck.get("comments") else []
-    return list(exporter.ctx.warnings) + left_out
+    return list(exporter.ctx.warnings) + exporter.comment_notes
 
 
 def _clear_tree(sp_tree) -> None:
@@ -94,6 +94,20 @@ def _merge_scales(deck: dict, given: dict) -> dict:
     return merged
 
 
+def keep_scales(deck: dict, given) -> bool:
+    if not isinstance(given, dict) or not given:
+        return False
+    clean = {
+        str(slide_id): {str(k): v for k, v in scales.items() if isinstance(v, (int, float)) and 0 < v <= 1}
+        for slide_id, scales in given.items() if isinstance(scales, dict)
+    }
+    merged = {k: v for k, v in _merge_scales(deck, clean).items() if v}
+    meta = deck.setdefault("meta", {})
+    meta["fontScales"] = merged
+    meta["fontScaleText"] = text_keys(deck.get("slides"), merged)
+    return True
+
+
 class _Exporter:
     def __init__(self, deck: dict, media, font_scales: dict, embed_fonts: str | None = None):
         self.deck = deck
@@ -129,8 +143,10 @@ class _Exporter:
             mine = [l for l in layouts if self.masters_by_id.get(str(l.get("master")), self.master) is master]
             self._write_layouts(part, master, mine)
         slides = self._create_slides()
+        self.comments = CommentWriter(self.deck, self.prs.part)
         for number, (slide, pp_slide) in enumerate(slides, 1):
             self._fill_slide(slide, pp_slide, number)
+        self.comment_notes = self.comments.finish()
         self.ctx.enter(None, "")
         self._write_sections(slides)
         write_guides(self.prs.part, self.deck)
@@ -327,6 +343,7 @@ class _Exporter:
             sld.set("showMasterSp", "0")
         insert_transition(sld, slide.get("transition"))
         insert_timing(sld, slide, shape_ids, self.ctx)
+        self.comments.slide(slide, part, shape_ids)
         notes = str(slide.get("notes") or "").strip("\n")
         if notes:
             frame = pp_slide.notes_slide.notes_text_frame
