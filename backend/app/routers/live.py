@@ -26,6 +26,59 @@ def local_origin(origin: str | None) -> bool:
     return host in ("localhost", "127.0.0.1", "::1", "tauri.localhost") or origin.startswith("tauri://")
 
 
+QUEUE_LIMIT = 10000
+QUEUE_BYTES = 64 * 1024 * 1024
+
+
+class ClientGone(RuntimeError):
+    pass
+
+
+class Outbox:
+    def __init__(self, ws: WebSocket):
+        self.ws = ws
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self.waiting = 0
+        self.gone = False
+        self.closing: asyncio.Task | None = None
+        self.writer = asyncio.create_task(self._write())
+
+    async def _write(self) -> None:
+        try:
+            while True:
+                text = await self.queue.get()
+                await self.ws.send_text(text)
+                self.waiting -= len(text)
+        except Exception:
+            self.gone = True
+
+    async def send(self, message: dict) -> None:
+        if self.gone:
+            raise ClientGone("the window is gone")
+        text = json.dumps(message, separators=(",", ":"))
+        if self.queue.qsize() >= QUEUE_LIMIT or self.waiting and self.waiting + len(text) > QUEUE_BYTES:
+            await self.drop(1013)
+            raise ClientGone("the window stopped reading")
+        self.waiting += len(text)
+        self.queue.put_nowait(text)
+        await asyncio.sleep(0)
+
+    def stop(self) -> None:
+        self.gone = True
+        self.writer.cancel()
+
+    async def drop(self, code: int) -> None:
+        if self.closing is None:
+            self.stop()
+            self.closing = asyncio.create_task(self._close(code))
+
+    async def _close(self, code: int) -> None:
+        try:
+            await self.ws.close(code=code)
+        except Exception:
+            pass
+
+
 @router.websocket("/api/live")
 async def live(ws: WebSocket) -> None:
     guest = ws.scope.get("fd_share")
@@ -33,17 +86,12 @@ async def live(ws: WebSocket) -> None:
         await ws.close(code=4403)
         return
     await ws.accept()
-    lock = asyncio.Lock()
-
-    async def send(message: dict) -> None:
-        async with lock:
-            await ws.send_text(json.dumps(message, separators=(",", ":")))
-
-    client = Client(ids.short("c", 8), send, "guest" if guest else "window")
+    outbox = Outbox(ws)
+    client = Client(ids.short("c", 8), outbox.send, "guest" if guest else "window")
     client.share = guest
-    client.kick = lambda: ws.close(code=4401)
+    client.kick = lambda: outbox.drop(4401)
     STORE.clients[client.id] = client
-    await send({"t": "hello", "client": client.id, "version": config.VERSION, "agents": STORE.agent_names()})
+    await client.send({"t": "hello", "client": client.id, "version": config.VERSION, "agents": STORE.agent_names()})
     try:
         while True:
             raw = await ws.receive_text()
@@ -52,9 +100,10 @@ async def live(ws: WebSocket) -> None:
             except ValueError:
                 continue
             await handle(client, msg)
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, ClientGone):
         pass
     finally:
+        outbox.stop()
         STORE.clients.pop(client.id, None)
         for rid in list(client.pending):
             fut = TOOL_RESULTS.get(rid)

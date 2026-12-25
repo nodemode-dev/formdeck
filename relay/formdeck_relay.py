@@ -16,6 +16,8 @@ HOP = {"connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connec
 MAX_BODY = 64 * 1024 * 1024
 TUNNEL_MAX = 32 * 1024 * 1024
 GUEST_MAX = 4 * 1024 * 1024
+QUEUE_LIMIT = 10000
+QUEUE_BYTES = 64 * 1024 * 1024
 WAIT = float(os.environ.get("FORMDECK_RELAY_TIMEOUT", "60"))
 
 
@@ -27,7 +29,7 @@ class Host:
     def __init__(self, ws: WebSocket, token: str):
         self.ws, self.token = ws, token
         self.pending: dict[int, asyncio.Future] = {}
-        self.sockets: dict[int, WebSocket] = {}
+        self.sockets: dict[int, "Outbox"] = {}
         self.opened: dict[int, asyncio.Future] = {}
         self.early: dict[int, list[dict]] = {}
         self.streams: dict[int, asyncio.Queue] = {}
@@ -85,9 +87,9 @@ async def tunnel(ws: WebSocket) -> None:
                         fut.set_result(False)
                 guest = host.sockets.pop(sid, None)
                 if guest:
-                    asyncio.create_task(guest.close(code=int(msg.get("code") or 1000)))
+                    guest.put({"close": int(msg.get("code") or 1000)})
             elif kind == "wsm" and sid in host.sockets:
-                await deliver(host.sockets[sid], msg)
+                host.sockets[sid].put(msg)
             elif kind == "wsm" and sid in host.early:
                 host.early[sid].append(msg)
     except (WebSocketDisconnect, RuntimeError, ValueError):
@@ -99,20 +101,57 @@ async def tunnel(ws: WebSocket) -> None:
             if not f.done():
                 f.cancel()
         for guest in host.sockets.values():
-            asyncio.create_task(guest.close(code=1001))
+            guest.close(1001)
         for q in host.streams.values():
             q.put_nowait(None)
         host.streams.clear()
 
 
-async def deliver(guest: WebSocket, msg: dict) -> None:
-    try:
-        if "bytes" in msg:
-            await guest.send_bytes(base64.b64decode(msg["bytes"]))
-        else:
-            await guest.send_text(str(msg.get("text", "")))
-    except (RuntimeError, WebSocketDisconnect):
-        pass
+class Outbox:
+    def __init__(self, guest: WebSocket):
+        self.guest = guest
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self.waiting = 0
+        self.gone = False
+        self.closing: asyncio.Task | None = None
+        self.writer = asyncio.create_task(self._write())
+
+    async def _write(self) -> None:
+        try:
+            while True:
+                msg = await self.queue.get()
+                if "close" in msg:
+                    await self.guest.close(code=msg["close"])
+                    return
+                if "bytes" in msg:
+                    await self.guest.send_bytes(base64.b64decode(msg["bytes"]))
+                else:
+                    await self.guest.send_text(str(msg.get("text", "")))
+                self.waiting -= size_of(msg)
+        except (RuntimeError, WebSocketDisconnect, OSError):
+            self.gone = True
+
+    def put(self, msg: dict) -> None:
+        if self.gone:
+            return
+        if self.queue.qsize() >= QUEUE_LIMIT or self.waiting and self.waiting + size_of(msg) > QUEUE_BYTES:
+            self.close(1013)
+            return
+        self.waiting += size_of(msg)
+        self.queue.put_nowait(msg)
+
+    def close(self, code: int) -> None:
+        if self.closing is None:
+            self.stop()
+            self.closing = asyncio.create_task(self.guest.close(code=code))
+
+    def stop(self) -> None:
+        self.gone = True
+        self.writer.cancel()
+
+
+def size_of(msg: dict) -> int:
+    return len(msg.get("bytes") or msg.get("text") or "")
 
 
 def headers_of(items, scheme: str) -> list[list[str]]:
@@ -195,9 +234,10 @@ async def forward_ws(ws: WebSocket, rest: str) -> None:
         await ws.close(code=4403)
         return
     await ws.accept()
+    outbox = Outbox(ws)
     for msg in host.early.pop(sid, []):
-        await deliver(ws, msg)
-    host.sockets[sid] = ws
+        outbox.put(msg)
+    host.sockets[sid] = outbox
     try:
         while True:
             event = await ws.receive()
@@ -213,6 +253,7 @@ async def forward_ws(ws: WebSocket, rest: str) -> None:
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
+        outbox.stop()
         if host.sockets.pop(sid, None) is not None:
             try:
                 await host.send({"t": "wsc", "id": sid, "code": 1000})
