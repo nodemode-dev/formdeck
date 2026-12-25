@@ -1298,6 +1298,31 @@ async def t_apply_ops(a: Agent, args: dict) -> dict:
                + (f" · listed media {', '.join(o['path'][1] for o in listed)}" if listed else ""), {"rev": res["rev"]})
 
 
+def _section_moves(sections: list, order: list, moving: list, final: list) -> list:
+    if not sections:
+        return []
+    starts = {x.get("start"): x.get("id") for x in sections}
+    home, cur = {}, None
+    for sid in order:
+        cur = starts.get(sid, cur)
+        home[sid] = cur
+    rest = [x for x in order if x not in moving]
+    before = min((final.index(x) for x in moving), default=0)
+    left = {home[x] for x in moving}
+    whole = None not in left and all(x in moving or home[x] not in left for x in order)
+    if whole and (before == len(rest) or rest[before] in starts):
+        return []
+    target = home[rest[before - 1]] if before > 0 else (home[rest[before]] if rest else None)
+    ops = []
+    for sec in sections:
+        first = next((x for x in final if (target if x in moving else home[x]) == sec.get("id")), None)
+        if first is None:
+            ops.append({"op": "del", "path": ["sections"], "id": sec["id"]})
+        elif first != sec.get("start"):
+            ops.append({"op": "set", "path": ["sections", {"id": sec["id"]}, "start"], "value": first})
+    return ops
+
+
 async def t_slides(a: Agent, args: dict) -> dict:
     deck = _deck(args.get("deck"))
     action = args.get("action")
@@ -1318,32 +1343,48 @@ async def t_slides(a: Agent, args: dict) -> dict:
             if cur[i] != sid:
                 cur.insert(i, cur.pop(cur.index(sid)))
                 ops.append({"op": "move", "path": ["slides"], "id": sid, "index": i})
+        ops += _section_moves(deck.get("sections") or [], order, sel, final)
         label = f"move {len(sel)} slide{'s' if len(sel) > 1 else ''}"
     elif action == "delete":
         gone = set(sel)
         for sid in sel:
             ops.append({"op": "del", "path": ["slides"], "id": sid})
         survivors = [x for x in order if x not in gone]
-        for sec in deck.get("sections", []):
+        starts = {x.get("start") for x in deck.get("sections", []) if x.get("start") not in gone}
+        for sec in sorted(deck.get("sections", []), key=lambda x: order.index(x["start"]) if x.get("start") in order else -1, reverse=True):
             if sec.get("start") in gone:
                 after = [x for x in order[order.index(sec["start"]):] if x not in gone]
                 nxt = after[0] if after else None
-                if nxt and not any(o.get("start") == nxt for o in deck.get("sections", []) if o is not sec):
+                if nxt and nxt not in starts:
+                    starts.add(nxt)
                     ops.append({"op": "set", "path": ["sections", {"id": sec["id"]}, "start"], "value": nxt})
                 else:
                     ops.append({"op": "del", "path": ["sections"], "id": sec["id"]})
+        ops += [{"op": "del", "path": ["comments"], "id": x["id"]} for x in deck.get("comments", []) if x.get("slide") in gone]
+        ops += [{"op": "set", "path": ["customShows", {"id": x["id"]}, "slides"], "value": [y for y in x.get("slides", []) if y not in gone]}
+                for x in deck.get("customShows", []) if gone & set(x.get("slides", []))]
         label = f"delete {len(sel)} slide{'s' if len(sel) > 1 else ''}"
         if not survivors:
             label += " (deck now empty)"
     elif action == "duplicate":
         counter = model.counters(deck)
+        counter.used |= {str(a.get("id")) for s in deck["slides"] for a in s.get("animations") or []}
         cur = order[:]
         for sid in sel:
             src = deck["slides"][order.index(sid)]
             dup = copy.deepcopy(src)
             dup["id"] = counter.next("s")
+            renamed: dict = {}
             for el in model.iter_elements(dup.get("elements", [])):
-                el["id"] = counter.next("e")
+                old_id = el.get("id")
+                head, _, tail = str(old_id).partition("_")
+                el["id"] = renamed[old_id] = f"{renamed[head]}_{tail}" if tail and head in renamed else counter.next("e")
+            for el in model.iter_elements(dup.get("elements", [])):
+                for end in (el.get("conn") or {}).values():
+                    if isinstance(end, dict) and end.get("id") in renamed:
+                        end["id"] = renamed[end["id"]]
+            if dup.get("animations"):
+                dup["animations"] = [{**a, "id": counter.next("a"), "target": renamed[a.get("target")]} for a in dup["animations"] if a.get("target") in renamed]
             dup["review"] = {"status": "draft"}
             at = cur.index(sid) + 1
             ops.append({"op": "ins", "path": ["slides"], "index": at, "value": dup})
@@ -2393,6 +2434,8 @@ async def mcp(request: Request) -> Response:
     req_id, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
     if req_id is None:
         return Response(status_code=202)
+    if not isinstance(params, dict):
+        return Response(content=json.dumps(_err(req_id, -32602, "params must be an object")), media_type="application/json")
     meta = params.get("_meta") or {}
     version = meta.get("io.modelcontextprotocol/protocolVersion") or request.headers.get("mcp-protocol-version") or "2025-11-25"
     modern = version == "2026-07-28"
@@ -2426,7 +2469,7 @@ async def mcp(request: Request) -> Response:
     elif method == "resources/templates/list":
         out = _res(req_id, {"resourceTemplates": [], **(LIST_CACHE if modern else {})}, modern)
     elif method == "resources/read":
-        uri = params.get("uri")
+        uri = str(params.get("uri") or "")
         uri = uri.replace("formsld://", "formdeck://", 1)
         if uri == "formdeck://guide":
             out = _res(req_id, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": GUIDE}]}, modern)
