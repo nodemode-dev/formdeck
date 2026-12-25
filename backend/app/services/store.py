@@ -258,14 +258,35 @@ def without_file(deck: dict) -> dict:
     return {**deck, "meta": {k: v for k, v in (deck.get("meta") or {}).items() if k != "file"}}
 
 
-def guest_ops(ops: list) -> list:
-    out = []
+NOTE_KEYS = ("notes", "spec")
+
+
+def _without_notes(value):
+    if isinstance(value, list):
+        return [_without_notes(x) for x in value]
+    return {k: v for k, v in value.items() if k not in NOTE_KEYS} if isinstance(value, dict) else value
+
+
+def guest_deck(deck: dict, share: dict) -> dict:
+    out = without_file(deck)
+    return {**out, "slides": _without_notes(deck.get("slides") or [])} if share.get("role") == "view" else out
+
+
+def guest_ops(ops: list, share: dict) -> list:
+    hide, out = share.get("role") == "view", []
     for op in ops:
         path = op.get("path") or []
         if path[:2] == ["meta", "file"]:
             continue
         if path == ["meta"] and isinstance(op.get("value"), dict):
             op = {**op, "value": {k: v for k, v in op["value"].items() if k != "file"}}
+        if hide and path[:1] == ["slides"]:
+            if len(path) > 2 and path[2] in NOTE_KEYS:
+                continue
+            if len(path) <= 2 and "value" in op:
+                op = {**op, "value": _without_notes(op["value"])}
+        elif hide and not path and isinstance(op.get("value"), dict):
+            op = {**op, "value": guest_deck(op["value"], share)}
         out.append(op)
     return out
 
@@ -508,7 +529,7 @@ class Store:
         for c in list(self.clients.values()):
             if deck_id in c.decks and c.id != skip:
                 try:
-                    await c.send({**message, "ops": guest_ops(message["ops"])} if message.get("t") == "ops" and getattr(c, "share", None) else message)
+                    await c.send({**message, "ops": guest_ops(message["ops"], c.share)} if message.get("t") == "ops" and getattr(c, "share", None) else message)
                 except Exception:
                     dead.append(c.id)
         for cid in dead:

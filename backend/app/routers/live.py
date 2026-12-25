@@ -9,7 +9,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.core import config, ids, window_key
 from app.services import follow
 from app.services import ops as opsmod
-from app.services.store import STORE, Client, without_file
+from app.services.store import STORE, Client, guest_deck
 
 router = APIRouter()
 TOOL_RESULTS: dict[str, asyncio.Future] = {}
@@ -69,7 +69,7 @@ async def live(ws: WebSocket) -> None:
 
 
 def snapshot_message(deck_id: str, snap: dict, guest=None) -> dict:
-    return {"t": "snapshot", "deck": deck_id, "data": without_file(snap["deck"]) if guest else snap["deck"], "rev": snap["rev"], "canUndo": snap["canUndo"], "canRedo": snap["canRedo"]}
+    return {"t": "snapshot", "deck": deck_id, "data": guest_deck(snap["deck"], guest) if guest else snap["deck"], "rev": snap["rev"], "canUndo": snap["canUndo"], "canRedo": snap["canRedo"]}
 
 
 def comment_op_ok(op, deck_id) -> bool:
