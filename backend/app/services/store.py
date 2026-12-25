@@ -478,6 +478,8 @@ class Store:
         async def later():
             await asyncio.sleep(SAVE_DELAY)
             pause, failed = SAVE_DELAY, False
+            if s.rev == s.saved_rev:
+                await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": s.saved_rev})
             while s.rev != s.saved_rev and not s.deleted and self.sessions.get(deck_id) is s:
                 async with s.lock:
                     snap = (s.rev, copy.deepcopy(s.deck), list(s.applied))

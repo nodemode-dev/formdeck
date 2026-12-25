@@ -128,9 +128,7 @@ export class NativeMenus {
         await api.PredefinedMenuItem.new({ item: 'HideOthers' }),
         await api.PredefinedMenuItem.new({ item: 'ShowAll' }),
         await sep(),
-        narrationUnsaved()
-          ? await api.MenuItem.new({ text: t('Quit FormDeck'), accelerator: accelerator('Mod+Q') ?? undefined, action:() => void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().close()) })
-          : await api.PredefinedMenuItem.new({ item: 'Quit' }),
+        await api.MenuItem.new({ text: t('Quit FormDeck'), accelerator: accelerator('Mod+Q') ?? undefined, action: () => void import('@tauri-apps/api/window').then(async (m) => { for (const w of await m.getAllWindows()) await w.close(); }) }),
       ] as never[] }));
       const defs = this.menus();
       let help: { setAsHelpMenuForNSApp(): Promise<void> } | null = null;

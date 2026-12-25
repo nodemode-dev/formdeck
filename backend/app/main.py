@@ -21,6 +21,7 @@ from app.services import agent_calls
 from app.services import share as sharing
 from app.services import terminal as terminals
 from app.services.chat import keys as chat_keys
+from app.services.store import STORE
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -45,6 +46,16 @@ def _clear_discovery() -> None:
         pass
 
 
+def save_open_decks() -> None:
+    for deck_id, session in list(STORE.sessions.items()):
+        if session.rev == session.saved_rev:
+            continue
+        try:
+            STORE.save_now(deck_id)
+        except Exception as exc:
+            logging.getLogger("formdeck").warning("could not save %s on the way out: %s", deck_id, exc)
+
+
 @asynccontextmanager
 async def lifespan(this: FastAPI):
     _write_discovery()
@@ -63,6 +74,7 @@ async def lifespan(this: FastAPI):
         pass
     await relay.apply(this)
     yield
+    save_open_decks()
     await relay.stop()
     await sharing.stop()
     terminals.close_all()

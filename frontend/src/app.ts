@@ -12,7 +12,7 @@ import { brandMark } from './ui/brand';
 import { pickColor } from './ui/colorpop';
 import { Commands, comboOf } from './ui/commands';
 import { anyDialogOpen, confirmAction } from './ui/dialogs';
-import { el, isMac, mountOnce, q, revealApp, setClass, setDisabled, setHidden, setText, setStyleVar, setValue } from './ui/dom';
+import { el, isMac, mountOnce, q, revealApp, setClass, setDisabled, setHidden, setText, setStyleVar, setTitle, setValue } from './ui/dom';
 import { enhanceAllSelects } from './ui/dropdown';
 import { Home } from './ui/home';
 import { DEMOS, makeDemo, type DemoId } from './ui/demos';
@@ -392,7 +392,7 @@ export async function startApp(): Promise<void> {
         window.clearTimeout(agentTimer);
         agentTimer = window.setTimeout(() => setHidden(status.agent, true), 8000);
       }
-      setText(status.save, doc.hasPending ? 'Saving…' : 'Saved');
+      syncChrome();
     }));
     doc.onAck = () => { syncChrome(); renderTabs(); };
     editorOff.push(() => { doc.onAck = openDecks.some((t) => t.doc === doc) ? () => renderTabs() : null; });
@@ -448,9 +448,11 @@ export async function startApp(): Promise<void> {
     const stripNew = q<HTMLButtonElement>(root, '.fd-strip-head [data-cmd="new-slide"], .fd-strip-head [data-cmd="master-insert-layout"]');
     const wantCmd = inMaster ? 'master-insert-layout' : 'new-slide';
     if (stripNew.dataset.cmd !== wantCmd) { stripNew.dataset.cmd = wantCmd; stripNew.title = inMaster ? 'New layout' : 'New slide'; }
-    setText(status.save, ed.doc.hasPending ? 'Saving…' : live.connected ? 'Saved' : 'Offline, reconnecting');
-    setClass(status.dot, 'is-ok', live.connected && !ed.doc.hasPending);
-    setClass(status.dot, 'is-warn', !live.connected);
+    const stored = written(ed.doc), failure = ed.doc.saveError;
+    setText(status.save, failure ? 'Not saved' : !live.connected ? (ed.doc.hasPending ? 'Saving…' : 'Offline, reconnecting') : stored ? 'Saved' : 'Saving…');
+    setTitle(status.save, failure);
+    setClass(status.dot, 'is-ok', live.connected && !failure && stored);
+    setClass(status.dot, 'is-warn', !live.connected || !!failure);
     const sel = ed.selected();
     setText(status.hint, ed.stage.editing ? 'Typing. Esc to finish, Tab to indent.' : sel.length ? `${sel.length} selected · Shift-drag a corner toggles proportions, Alt-drag skips snapping` : 'Click a placeholder to type. Drop pictures anywhere.');
   }
@@ -492,9 +494,14 @@ export async function startApp(): Promise<void> {
     if (!removedHere(deck)) toast(`${tab.doc.deck.title || 'Untitled deck'} was deleted in another window.`, 'info');
     void closeDeck(deck, true);
   };
+  const written = (doc: DeckDoc): boolean => !doc.hasPending && (!!guest() || doc.savedRev >= doc.rev);
   const unsaved = (): boolean => openDecks.some((t) => t.doc.hasPending);
+  const unwritten = (): boolean => openDecks.some((t) => !written(t.doc));
+  const commitTyping = (): void => { editor?.stage.commit(); editor?.flush(); };
   window.addEventListener('beforeunload', (e) => {
-    if (reloading || '__TAURI_INTERNALS__' in window || !unsaved()) return;
+    if (reloading || '__TAURI_INTERNALS__' in window) return;
+    commitTyping();
+    if (!unsaved() && !openDecks.some((t) => t.doc.saveError)) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -502,14 +509,20 @@ export async function startApp(): Promise<void> {
     let closing = false;
     let final = false;
     void getCurrentWindow().onCloseRequested(async (ev) => {
-      if (final || (!closing && !unsaved() && !narrationUnsaved())) return;
+      if (!final && !closing) commitTyping();
+      if (final || (!closing && !unwritten() && !narrationUnsaved())) return;
       ev.preventDefault();
       if (closing) return;
       closing = true;
       if (narrationUnsaved() && !(await confirmAction('Close while recording?', 'The narration recorded so far is not saved.', 'Close', true, 'Keep Recording'))) { closing = false; return; }
       const back = editor?.doc ?? null;
       detach();
-      for (let n = 0; unsaved() && n < 50; n++) await new Promise((r) => window.setTimeout(r, 100));
+      for (let n = 0; unwritten() && n < 50; n++) await new Promise((r) => window.setTimeout(r, 100));
+      if (unwritten() && !(await confirmAction('Close without saving?', openDecks.find((t) => t.doc.saveError)?.doc.saveError || 'The latest changes are not saved yet. Closing now can lose them.', 'Close', true, 'Keep Open'))) {
+        closing = false;
+        if (back && openDecks.some((t) => t.doc === back)) attach(back);
+        return;
+      }
       final = true;
       try {
         await getCurrentWindow().close();

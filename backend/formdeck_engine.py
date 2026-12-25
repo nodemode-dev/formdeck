@@ -39,6 +39,17 @@ def selfcheck() -> int:
     return 1 if missing else 0
 
 
+def save_before_exit() -> None:
+    import threading
+
+    app_main = sys.modules.get("app.main")
+    if app_main is None:
+        return
+    worker = threading.Thread(target=app_main.save_open_decks, daemon=True)
+    worker.start()
+    worker.join(5)
+
+
 def watch_shell(data) -> None:
     from app.core import runtime, startup
 
@@ -48,6 +59,7 @@ def watch_shell(data) -> None:
 
     def leave() -> None:
         logging.getLogger("formdeck").info("the app that started this engine is gone (process %s), stopping", shell)
+        save_before_exit()
         runtime.release(data)
         os._exit(0)
 
@@ -105,11 +117,12 @@ def serve() -> int:
     os.environ["FORMDECK_PORT"] = str(port)
     if window_key.stdout_mode():
         print(window_key.LINE + window_key.KEY, flush=True)
-    settings = uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_level="info")
+    settings = uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_level="info", timeout_graceful_shutdown=1)
     runtime.start_logging(data)
     server = uvicorn.Server(settings)
 
     def leave(_signum, _frame) -> None:
+        save_before_exit()
         runtime.release(data)
         os._exit(0)
 

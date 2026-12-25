@@ -215,6 +215,14 @@ export class LiveClient {
       this.onNotice?.(`A change did not apply: ${String(m.error)}. The deck was refreshed.`, 'error');
       return;
     }
+    if (t === 'saved' || t === 'saveFailed') {
+      const doc = this.docs.get(deckId);
+      if (!doc) return;
+      if (t === 'saved') doc.savedRev = Math.max(doc.savedRev, Number(m.rev));
+      doc.saveError = t === 'saved' ? '' : String(m.error);
+      doc.onAck?.();
+      return;
+    }
     if (t === 'notice') {
       this.onNotice?.(String(m.text), (m.kind as 'info' | 'error') ?? 'info');
       return;

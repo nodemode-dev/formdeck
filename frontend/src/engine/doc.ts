@@ -16,6 +16,8 @@ export class DeckDoc {
   rev: number;
   canUndo = false;
   canRedo = false;
+  savedRev: number;
+  saveError = '';
   readonly id: string;
   private pending: Pending[] = [];
   private readonly listeners = new Set<(e: DocEvent) => void>();
@@ -27,6 +29,7 @@ export class DeckDoc {
   constructor(deck: Deck, rev: number) {
     this.deck = deck;
     this.rev = rev;
+    this.savedRev = rev;
     this.id = deck.id;
   }
 
@@ -104,6 +107,8 @@ export class DeckDoc {
   snapshot(deck: Deck, rev: number, canUndo?: boolean, canRedo?: boolean): { id: string; ops: Op[]; label: string }[] {
     this.deck = deck;
     this.rev = rev;
+    this.savedRev = rev;
+    this.saveError = '';
     const keep: Pending[] = [];
     let lost: Op[] = [];
     for (const p of this.pending) {
