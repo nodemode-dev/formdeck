@@ -130,6 +130,35 @@ fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail
     std::process::exit(1);
 }
 
+fn engine_gone(handle: &tauri::AppHandle, code: Option<i32>) {
+    if handle.state::<Backend>().0.lock().unwrap().is_none() {
+        return;
+    }
+    let app = engine_start::APP;
+    let mut text = format!("{app}'s engine stopped while {app} was open, so changes can no longer be saved. Close {app} and open it again to go on.");
+    if let Some(code) = code {
+        text.push_str(&format!("\n\nThe engine's exit code: {code}"));
+    }
+    if let Some(path) = engine_start::engine_log() {
+        text.push_str(&format!("\n\nThe engine's log: {}", path.display()));
+    }
+    eprintln!("{text}");
+    let windows = handle.clone();
+    handle
+        .dialog()
+        .message(text)
+        .title(app)
+        .kind(MessageDialogKind::Error)
+        .buttons(MessageDialogButtons::OkCancelCustom(format!("Close {app}"), "Keep window open".into()))
+        .show(move |close| {
+            if close {
+                for window in windows.webview_windows().into_values() {
+                    let _ = window.close();
+                }
+            }
+        });
+}
+
 fn close_splash(handle: &tauri::AppHandle) {
     if let Some(splash) = handle.get_webview_window("splash") {
         let _ = splash.close();
@@ -547,6 +576,16 @@ fn main() {
                             return;
                         }
                         check_for_updates(handle.clone());
+                        while let Some(step) = events.recv().await {
+                            match step {
+                                Ok(CommandEvent::Terminated(ended)) => {
+                                    engine_gone(&handle, ended.code);
+                                    break;
+                                }
+                                Err(None) => break,
+                                _ => {}
+                            }
+                        }
                     }
                     None => engine_failed(&handle, failure, &tail),
                 }
