@@ -4,6 +4,7 @@ mod browser_menu;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+mod keep_awake;
 mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
@@ -24,6 +25,9 @@ use tauri_plugin_updater::UpdaterExt;
 struct Backend(Mutex<Option<CommandChild>>);
 struct Pending(Mutex<Vec<String>>);
 struct KeyScript(Mutex<String>);
+struct Updating(Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>, std::time::Instant)>>);
+
+const UPDATE_CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 const FALLBACK_LOGICAL: (f64, f64) = (1323.0, 860.0);
 const MIN_LOGICAL: (f64, f64) = (980.0, 640.0);
@@ -193,11 +197,38 @@ fn check_for_updates(handle: tauri::AppHandle) {
             .title("Update available")
             .buttons(MessageDialogButtons::OkCancel)
             .blocking_show();
-        if install && update.download_and_install(|_, _| {}, || {}).await.is_ok() {
-            kill_backend(&handle);
-            handle.restart();
+        if !install {
+            return;
+        }
+        let Ok(bytes) = update.download(|_, _| {}, || {}).await else { return };
+        *handle.state::<Updating>().0.lock().unwrap() = Some((update, bytes, std::time::Instant::now()));
+        for window in handle.webview_windows().into_values() {
+            let _ = window.close();
         }
     });
+}
+
+fn install_after_close(handle: &tauri::AppHandle, api: &tauri::ExitRequestApi) {
+    let Some((update, bytes, asked)) = handle.state::<Updating>().0.lock().unwrap().take() else {
+        return;
+    };
+    if asked.elapsed() > UPDATE_CLOSE_WAIT {
+        return;
+    }
+    api.prevent_exit();
+    let handle = handle.clone();
+    std::thread::spawn(move || {
+        kill_backend(&handle);
+        if update.install(bytes).is_ok() {
+            handle.restart();
+        }
+        handle.exit(1);
+    });
+}
+
+#[tauri::command]
+fn keep_awake(window: tauri::WebviewWindow, on: bool) {
+    keep_awake::set(window.app_handle(), window.label(), on);
 }
 
 fn loopback_url(raw: &str) -> Result<tauri::Url, String> {
@@ -340,16 +371,24 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set])
-        .on_page_load(|webview, _payload| ui_scale::apply(webview))
+        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, keep_awake])
+        .on_page_load(|webview, payload| {
+            if let tauri::webview::PageLoadEvent::Started = payload.event() {
+                keep_awake::set(webview.app_handle(), webview.label(), false);
+            }
+            ui_scale::apply(webview);
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
+                keep_awake::set(window.app_handle(), window.label(), false);
                 let _ = window.app_handle().emit("formdeck://window-closed", window.label());
             }
         })
+        .manage(keep_awake::Awake::default())
+        .manage(Updating(Mutex::new(None)))
         .manage(Backend(Mutex::new(None)))
         .manage(Pending(Mutex::new(Vec::new())))
         .manage(KeyScript(Mutex::new(String::new())))
@@ -519,6 +558,7 @@ fn main() {
 
     app.run(|handle, event| match event {
         RunEvent::Exit => kill_backend(handle),
+        RunEvent::ExitRequested { api, code: None, .. } => install_after_close(handle, &api),
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {
             let paths = urls
