@@ -269,11 +269,11 @@ def _without_notes(value):
 
 def guest_deck(deck: dict, share: dict) -> dict:
     out = without_file(deck)
-    return {**out, "slides": _without_notes(deck.get("slides") or [])} if share.get("role") == "view" else out
+    return out if share.get("role") == "edit" else {**out, "slides": _without_notes(deck.get("slides") or [])}
 
 
 def guest_ops(ops: list, share: dict) -> list:
-    hide, out = share.get("role") == "view", []
+    hide, out = share.get("role") != "edit", []
     for op in ops:
         path = op.get("path") or []
         if path[:2] == ["meta", "file"]:
@@ -285,7 +285,7 @@ def guest_ops(ops: list, share: dict) -> list:
                 continue
             if len(path) <= 2 and "value" in op:
                 op = {**op, "value": _without_notes(op["value"])}
-        elif hide and not path and isinstance(op.get("value"), dict):
+        elif not path and isinstance(op.get("value"), dict):
             op = {**op, "value": guest_deck(op["value"], share)}
         out.append(op)
     return out
@@ -482,7 +482,7 @@ class Store:
         rev, deck, applied = snap or (s.rev, copy.deepcopy(s.deck), list(s.applied))
         d = deck_dir(deck_id)
         with s.io:
-            if s.deleted or self.sessions.get(deck_id) is not s:
+            if s.deleted or self.sessions.get(deck_id) is not s or rev < s.saved_rev:
                 return
             _write_json(d / "deck.json", deck)
             _write_json(d / "steps.json", applied)
@@ -519,6 +519,9 @@ class Store:
                 await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": snap[0]})
             if failed and s.rev == s.saved_rev:
                 await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": s.saved_rev})
+                if s.rev != s.saved_rev:
+                    s.save_task = None
+                    self._schedule_save(deck_id)
         try:
             s.save_task = asyncio.get_running_loop().create_task(later())
         except RuntimeError:
