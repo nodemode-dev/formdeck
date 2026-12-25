@@ -2,6 +2,7 @@ import asyncio
 import copy
 import itertools
 import json
+import logging
 import re
 import shutil
 import threading
@@ -16,6 +17,8 @@ from app.services import model, ops as opsmod
 COALESCE_SECONDS = 1.5
 HISTORY_LIMIT = 400
 SAVE_DELAY = 0.8
+SAVE_RETRY_MAX = 30.0
+log = logging.getLogger(__name__)
 ACTIVITY_LIMIT = 2000
 APPLIED_LIMIT = 2000
 ACTIVITY_TRIM_BYTES = 900_000
@@ -64,6 +67,7 @@ class Session:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     save_task: asyncio.Task | None = None
     saved_rev: int = 0
+    save_error: str = ""
     last_turn: str | None = None
     activity: list = field(default_factory=list)
     applied: deque = field(default_factory=deque)
@@ -442,6 +446,7 @@ class Store:
             _write_json(d / "steps.json", applied)
             _write_json(d / "info.json", model.summary(deck))
             s.saved_rev = max(s.saved_rev, rev)
+            s.save_error = ""
             self._flush_activity(deck_id, s)
 
     def _schedule_save(self, deck_id: str) -> None:
@@ -451,10 +456,25 @@ class Store:
 
         async def later():
             await asyncio.sleep(SAVE_DELAY)
+            pause, failed = SAVE_DELAY, False
             while s.rev != s.saved_rev and not s.deleted and self.sessions.get(deck_id) is s:
                 async with s.lock:
                     snap = (s.rev, copy.deepcopy(s.deck), list(s.applied))
-                await asyncio.to_thread(self.save_now, deck_id, snap)
+                try:
+                    await asyncio.to_thread(self.save_now, deck_id, snap)
+                except OSError as exc:
+                    log.warning("could not save %s: %s", deck_id, exc)
+                    s.save_error = f"This deck is not saved. formdeck cannot write to {deck_dir(deck_id)} ({exc.strerror or exc}). It keeps trying."
+                    if not failed:
+                        failed = True
+                        await self.tell_owner(deck_id, {"t": "saveFailed", "deck": deck_id, "rev": s.rev, "error": s.save_error})
+                        await self.tell_owner(deck_id, {"t": "notice", "kind": "error", "text": s.save_error})
+                    await asyncio.sleep(pause)
+                    pause = min(pause * 2, SAVE_RETRY_MAX)
+                    continue
+                await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": snap[0]})
+            if failed and s.rev == s.saved_rev:
+                await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": s.saved_rev})
         try:
             s.save_task = asyncio.get_running_loop().create_task(later())
         except RuntimeError:
@@ -470,6 +490,14 @@ class Store:
                     dead.append(c.id)
         for cid in dead:
             self.clients.pop(cid, None)
+
+    async def tell_owner(self, deck_id: str, message: dict) -> None:
+        for c in list(self.clients.values()):
+            if deck_id in c.decks and not getattr(c, "share", None):
+                try:
+                    await c.send(message)
+                except Exception:
+                    self.clients.pop(c.id, None)
 
     async def broadcast_all(self, message: dict) -> None:
         for c in list(self.clients.values()):

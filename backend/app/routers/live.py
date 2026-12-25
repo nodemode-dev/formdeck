@@ -228,6 +228,9 @@ async def handle(client: Client, msg: dict) -> None:
             return
         client.decks.add(deck_id)
         await client.send(snapshot_message(deck_id, snap))
+        session = STORE.sessions.get(deck_id)
+        if session and session.save_error and not share:
+            await client.send({"t": "saveFailed", "deck": deck_id, "rev": session.rev, "error": session.save_error})
         if deck_id in SHOWS:
             await client.send({"t": "show", "deck": deck_id, "m": SHOWS[deck_id]})
         focus = follow.current(deck_id) if client.kind == "window" and not getattr(client, "share", None) else None
