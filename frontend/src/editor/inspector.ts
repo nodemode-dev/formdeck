@@ -552,7 +552,7 @@ export class Inspector {
         const fake = (): Deck => ({ ...this.ed!.doc.deck, slides: [{ id: `__${l.id}`, layout: l.id, elements: [] }] });
         v = new SlideView(fake, `__${l.id}`, 'edit');
         v.setScale(k);
-        const card = el(`<button class="fd-layout-card" type="button" data-layout="${l.id}" title="${escapeHtml(l.name)}"><span class="fd-layout-frame"></span><span class="fd-layout-name"></span></button>`);
+        const card = el(`<button class="fd-layout-card" type="button" data-layout="${escapeHtml(String(l.id))}" title="${escapeHtml(l.name)}"><span class="fd-layout-frame"></span><span class="fd-layout-name"></span></button>`);
         card.querySelector('.fd-layout-frame')?.appendChild(v.el);
         setText(card.querySelector('.fd-layout-name'), l.name);
         this.layoutGrid.appendChild(card);
@@ -596,7 +596,7 @@ export class Inspector {
     const opts: { key: (c: Comment) => string; create: (c: Comment) => HTMLElement; update: (n: HTMLElement, c: Comment) => void } = {
       key: (c) => c.id,
       create: (c) => {
-        const n = el(`<div class="fd-row is-stack fd-comment"><div class="fd-row-avatar${c.kind === 'agent' ? ' is-agent' : ''}">${c.kind === 'agent' ? icon('agent', 14) : escapeHtml(c.author.slice(0, 2).toUpperCase())}</div><div class="fd-row-main"><div class="fd-row-title"><span class="fd-comment-author">${escapeHtml(c.author)}</span><button class="fd-comment-where" type="button" data-goto="${escapeHtml(c.slide)}" data-el="${escapeHtml(c.element ?? '')}"></button></div><div class="fd-comment-assignee" hidden></div><div class="fd-row-text"></div><div class="fd-comment-replies"></div><input class="fd-input fd-comment-reply" type="text" placeholder="Reply, @ to mention" aria-label="Reply" data-reply="${c.id}"></div><button class="fd-icon-btn is-sm" type="button" title="Resolve" data-resolve="${c.id}">${icon('check', 14)}</button></div>`);
+        const n = el(`<div class="fd-row is-stack fd-comment"><div class="fd-row-avatar${c.kind === 'agent' ? ' is-agent' : ''}">${c.kind === 'agent' ? icon('agent', 14) : escapeHtml(c.author.slice(0, 2).toUpperCase())}</div><div class="fd-row-main"><div class="fd-row-title"><span class="fd-comment-author">${escapeHtml(c.author)}</span><button class="fd-comment-where" type="button" data-goto="${escapeHtml(c.slide)}" data-el="${escapeHtml(c.element ?? '')}"></button></div><div class="fd-comment-assignee" hidden></div><div class="fd-row-text"></div><div class="fd-comment-replies"></div><input class="fd-input fd-comment-reply" type="text" placeholder="Reply, @ to mention" aria-label="Reply" data-reply="${escapeHtml(String(c.id))}"></div><button class="fd-icon-btn is-sm" type="button" title="Resolve" data-resolve="${escapeHtml(String(c.id))}">${icon('check', 14)}</button></div>`);
         attachMentions(n.querySelector('.fd-comment-reply') as HTMLInputElement, () => people(this.ed?.doc.deck));
         opts.update(n, c);
         return n;

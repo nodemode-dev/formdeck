@@ -3,7 +3,7 @@ import { chain, colorCss, levelStyle, masterOf } from '../engine/resolve';
 import { BUNDLED_FONTS, SIZE_PRESETS, ensureFont, loadSystemFonts } from '../render/fonts';
 import { fitScaleOf } from '../render/text';
 import type { Commands } from '../ui/commands';
-import { el, setClass, setDisabled, setHidden, setText, setValue } from '../ui/dom';
+import { el, escapeHtml, setClass,setDisabled, setHidden, setText, setValue } from '../ui/dom';
 import { paintSwatch } from '../ui/colorpop';
 import { enhanceSelect } from '../ui/dropdown';
 import { KeyTips } from '../ui/key-tips';
@@ -485,7 +485,7 @@ export class Toolbar {
       if (sel.dataset.key === key) continue;
       sel.dataset.key = key;
       if (html === null) {
-        const opt = (l: Layout): string => `<option value="${l.id}">${l.name.replace(/</g, '&lt;')}</option>`;
+        const opt = (l: Layout): string => `<option value="${escapeHtml(String(l.id))}">${l.name.replace(/</g, '&lt;')}</option>`;
         html = deck.masters.length < 2 ? deck.layouts.map(opt).join('') : deck.masters.map((m) => `<optgroup label="${(m.name || 'Slide Master').replace(/[<"&]/g, ' ')}">${deck.layouts.filter((l) => masterOf(deck, l) === m).map(opt).join('')}</optgroup>`).join('');
       }
       sel.innerHTML = html;

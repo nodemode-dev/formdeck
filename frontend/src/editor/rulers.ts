@@ -4,7 +4,7 @@ import { layoutOf, masterOf } from '../engine/resolve';
 import { api } from '../io/api';
 import { Dialog } from '../ui/dialogs';
 import { PopupMenu } from '../ui/menu';
-import { el, isMac, q, setChecked, setHidden, setText, setValue } from '../ui/dom';
+import { el, escapeHtml, isMac,q, setChecked, setHidden, setText, setValue } from '../ui/dom';
 import type { Editor } from './editor';
 import type { Stage } from './stage';
 import '../styles/draw.css';
@@ -221,7 +221,7 @@ export class StageAids {
       seen.add(key);
       let n = this.nodes.get(key);
       if (!n) {
-        n = el(from ? `<div class="fd-guide-line is-inherited is-${from === 'm' ? 'master' : 'layout'}"></div>` : `<div class="fd-guide-line" data-guide="${g.id}"></div>`);
+        n = el(from ? `<div class="fd-guide-line is-inherited is-${from === 'm' ? 'master' : 'layout'}"></div>` : `<div class="fd-guide-line" data-guide="${escapeHtml(String(g.id))}"></div>`);
         this.nodes.set(key, n);
         this.guideLayer.insertBefore(n, from ? this.guideLayer.firstChild : this.tip);
       }
