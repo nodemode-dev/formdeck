@@ -148,6 +148,12 @@ export class LiveClient {
     if (this.isOpen) this.raw({ t: 'redo', deck: deckId });
     else this.onNotice?.('Redo works again when the connection is back.', 'info');
   }
+  deliver(doc: DeckDoc): void {
+    const body = JSON.stringify({ leaving: doc.unsent(), client: this.clientId });
+    const post = (keepalive: boolean): Promise<Response> => fetch(`/api/decks/${encodeURIComponent(doc.id)}/steps`, { method: 'POST', keepalive, headers: { 'Content-Type': 'application/json' }, body });
+    void post(body.length < 60000).catch(() => post(false)).catch(() => undefined);
+  }
+
   presence(deckId: string, slide: string | null, sel: string[]): void {
     if (this.held) return;
     if (this.connected) this.lastPresence = performance.now();

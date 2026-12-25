@@ -103,10 +103,12 @@ export class Editor {
     this.syncTitle();
   }
 
-  flush(): void {
+  flush(keepFocus = false): void {
     window.clearTimeout(this.notesTimer);
     this.notesSave?.();
-    if (document.activeElement === this.roots.title) this.roots.title.blur();
+    if (document.activeElement !== this.roots.title) return;
+    if (keepFocus) this.roots.title.dispatchEvent(new Event('change'));
+    else this.roots.title.blur();
   }
 
   dispose(): void {

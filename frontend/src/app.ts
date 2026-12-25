@@ -498,6 +498,14 @@ export async function startApp(): Promise<void> {
   const unsaved = (): boolean => openDecks.some((t) => t.doc.hasPending);
   const unwritten = (): boolean => openDecks.some((t) => !written(t.doc));
   const commitTyping = (): void => { editor?.stage.commit(); editor?.flush(); };
+  const leaving = (): void => {
+    if (guest()) return;
+    editor?.stage.commit();
+    editor?.flush(true);
+    for (const t of openDecks) if (!written(t.doc)) live.deliver(t.doc);
+  };
+  window.addEventListener('pagehide', leaving);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
   window.addEventListener('beforeunload', (e) => {
     if (reloading || '__TAURI_INTERNALS__' in window) return;
     commitTyping();
@@ -537,6 +545,7 @@ export async function startApp(): Promise<void> {
       }
     }).catch(() => undefined);
   }
+  outsideAgents.through(() => live.connected);
   const followShow = (deck: string, m: Record<string, unknown>, tries = 0): void => {
     const ed = editor;
     if (ed && deck === ed.doc.id) { void import('./present/show').then((s) => s.followShow({ doc: ed.doc, live }, m)); return; }
