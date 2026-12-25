@@ -54,7 +54,7 @@ export function shadowsOf(fx: Effects | undefined, theme: Theme): FxShadow[] {
   if (!fx) return out;
   const gl = fx.glow;
   if (gl) {
-    const r = Number(gl.radius ?? 6) || 0, c =colorCss(gl.color ?? 'accent1', theme);
+    const r = Number(gl.radius ?? 6) || 0, c = colorCss(gl.color ?? 'accent1', theme);
     out.push({ x: 0, y: 0, blur: r * 0.5, color: c }, { x: 0, y: 0, blur: r, color: c }, { x: 0, y: 0, blur: r, color: c });
   }
   const sh = fx.shadow;

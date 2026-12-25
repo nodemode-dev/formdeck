@@ -32,7 +32,7 @@ function stylePaint(t: TableData, theme: Theme, row: number, col: number, rows: 
 function borderCss(line: Line | undefined, theme: Theme): string | null {
   if (!line) return null;
   if (line.type === 'none') return 'none';
-  return `${Number(line.width ?? 1) || 0}px${line.dash && line.dash !== 'solid' ? 'dashed' : 'solid'} ${colorCss(line.color ?? 'tx1', theme)}`;
+  return `${Number(line.width ?? 1) || 0}px ${line.dash && line.dash !== 'solid' ? 'dashed' : 'solid'} ${colorCss(line.color ?? 'tx1', theme)}`;
 }
 
 export type Side = 'l' | 't' | 'r' | 'b';

@@ -228,7 +228,7 @@ async def handle(client: Client, msg: dict) -> None:
             return
         client.decks.add(deck_id)
         await client.send(snapshot_message(deck_id, snap, share))
-        session =STORE.sessions.get(deck_id)
+        session = STORE.sessions.get(deck_id)
         if session and session.save_error and not share:
             await client.send({"t": "saveFailed", "deck": deck_id, "rev": session.rev, "error": session.save_error})
         if deck_id in SHOWS:
