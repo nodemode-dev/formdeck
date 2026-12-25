@@ -96,7 +96,7 @@ def _opener(url: str) -> bool:
             try:
                 subprocess.Popen(["rundll32", "url.dll,FileProtocolHandler", url], creationflags=0x01000000)
             except OSError:
-                os.startfile(url)
+                subprocess.Popen(["explorer.exe", url])
         else:
             subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, AttributeError):
