@@ -1,8 +1,13 @@
 import csv
 import io
+import json
+import os
 import re
 from pathlib import Path
 
+from app.core import config
+
+ASKED_FILE = "linked-network-files.json"
 EXTS = {".xlsx", ".xlsm", ".csv", ".tsv"}
 _CELL = re.compile(r"^\$?([A-Za-z]{1,3})\$?(\d+)$")
 _COMMA_DECIMAL = re.compile(r"[+-]?(\d{1,3}(\.\d{3})+|\d*),\d+%?")
@@ -22,7 +27,44 @@ def _path(raw: str) -> Path:
     return p
 
 
+def _mapped_to(drive: str) -> str:
+    if os.name != "nt":
+        return ""
+    import ctypes
+    found, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+    return found.value if ctypes.windll.mpr.WNetGetConnectionW(drive, found, ctypes.byref(size)) in (0, 1201) else ""
+
+
+def _network_target(raw: str) -> str:
+    text = str(raw or "").strip().replace("/", "\\")
+    if text.lower().startswith("\\\\?\\") and text[5:6] == ":":
+        text = text[4:]
+    if text[1:2] == ":" and (remote := _mapped_to(text[:2])):
+        text = remote + text[2:]
+    return text.lower() if text.startswith("\\\\") else ""
+
+
+def _asked() -> set[str]:
+    try:
+        return set(json.loads((config.data_dir() / ASKED_FILE).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _remember(target: str) -> None:
+    known = _asked()
+    if target in known:
+        return
+    try:
+        (config.data_dir() / ASKED_FILE).write_text(json.dumps(sorted(known | {target})), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def stat(raw: str) -> float | None:
+    target = _network_target(raw)
+    if target and target not in _asked():
+        return None
     try:
         return _path(raw).stat().st_mtime
     except (WorkbookError, OSError):
@@ -140,4 +182,6 @@ def read_table(raw: str, sheet: str | None = None, rng: str | None = None) -> di
     head, body = rows[0], rows[1:]
     series = [{"name": str(head[c]) if head[c] not in (None, "") else f"Series {c}", "values": [_num(r[c], comma) for r in body]} for c in range(1, width)]
     cats = ["" if r[0] is None else r[0].date().isoformat() if hasattr(r[0], "date") and callable(r[0].date) else str(r[0]) for r in body]
+    if target := _network_target(raw):
+        _remember(target)
     return {"sheets": names, "sheet": name, "categories": cats, "series": series, "mtime": p.stat().st_mtime, "path": str(p)}
