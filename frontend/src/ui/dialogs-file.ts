@@ -215,6 +215,12 @@ async function measuredScales(deck: Deck): Promise<Record<string, Record<string,
   }
 }
 
+async function sendScales(deck: Deck, format: string): Promise<void> {
+  if (format !== 'pptx' && format !== 'potx') return;
+  const scales = await measuredScales(deck);
+  if (scales) await api.measured(deck.id, scales).catch((e) => console.error('[export] could not send measured text sizes', e));
+}
+
 async function writeDeck(deckId: string, body: Parameters<typeof api.save>[1] = {}): Promise<SaveReply | 'saveAs' | null> {
   try {
     const r = await api.save(deckId, body);
@@ -246,6 +252,7 @@ export async function saveAsFile(ed: Editor): Promise<void> {
       const format = t.handle.name.toLowerCase().endsWith('.pptx') ? 'pptx' : 'fdec';
       const renamed = stemOf(t.handle.name);
       const title = renamed && renamed !== deck.title ? renamed : undefined;
+      await sendScales(deck, format);
       const name = await deliver(t, api.downloadUrl(deck.id, format, undefined, undefined, title));
       if (title) ed.apply([{ op: 'set', path: ['title'], value: title }], 'Save As');
       toast(`Saved ${name}`);
@@ -861,6 +868,7 @@ class SaveAsDialog extends Dialog {
           savedToast('Saved to', r.saved);
         }
       } else {
+        await sendScales(deck, this.fmt);
         download(api.downloadUrl(deck.id, this.fmt));
         this.close();
         toast(`Downloading ${safeName(deck.title)}.${this.fmt}`);
@@ -1216,12 +1224,13 @@ class ExportDialog extends Dialog {
         else { await deliver(target, r.url); toast(`Exported ${plural(slides.length, 'slide')} as ${EXPORTS[f].label}`); }
       } else if (tauri) {
         this.status.busy(f === 'fdec' ? 'Packing the deck' : f === 'odp' ? 'Writing the OpenDocument file' : 'Writing the PowerPoint file');
-        const r = await api.export(deck.id, f, path, f === 'pptx' ? await measuredScales(deck) : undefined, this.embedArg(), this.cleanArg());
+        const r = await api.export(deck.id, f, path, f === 'pptx' || f === 'potx' ? await measuredScales(deck) : undefined, this.embedArg(), this.cleanArg());
         this.status.done();
         this.close();
         savedToast('Exported to', r.path);
         fidelityReport('export', r.path.split(/[\\/]/).pop() ?? r.path, r.warnings);
       } else {
+        await sendScales(deck, f);
         await deliver(target, api.downloadUrl(deck.id, f, this.embedArg(), this.cleanArg()));
         this.close();
         toast(`Downloading ${safeName(deck.title)}.${EXPORTS[f].ext}`);

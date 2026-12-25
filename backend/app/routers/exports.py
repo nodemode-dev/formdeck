@@ -363,6 +363,25 @@ async def _deliver_for_agent(call, name: str, data: bytes) -> dict:
     return {"path": str(path), "bytes": len(data), "name": path.name, "url": ""}
 
 
+async def note_scales(deck_id: str, given) -> None:
+    from app.services.pptx.writer import keep_scales
+
+    try:
+        s = STORE.session(deck_id)
+    except KeyError:
+        raise HTTPException(404, "no such deck")
+    async with s.lock:
+        changed = keep_scales(s.deck, given)
+    if changed:
+        STORE.save_now(deck_id)
+
+
+@router.post("/decks/{deck_id}/measured")
+async def measured(deck_id: str, body: dict = Body(...)) -> dict:
+    await note_scales(deck_id, body.get("fontScales"))
+    return {"ok": True}
+
+
 @router.post("/decks/{deck_id}/compose")
 async def compose(request: Request, deck_id: str, format: str = Form(...), meta: str = Form("{}"), images: list[UploadFile] = File(default=[]), bares: list[UploadFile] = File(default=[])) -> dict:
     fmt = format.lower().strip()

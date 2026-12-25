@@ -67,6 +67,7 @@ export const api = {
   build: (body: { markdown?: string; spec?: unknown; template?: string; intake?: string; title?: string; size?: string }) => post<DeckSummary>('/api/build', body),
   export: (deckId: string, format: string, path?: string, fontScales?: unknown, embedFonts?: string, clean?: boolean) => post<{ path: string; bytes: number; name: string; url: string; warnings?: string[] }>(`/api/decks/${deckId}/export`, { format, path, fontScales, embedFonts, clean }),
   save: (deckId: string, body: { path?: string; format?: string; fontScales?: unknown; confirm?: boolean } = {}) => post<{ saved: string; bytes?: number; title?: string; warnings?: string[] }>(`/api/decks/${deckId}/save`, body),
+  measured: (deckId: string, fontScales: unknown) => post<{ ok: boolean }>(`/api/decks/${deckId}/measured`, { fontScales }),
   saveTemplate: (deckId: string, name: string) => post<{ template: string }>(`/api/decks/${deckId}/save-template`, { name }),
   versions: (deckId: string) => get<{ versions: Array<{ n: number; name: string; at: string; slides: number }> }>(`/api/decks/${deckId}/versions`),
   saveVersion: (deckId: string, name: string) => post<{ n: number }>(`/api/decks/${deckId}/versions`, { name }),
