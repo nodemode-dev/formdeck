@@ -142,6 +142,8 @@ Prefer it in your browser, or want to contribute? Run the web UI straight from t
 
 **Requires:** Python 3.12+ and Node 20.19+.
 
+On an Intel Mac it also needs macOS 14 or newer, Python 3.12 or 3.14, Rust and OpenSSL (`brew install openssl`), because one package is built from source there. The install script fetches the Intel build of another and checks its SHA-256.
+
 ```sh
 git clone git@github.com:nodemode-dev/formdeck.git
 cd formdeck
