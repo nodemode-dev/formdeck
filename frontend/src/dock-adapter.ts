@@ -84,7 +84,10 @@ const adders: Array<(r: ConsentRequest) => void> = [];
 const withdrawers: Array<(id: string) => void> = [];
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+let reachable = (): boolean => true;
+
 export const outsideAgents = {
+  through(connected: () => boolean): void { reachable = connected; },
   ask(args: Record<string, unknown>): Promise<ConsentAnswer | null> {
     const id = text(args.request) || `w${Date.now().toString(36)}${waiting.size}`;
     const had = waiting.get(id);
@@ -113,6 +116,7 @@ export const outsideAgents = {
   answer(id: string, choice: ConsentChoice): Promise<void> {
     const w = waiting.get(id);
     if (!w) return Promise.resolve();
+    if (!reachable()) return Promise.reject(new Error('offline'));
     w.settle(choice === 'deny' ? { allowed: false } : choice === 'once' ? { allowed: true, once: true } : { allowed: true });
     return Promise.resolve();
   },
