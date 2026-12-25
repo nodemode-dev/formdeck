@@ -1,6 +1,7 @@
 import type { DeckDoc, DocEvent } from '../engine/doc';
 import type { MediaElement, ShapeElement, ShowSettings, Slide, SlideElement } from '../engine/model';
 import { slidePath, type Op, type Touched } from '../engine/ops';
+import { onSelectedText } from '../ui/browser-menu';
 import { LiveClient } from '../live/socket';
 import { ensureFonts, fontsOfDeck } from '../render/fonts';
 import { mediaUrl, SlideView } from '../render/slide';
@@ -30,7 +31,7 @@ type Msg =
   | { type: 'cc'; on: boolean; lines: CapLine[]; prefs: CaptionPrefs }
   | { type: 'cc-toggle' }
   | { type: Blank }
-  | { type: 'ink'; slide: string; strokes: Stroke[] }
+  | { type: 'ink'; slide: string; strokes: Stroke[]; at?: number }
   | { type: 'laser'; x: number; y: number; on: boolean }
   | { type: 'zoom'; x: number; y: number; on: boolean; k?: number }
   | { type: 'media'; slide: string; id: string; play: boolean; t: number }
@@ -405,6 +406,7 @@ class Show {
     this.root.focus({ preventScroll: true });
     this.listen();
     void this.stayAwake();
+    this.holdScreen(true);
     if ((this.audienceMode || this.opts.presenter) && !this.opts.remote) {
       this.chan = new BroadcastChannel(`formdeck-show-${this.doc.id}`);
       this.chan.onmessage = (e: MessageEvent<Msg>) => this.onMsg(e.data);
@@ -517,6 +519,10 @@ class Show {
     return i < 0 ? undefined : [this.doc.slide(list[i]) as Slide, i];
   }
 
+  private holdScreen(on: boolean): void {
+    if (TAURI) void import('@tauri-apps/api/core').then((m) => m.invoke('keep_awake', { on })).catch(() => undefined);
+  }
+
   private looping(): boolean { return !!(this.set.loop || this.set.kiosk) && !this.rehearsal && !this.rec; }
 
   private listen(): void {
@@ -590,7 +596,7 @@ class Show {
       if (b && r.contains(b)) { this.act(b.dataset.act ?? '', b); r.focus({ preventScroll: true }); return; }
       if (!swallow && t.closest('.fd-show-stage')) this.stageClick(e, t);
     });
-    r.addEventListener('contextmenu', (e) => { e.preventDefault(); if (isTouchInput()) return; if (this.zoomed || this.zoomPick) { this.unzoom(); return; } if ((e.target as HTMLElement).closest('.fd-show-stage') && this.mode === 'pointer' && !this.kiosk()) this.prev(); });
+    r.addEventListener('contextmenu', (e) => { if (onSelectedText(e)) return; e.preventDefault(); if (isTouchInput()) return; if (this.zoomed || this.zoomPick) { this.unzoom(); return; } if ((e.target as HTMLElement).closest('.fd-show-stage') && this.mode === 'pointer' && !this.kiosk()) this.prev(); });
     this.stage.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaY) < 4 || performance.now() - this.wheelAt < 320 || !this.gridEl.hidden || this.kiosk()) return;
       this.wheelAt = performance.now();
@@ -810,7 +816,12 @@ class Show {
     try {
       if (m.type === 'cc') { this.applyPrefs(m.prefs, false); if (this.audienceMode) this.showCaption(m.on, m.lines); }
       else if (m.type === 'black' || m.type === 'white' || m.type === 'normal') this.setBlank(m.type);
-      else if (m.type === 'ink') { this.ink.set(m.slide, m.strokes); if (m.slide === this.cur) this.drawInk(); }
+      else if (m.type === 'ink') {
+        let strokes = m.strokes;
+        if (m.at !== undefined) { strokes = [...(this.ink.get(m.slide) ?? [])]; strokes.splice(m.at, 1, ...m.strokes); }
+        this.ink.set(m.slide, strokes);
+        if (m.slide === this.cur) this.drawInk();
+      }
       else if (m.type === 'laser') this.showLaser(m.on ? m.x : -1, m.y);
       else if (m.type === 'zoom') this.applyZoom(m.on ? { x: m.x, y: m.y } : null, m.k ?? 2);
       else if (m.type === 'media') {
@@ -1732,7 +1743,8 @@ class Show {
 
   private norm(e: PointerEvent): [number, number] {
     const r = this.frame.getBoundingClientRect();
-    return [(e.clientX - r.left) / (r.width || 1), (e.clientY - r.top) / (r.height || 1)];
+    const short = (v: number): number => Math.round(v * 10000) / 10000;
+    return [short((e.clientX - r.left) / (r.width || 1)), short((e.clientY - r.top) / (r.height || 1))];
   }
 
   private inkDown(e: PointerEvent): void {
@@ -1753,9 +1765,15 @@ class Show {
     if (this.mode === 'eraser') { this.erase(x, y); return; }
     const s = this.drawing;
     if (!s) return;
+    const n = s.p.length;
+    if (Math.hypot((x - s.p[n - 2]) * (this.fw || 1), (y - s.p[n - 1]) * (this.fh || 1)) < 1) return;
     s.p.push(x, y);
     if (s.h) this.drawInk(); else this.paintStroke(s, s.p.length - 4);
-    if (!this.inkPost) this.inkPost = requestAnimationFrame(() => { this.inkPost = 0; this.postInk(); });
+    if (!this.inkPost) this.inkPost = requestAnimationFrame(() => {
+      this.inkPost = 0;
+      const at = this.drawing ? this.strokes().indexOf(this.drawing) : -1;
+      if (at >= 0) this.post({ type: 'ink', slide: this.cur, strokes: [this.drawing as Stroke], at });
+    });
   }
 
   private inkUp(): void {
@@ -2106,6 +2124,7 @@ class Show {
     for (const off of this.offs.splice(0)) off();
     void this.screenLock?.release().catch(() => undefined);
     this.screenLock = null;
+    this.holdScreen(false);
     (navigator as Navigator & { keyboard?: { unlock?: () => void } }).keyboard?.unlock?.();
     window.clearInterval(this.tick);
     for (const t of [this.autoTimer, this.idleTimer, this.chipTimer]) window.clearTimeout(t);
