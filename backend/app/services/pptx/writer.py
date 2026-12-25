@@ -46,7 +46,8 @@ def write_pptx(deck: dict, media, out: str | Path | BinaryIO, *, template: bool 
     exporter = _Exporter(deck, media, font_scales or {}, embed_fonts if embed_fonts in ("used", "all") else None)
     prs = exporter.build(template)
     prs.save(str(out) if isinstance(out, (str, Path)) else out)
-    return list(exporter.ctx.warnings)
+    left_out = ["Comments are not written to PowerPoint files; they stay in your formdeck library."] if deck.get("comments") else []
+    return list(exporter.ctx.warnings) + left_out
 
 
 def _clear_tree(sp_tree) -> None:

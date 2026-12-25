@@ -1890,10 +1890,11 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
 
 
 async def t_open_file(a: Agent, args: dict) -> dict:
-    from app.routers.decks import import_bytes, save_as_template
+    from app.routers.decks import file_stamp, import_bytes, save_as_template
     p = _abs(args.get("path"))
     if not p.is_file():
         raise ToolError(f"{p} is not a file.")
+    stamp = file_stamp(p)
     data = await asyncio.to_thread(agent_paths.read_bytes, p)
     try:
         deck = await asyncio.to_thread(import_bytes, data, p.name, bool(args.get("asTemplate")))
@@ -1902,7 +1903,7 @@ async def t_open_file(a: Agent, args: dict) -> dict:
     if args.get("asTemplate"):
         info = save_as_template(deck, p.stem)
         return _ok(f"Saved template {info['template']} ({info['layouts']} layouts: {', '.join(info['semantics'])}). Use it with build_deck {{template: \"{info['template']}\"}}.", info)
-    deck.setdefault("meta", {})["file"] = {"path": str(p), "format": p.suffix.lower().lstrip(".")}
+    deck.setdefault("meta", {})["file"] = {"path": str(p), "format": p.suffix.lower().lstrip("."), **stamp}
     deck = STORE.create(deck)
     _focus(deck["id"])
     warns = (deck.get("meta") or {}).get("importWarnings") or []

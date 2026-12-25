@@ -334,6 +334,9 @@ class _Importer:
         if any(str(p.partname).lower().endswith("vbaproject.bin") for p in self.package.iter_parts()):
             self.ctx.where = ""
             self.ctx.warn("This file contains VBA macro modules (vbaProject.bin). They were not imported and nothing was run; formdeck macros are JavaScript.")
+        if self._has_comments():
+            self.ctx.where = ""
+            self.ctx.warn("This file has comments. They were not imported, and saving over this file removes them.")
 
     def _title(self, slides: list) -> str:
         try:

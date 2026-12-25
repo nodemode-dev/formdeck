@@ -6,10 +6,11 @@ import json
 import logging
 import re
 import urllib.parse
+import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.core import config, files, ids, window_key
 from app.routers.exports import _target, deliver
@@ -294,6 +295,8 @@ def import_bytes(data: bytes, name: str, as_template: bool = False) -> dict:
     if package.is_package(data) or lower.endswith(tuple("." + f for f in package.FORMATS)):
         deck = package.unpack(data, media_store())
         deck["id"] = ids.deck_id()
+        if isinstance(deck.get("meta"), dict):
+            deck["meta"].pop("file", None)
         return deck
     from app.services.odp import is_odp, read_odp
     if is_odp(data) or lower.endswith((".odp", ".otp")):
@@ -332,6 +335,7 @@ async def open_path(body: dict = Body(...)) -> dict:
     path = Path(raw).expanduser()
     if not raw or not path.is_absolute() or not path.is_file():
         raise HTTPException(400, "Give the absolute path of a file that exists.")
+    stamp = file_stamp(path)
     data = await asyncio.to_thread(path.read_bytes)
     try:
         deck = await asyncio.to_thread(import_bytes, data, path.name, bool(body.get("asTemplate")))
@@ -342,13 +346,33 @@ async def open_path(body: dict = Body(...)) -> dict:
         raise HTTPException(422, f"Could not read {path.name}: {exc}")
     if body.get("asTemplate"):
         return save_as_template(deck, path.stem)
-    deck.setdefault("meta", {})["file"] = {"path": str(path), "format": path.suffix.lower().lstrip(".")}
+    deck.setdefault("meta", {})["file"] = {"path": str(path), "format": path.suffix.lower().lstrip("."), **stamp}
     deck = STORE.create(_stamp_import(deck))
     return {**model.summary(deck), "warnings": (deck.get("meta") or {}).get("importWarnings", [])}
 
 
+def file_stamp(path: Path) -> dict:
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    return {"mtime": st.st_mtime_ns, "size": st.st_size}
+
+
+def _file_has_comments(path: Path) -> bool:
+    try:
+        with zipfile.ZipFile(path) as z:
+            return any(n.lower().startswith("ppt/comments/") and n.lower().endswith(".xml") for n in z.namelist())
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+def _ask(ask: str, lost: list[str], path: Path, detail: str) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": detail, "ask": ask, "lost": lost, "path": str(path)})
+
+
 @router.post("/decks/{deck_id}/save")
-async def save(deck_id: str, body: dict = Body(default={})) -> dict:
+async def save(deck_id: str, body: dict = Body(default={})):
     s = _session_or_404(deck_id)
     linked = (s.deck.get("meta") or {}).get("file") or {}
     target = body.get("path") or linked.get("path")
@@ -356,32 +380,57 @@ async def save(deck_id: str, body: dict = Body(default={})) -> dict:
     if not target:
         return {"saved": "library"}
     path = Path(target).expanduser()
+    chosen = bool(body.get("path"))
+    linked_path = str(linked.get("path") or "")
+    writable = (*package.FORMATS, "pptx", "potx", "odp", "otp")
+    if not chosen and path.suffix.lower().lstrip(".") not in writable:
+        return _ask("saveAs", ["changes"], path, f"formdeck cannot write {path.name} in its own format. Use Save As and choose a name; nothing was changed.")
     fmt = body.get("format") or path.suffix.lower().lstrip(".") or package.EXT
-    if fmt not in (*package.FORMATS, "pptx", "potx", "odp", "otp"):
+    if fmt not in writable:
         fmt = package.EXT
     into_folder = path.is_dir()
     path, _ = _target(f"{_safe_name(s.deck.get('title', ''))}.{package.EXT if fmt in package.FORMATS else fmt}", str(path))
     renamed = _name_from_file(path) if body.get("path") and not into_folder and str(path) != str(linked.get("path") or "") else ""
     async with s.lock:
         deck = copy.deepcopy(s.deck)
+    same = str(path) == linked_path
+    if not chosen and not same and path.exists():
+        return _ask("saveAs", ["changes"], path, f"{path.name} already exists. Use Save As and choose a name; nothing was changed.")
+    pptx = fmt in ("pptx", "potx")
+    comments = [str(c.get("id")) for c in deck.get("comments") or [] if isinstance(c, dict)] if pptx else []
+    if not body.get("confirm") and (same or not chosen):
+        lost, why = [], []
+        if not chosen and path.is_file() and {k: linked.get(k) for k in ("mtime", "size")} != file_stamp(path):
+            lost.append("changes")
+            why.append(f"{path.name} changed on disk, or was opened before formdeck kept track. What is in it now would be replaced.")
+        if pptx and (set(comments) - set(linked.get("leftOut") or []) or _file_has_comments(path)):
+            lost.append("comments")
+            why.append(f"Comments are not written to {path.name}.")
+        if lost:
+            return _ask("confirm", lost, path, " ".join(why))
     if renamed and renamed != deck.get("title"):
         deck["title"] = renamed
     else:
         renamed = ""
-    data, _name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"))
+    notes: list[str] = []
+    data, _name, _ = await asyncio.to_thread(export_bytes, deck, fmt, body.get("fontScales"), body.get("embedFonts"), notes)
     try:
         await asyncio.to_thread(files.write_whole, path, data)
     except OSError as exc:
         raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
     title = s.deck.get("title", "")
-    if body.get("path"):
-        ops = [{"op": "set", "path": ["meta", "file"], "value": {"path": str(path), "format": fmt}}]
+    link = {"path": str(path), "format": fmt, **file_stamp(path), **({"leftOut": comments} if comments else {})}
+    if chosen:
+        ops = [{"op": "set", "path": ["meta", "file"], "value": link}]
         if renamed:
             ops.append({"op": "set", "path": ["title"], "value": renamed})
             title = renamed
         await STORE.step(deck_id, ops, "Save As", "user")
-        STORE.save_now(deck_id)
-    return {"saved": str(path), "bytes": len(data), "title": title}
+    else:
+        async with s.lock:
+            s.deck.setdefault("meta", {})["file"] = link
+    STORE.save_now(deck_id)
+    return {"saved": str(path), "bytes": len(data), "title": title, "warnings": notes}
 
 
 def _name_from_file(path: Path) -> str:
