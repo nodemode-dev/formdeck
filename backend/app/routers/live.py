@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import time
 import urllib.parse
 
@@ -89,8 +90,65 @@ def comment_op_ok(op, deck_id) -> bool:
     if len(path) == 3 and isinstance(path[1], dict) and path[2] == "resolved":
         return kind == "set"
     if len(path) == 3 and isinstance(path[1], dict) and path[2] == "replies":
-        return kind in ("ins", "set")
+        if kind == "ins":
+            return True
+        value = op.get("value")
+        return kind == "set" and isinstance(value, list) and len(value) == 1 and not has_replies(deck_id, path[1].get("id"))
     return False
+
+
+def has_replies(deck_id, comment_id) -> bool:
+    try:
+        comments = STORE.snapshot(deck_id)["deck"].get("comments") or []
+    except KeyError:
+        return True
+    return any(c.get("id") == comment_id and c.get("replies") for c in comments)
+
+
+COMMENT_KEYS = {"id", "slide", "element", "at", "text", "replies", "resolved", "mentions", "assignee", "author", "kind"}
+
+
+def sign_comment(op, name: str) -> bool:
+    path, value = op.get("path"), op.get("value")
+    if not isinstance(path, list) or not path or path[0] != "comments" or op.get("op") == "set" and path[-1] != "replies":
+        return True
+    if path[-1] == "replies" and op.get("op") == "set":
+        items = value if isinstance(value, list) else []
+    else:
+        items = [value]
+    for item in items:
+        if not isinstance(item, dict) or set(item) - COMMENT_KEYS:
+            return False
+        item["author"], item["kind"] = name, "user"
+        for reply in item.get("replies") or []:
+            if not isinstance(reply, dict) or set(reply) - COMMENT_KEYS:
+                return False
+            reply["author"], reply["kind"] = name, "user"
+    return True
+
+
+PLAIN_VALUES = {
+    "id": re.compile(r"[A-Za-z0-9_:.-]*"),
+    "src": re.compile(r"[A-Za-z0-9_-]*"),
+    "path": re.compile(r"[0-9\s,.+MmLlHhVvCcSsQqTtAaZzEe-]*"),
+}
+
+
+def plain_values(value, key=None) -> bool:
+    if isinstance(value, str):
+        return key not in PLAIN_VALUES or bool(PLAIN_VALUES[key].fullmatch(value))
+    if isinstance(value, dict):
+        return all(plain_values(v, k) for k, v in value.items())
+    if isinstance(value, list):
+        return all(plain_values(v) for v in value)
+    return True
+
+
+def keeps_file_link(op) -> bool:
+    path = op.get("path") if isinstance(op, dict) else None
+    if not isinstance(path, list) or not path or path[0] == "id":
+        return False
+    return path[0] != "meta" or len(path) > 1 and path[1] != "file"
 
 
 def guest_refusal(share: dict, t: str, deck_id, msg: dict) -> str:
@@ -104,9 +162,12 @@ def guest_refusal(share: dict, t: str, deck_id, msg: dict) -> str:
         return ""
     role = share["role"]
     if t == "step":
-        if role == "edit":
-            return ""
         ops = msg.get("ops") or []
+        if role == "edit":
+            if not all(keeps_file_link(o) for o in ops):
+                return "A shared window cannot change where the deck is saved."
+            clean = all(plain_values(o.get("value"), o["path"][-1] if isinstance(o["path"][-1], str) else None) for o in ops)
+            return "" if clean else "That change holds characters a shared window may not send."
         if role == "comment" and ops and all(comment_op_ok(o, deck_id) for o in ops):
             return ""
         return "This share link can view only." if role == "view" else "This share link can add comments only."
@@ -141,6 +202,10 @@ async def handle(client: Client, msg: dict) -> None:
             client.kind = "guest"
             client.name = str(msg.get("name") or "Guest")[:40]
             client.agents = False
+            return
+        if t == "step" and share["role"] == "comment" and not all(sign_comment(o, client.name or "Guest") for o in msg["ops"]):
+            await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": "This share link can add comments only."})
+            await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
             return
     if t == "hello":
         client.kind = msg.get("kind") or client.kind

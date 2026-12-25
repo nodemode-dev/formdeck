@@ -54,7 +54,7 @@ export function shadowsOf(fx: Effects | undefined, theme: Theme): FxShadow[] {
   if (!fx) return out;
   const gl = fx.glow;
   if (gl) {
-    const r = gl.radius ?? 6, c = colorCss(gl.color ?? 'accent1', theme);
+    const r = Number(gl.radius ?? 6) || 0, c =colorCss(gl.color ?? 'accent1', theme);
     out.push({ x: 0, y: 0, blur: r * 0.5, color: c }, { x: 0, y: 0, blur: r, color: c }, { x: 0, y: 0, blur: r, color: c });
   }
   const sh = fx.shadow;
@@ -73,7 +73,7 @@ export function fxSpec(r: Run, theme: Theme): FxSpec | null {
     if (f.type === 'none') spec.f = { k: 'n' };
     else if (f.type === 'solid') spec.f = { k: 's', c: colorCss(f.color, theme) };
     else if (f.type === 'gradient') spec.f = { k: f.kind === 'radial' ? 'r' : 'l', a: f.angle ?? 90, s: [...f.stops].sort((a, b) => a.pos - b.pos).map((s) => [rnd(s.pos), colorCss(s.color, theme)]) };
-    else if (f.type === 'image') spec.f = { k: 'i', src: signedUrl(MEDIA + f.src), m: f.mode ?? 'cover', ...(f.alpha !== undefined ? { a: f.alpha } : {}) };
+    else if (f.type === 'image') spec.f = { k: 'i', src: signedUrl(MEDIA + f.src), m: f.mode ?? 'cover', ...(f.alpha !== undefined ? { a: Number(f.alpha) } : {}) };
   }
   const ln: Line | undefined = r.ln;
   if (ln && ln.type !== 'none') spec.l = { w: ln.width ?? 0.75, c: colorCss(ln.color ?? 'tx1', theme), d: ln.dash ?? 'solid' };

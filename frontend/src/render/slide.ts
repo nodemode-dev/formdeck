@@ -15,7 +15,7 @@ import { requestStill, stillUrl, watchStills } from './video-still';
 import { signedUrl } from '../io/signed-url';
 
 export type RenderMode = 'edit' | 'thumb' | 'show' | 'print';
-export const mediaUrl = (id: string): string => signedUrl(`/api/media/${id}`);
+export const mediaUrl = (id: string): string => signedUrl(`/api/media/${encodeURIComponent(id)}`);
 let editorMediaControls = false;
 export function setEditorMediaControls(on: boolean): void { editorMediaControls = on; }
 export const editorMediaControlsOn = (): boolean => editorMediaControls;
@@ -37,12 +37,12 @@ function phFilled(slide: Slide, ph: Placeholder): boolean {
 
 function boxStyle(f: Frame, el: SlideElement, extra = '', t3 = ''): string {
   const t: string[] = [];
-  if (el.rot) t.push(`rotate(${el.rot}deg)`);
+  if (Number(el.rot)) t.push(`rotate(${Number(el.rot)}deg)`);
   if (el.flipH || el.flipV) t.push(`scale(${el.flipH ? -1 : 1},${el.flipV ? -1 : 1})`);
   if (t3) t.push(t3);
   const refl = 'effects' in el ? el.effects?.reflection : null;
   const mirror = refl ? `-webkit-box-reflect:below ${round(refl.dist ?? 2)}px linear-gradient(to bottom, rgba(0,0,0,${round(refl.alpha ?? 0.5)}) 0%, transparent ${round(Math.max(5, Math.min(100, (refl.size ?? 0.5) * 100)))}%);` : '';
-  return `left:${round(f.x)}px;top:${round(f.y)}px;width:${round(Math.max(0, f.w))}px;height:${round(Math.max(0, f.h))}px;${t.length ? `transform:${t.join(' ')};` : ''}${el.opacity !== undefined && el.opacity < 1 ? `opacity:${el.opacity};` : ''}${el.hidden ? 'visibility:hidden;' : ''}${mirror}${extra}`;
+  return `left:${round(f.x)}px;top:${round(f.y)}px;width:${round(Math.max(0, f.w))}px;height:${round(Math.max(0, f.h))}px;${t.length ? `transform:${t.join(' ')};` : ''}${el.opacity !== undefined && el.opacity < 1 ? `opacity:${Number(el.opacity)};` : ''}${el.hidden ? 'visibility:hidden;' : ''}${mirror}${extra}`;
 }
 
 function shapeSvg(ctx: Ctx, c: Chain, el: ShapeElement, f: Frame): string {
@@ -64,10 +64,10 @@ function shapeSvg(ctx: Ctx, c: Chain, el: ShapeElement, f: Frame): string {
     const shade = p.fill === 'lighten' ? 'rgba(255,255,255,0.4)' : p.fill === 'lightenLess' ? 'rgba(255,255,255,0.2)' : p.fill === 'darken' ? 'rgba(0,0,0,0.4)' : p.fill === 'darkenLess' ? 'rgba(0,0,0,0.2)' : '';
     const fillAttr = lineOnly || p.fill === 'none' ? 'none' : fp.attr;
     const rule = p.evenOdd ? ' fill-rule="evenodd"' : '';
-    body += `<path d="${p.d}" fill="${fillAttr}"${rule} ${p.stroke ? st.attrs : 'stroke="none"'}/>`;
-    if (shade && !lineOnly) body += `<path d="${p.d}" fill="${shade}"${rule} stroke="none"/>`;
+    body += `<path d="${esc(p.d)}" fill="${fillAttr}"${rule} ${p.stroke ? st.attrs : 'stroke="none"'}/>`;
+    if (shade && !lineOnly) body += `<path d="${esc(p.d)}" fill="${shade}"${rule} stroke="none"/>`;
   }
-  if (ctx.mode === 'edit' && (lineOnly || openPath(el))) for (const p of paths) body += `<path class="fd-hit" d="${p.d}" stroke-width="${round(Math.max(8, st.width + 6))}"/>`;
+  if (ctx.mode === 'edit' && (lineOnly || openPath(el))) for (const p of paths) body += `<path class="fd-hit" d="${esc(p.d)}" stroke-width="${round(Math.max(8, st.width + 6))}"/>`;
   const filter = cssFilter(el.effects, theme);
   const bw = lineOnly ? Math.max(1, w) : w, bh = lineOnly ? Math.max(1, h) : h;
   const f3 = lineOnly ? null : fx3Of(el.sp3d, el.scene3d, theme);
@@ -117,7 +117,7 @@ function textBlock(ctx: Ctx, c: Chain, el: ShapeElement, f: Frame): string {
   const wrap = props.wrap ? '' : 'white-space:pre;';
   const f3 = fx3Of(el.text?.sp3d, el.text?.scene3d, ctx.deck.theme);
   const tfx = needsOverlay(el.text) ? ` has-tfx"${activeWarp(el.text) ? ` data-warp="${esc(JSON.stringify(activeWarp(el.text)))}"` : ''}${f3 ? ` data-s3d="${esc(JSON.stringify(f3))}"` : ''}` : '"';
-  return `<div class="fd-tx${tfx} data-autofit="${props.autofit}" style="left:${round(l)}px;top:${round(t)}px;right:${round(r)}px;bottom:${round(b)}px;justify-content:${justify};${vert}"><div class="fd-flow" style="${cols}${wrap}">${html}</div></div>`;
+  return `<div class="fd-tx${tfx} data-autofit="${esc(String(props.autofit))}" style="left:${round(l)}px;top:${round(t)}px;right:${round(r)}px;bottom:${round(b)}px;justify-content:${justify};${vert}"><div class="fd-flow" style="${cols}${wrap}">${html}</div></div>`;
 }
 
 function imageBlock(ctx: Ctx, el: ImageElement, f: Frame, c: Chain): string {
@@ -157,10 +157,10 @@ function imageBlock(ctx: Ctx, el: ImageElement, f: Frame, c: Chain): string {
   let outline = '';
   if (line) {
     const d = mask && mask !== 'rect' ? presetGeometry(mask, Math.max(1, f.w), Math.max(1, f.h), el.adj).paths.map((p) => p.d).join(' ') : `M0 0H${round(f.w)}V${round(f.h)}H0Z`;
-    outline = `<svg class="fd-geom" viewBox="0 0 ${round(f.w)} ${round(f.h)}" width="${round(f.w)}" height="${round(f.h)}">${line.defs ? `<defs>${line.defs}</defs>` : ''}<path d="${d}" fill="none" ${line.attrs}/></svg>`;
+    outline = `<svg class="fd-geom" viewBox="0 0 ${round(f.w)} ${round(f.h)}" width="${round(f.w)}" height="${round(f.h)}">${line.defs ? `<defs>${line.defs}</defs>` : ''}<path d="${esc(d)}" fill="none" ${line.attrs}/></svg>`;
   }
   const m3d = el.model && modelLive(ctx.mode) ? `<canvas class="fd-m3d" data-m3d="${esc(canvasSpec(el.model.src, viewOf(el.model)))}" data-w="${round(f.w)}" data-h="${round(f.h)}"></canvas>` : '';
-  return `<div class="fd-imgbox" style="${clip}${eff ? `filter:${eff};` : ''}"><img class="fd-img" alt="${esc(el.alt ?? '')}" draggable="false" decoding="async" src="${mediaUrl(el.src)}" style="left:${round(left)}px;top:${round(top)}px;width:${round(dw)}px;height:${round(dh)}px;${natural}${filters.length ? `filter:${filters.join(' ')};` : ''}">${m3d}</div>${outline}`;
+  return `<div class="fd-imgbox" style="${esc(clip)}${eff ? `filter:${eff};` : ''}"><img class="fd-img" alt="${esc(el.alt ?? '')}" draggable="false" decoding="async" src="${mediaUrl(el.src)}" style="left:${round(left)}px;top:${round(top)}px;width:${round(dw)}px;height:${round(dh)}px;${natural}${filters.length ? `filter:${esc(filters.join(' '))};` : ''}">${m3d}</div>${outline}`;
 }
 
 function chartBlock(ctx: Ctx, el: ChartElement, f: Frame, c: Chain): string {
@@ -192,11 +192,11 @@ function mediaBlock(ctx: Ctx, el: MediaElement): string {
   if (el.kind === 'audio') return `<div class="fd-audio" title="${esc(ctx.deck.media[el.src]?.name ?? 'Audio')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></div>`;
   const live = ctx.mode === 'show';
   const stage = live || ctx.mode === 'edit';
-  const t0 = el.start ?? 0;
+  const t0 = Number(el.start ?? 0) || 0;
   const still = el.poster ? mediaUrl(el.poster) : stage || ctx.mode === 'print' ? stillUrl(el.src, t0) : '';
   const cover = el.poster && ctx.mode !== 'print' ? ' is-poster' : '';
   const controls = live ? !!ctx.deck.show?.mediaControls : stage && editorMediaControls;
-  return `<video class="fd-video${stage ? ' is-auto' : ''}${cover}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : el.poster ? '' : `#t=${el.start ?? 0.1}`}"${still ? ` poster="${still}"` : ''}${stage ? ` data-still="${el.src}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
+  return `<video class="fd-video${stage ? ' is-auto' : ''}${cover}" src="${mediaUrl(el.src)}${stage ? `#t=${t0}` : el.poster ? '' : `#t=${Number(el.start ?? 0.1) || 0}`}"${still ? ` poster="${esc(still)}"` : ''}${stage ? ` data-still="${esc(el.src)}|${t0}"` : ''} preload="${live ? 'auto' : 'metadata'}" playsinline${controls ? ' controls' : ''}${live ? ' disablepictureinpicture disableremoteplayback' : ''}${el.loop ? ' loop' : ''} muted></video>`;
 }
 
 export function elementHtml(ctx: Ctx, el: SlideElement): { box: string; inner: string; kind: string } {
@@ -214,7 +214,7 @@ export function elementHtml(ctx: Ctx, el: SlideElement): { box: string; inner: s
   else if (el.type === 'group') {
     for (const child of el.children) {
       const ch = elementHtml(ctx, child);
-      inner += `<div class="fd-el fd-${ch.kind}" data-id="${child.id}" style="${ch.box}">${ch.inner}</div>`;
+      inner += `<div class="fd-el fd-${esc(ch.kind)}" data-id="${esc(String(child.id))}" style="${esc(ch.box)}">${ch.inner}</div>`;
     }
     return { box: boxStyle({ x: 0, y: 0, w: ctx.deck.size.w, h: ctx.deck.size.h }, { ...el, rot: 0, flipH: false, flipV: false }), inner, kind: 'grp' };
   }
@@ -240,7 +240,7 @@ function decorations(ctx: Ctx, list: SlideElement[], holder: 'layout' | 'master'
   for (const el of list) {
     if (el.ph) continue;
     const h = elementHtml(local, el);
-    out += `<div class="fd-el fd-${h.kind} is-deco" style="${h.box}">${h.inner}</div>`;
+    out += `<div class="fd-el fd-${esc(h.kind)} is-deco" style="${esc(h.box)}">${h.inner}</div>`;
   }
   return out;
 }

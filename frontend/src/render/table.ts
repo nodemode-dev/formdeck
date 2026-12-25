@@ -32,7 +32,7 @@ function stylePaint(t: TableData, theme: Theme, row: number, col: number, rows: 
 function borderCss(line: Line | undefined, theme: Theme): string | null {
   if (!line) return null;
   if (line.type === 'none') return 'none';
-  return `${line.width ?? 1}px ${line.dash && line.dash !== 'solid' ? 'dashed' : 'solid'} ${colorCss(line.color ?? 'tx1', theme)}`;
+  return `${Number(line.width ?? 1) || 0}px${line.dash && line.dash !== 'solid' ? 'dashed' : 'solid'} ${colorCss(line.color ?? 'tx1', theme)}`;
 }
 
 export type Side = 'l' | 't' | 'r' | 'b';
@@ -121,9 +121,9 @@ export function cellRange(g: TableGrid, ar: number, ac: number, fr: number, fc: 
 export function tableHtml(t: TableData, theme: Theme, tc: TextCtx): string {
   const g = tableGrid(t);
   const st = t.style ?? { id: 'medium2' };
-  let html = `<table class="fd-table"><colgroup>${t.cols.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><tbody>`;
+  let html = `<table class="fd-table"><colgroup>${t.cols.map((w) => `<col style="width:${Number(w) || 0}px">`).join('')}</colgroup><tbody>`;
   t.rows.forEach((row, r) => {
-    html += `<tr style="height:${row.h}px">`;
+    html += `<tr style="height:${Number(row.h) || 0}px">`;
     for (let c = 0; c < g.cols; c++) {
       const i = r * g.cols + c;
       if (g.origin[i] !== i) continue;
@@ -135,7 +135,7 @@ export function tableHtml(t: TableData, theme: Theme, tc: TextCtx): string {
         const v = borderCss(sideLine(t, g, r, c, side), theme) ??(st.id === 'lines' ? (side === 'b' ? `1px solid ${colorCss({ scheme: (st.accent ?? 'accent1') as 'accent1', alpha: r === 0 && st.firstRow ? 1 : 0.3 }, theme)}` : 'none') : paint.border);
         return `border-${{ l: 'left', t: 'top', r: 'right', b: 'bottom' }[side]}:${v}`;
       }).join(';');
-      const inset = cell.text?.inset ?? [7.2, 3.6, 7.2, 3.6];
+      const inset = (cell.text?.inset ?? [7.2, 3.6, 7.2, 3.6]).map((v) => Number(v) || 0);
       const color = paint.color;
       const body = !(cell.text?.paras ?? []).length ? { ...cell.text, paras: [{ runs: [{ t: '' }] }] } : cell.text;
       const inner = textHtml(body, { ...tc, mode: 'edit', showPrompt: false });

@@ -74,7 +74,7 @@ export function textHtml(body: TextBody | undefined, tc: TextCtx): string {
   const counters: number[] = [];
   let out = '';
   paras.forEach((p, i) => {
-    const level = p.lvl ?? 0;
+    const level = Number(p.lvl) || 0;
     const lvl = levelStyle(tc.chain, level);
     const bullet = bulletOf(p, lvl);
     counters.length = Math.max(counters.length, level + 1);
