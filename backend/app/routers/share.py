@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/share", tags=["share"])
 DECK_GET = re.compile(r"^/api/decks/([\w-]{1,64})(/thumb)?$")
 MEDIA_GET = re.compile(r"^/api/media/([\w.-]{1,128})(/info)?$")
 GUEST_GET = {"/api/share/me"}
+NOTE_PAGE_POLICY = (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
 
 
 class Settings(BaseModel):
@@ -96,7 +97,7 @@ class ShareGate:
             onward = f"/?deck={urllib.parse.quote(hit['deck'])}&shared=1"
             body = f"<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='0;url={onward}'><title>formdeck</title><body style='font:16px system-ui;background:#111;color:#eee;padding:48px'><p><a style='color:inherit' href='{onward}'>Open the deck</a></p>".encode()
             await send({"type": "http.response.start", "status": 200, "headers": [
-                (b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(body)).encode()),
+                (b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(body)).encode()), NOTE_PAGE_POLICY,
                 (b"set-cookie", f"{share.COOKIE}={hit['token']}; Path=/; HttpOnly; SameSite=Strict{'; Secure' if scope.get('scheme') == 'https' else ''}".encode()),
                 (b"cache-control", b"no-store")]})
             await send({"type": "http.response.body", "body": body})
@@ -131,7 +132,7 @@ class ShareGate:
 
     async def _page(self, send, status: int, text: str) -> None:
         body = f"<!doctype html><meta charset=utf-8><title>formdeck</title><body style='font:16px system-ui;background:#111;color:#eee;padding:48px'><p>{text}</p>".encode()
-        await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(body)).encode()), NOTE_PAGE_POLICY]})
         await send({"type": "http.response.body", "body": body})
 
 

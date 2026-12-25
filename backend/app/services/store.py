@@ -537,6 +537,8 @@ class Store:
                 raise opsmod.OpError("the deck was deleted")
             if step_id and step_id in s.applied_set:
                 return {"rev": s.rev, "step": step_id, "dup": True}
+            if not model.step_values_ok(ops):
+                raise opsmod.OpError("the change holds characters that a deck cannot take")
             check = structural(ops)
             before = integrity(s.deck) if check else set()
             deck_key = s.deck.get("id")
@@ -736,6 +738,7 @@ class Store:
         if not isinstance(old, dict):
             raise VersionUnreadable("The file does not hold a deck.")
         cur = self.session(deck_id).deck
+        model.scrub(old)
         repaired = repair_ids(old, cur)
         ops = [{"op": "set", "path": [k], "value": copy.deepcopy(old[k])} for k in ("title", "size", "theme", "masters", "layouts", "slides", "sections", "comments", "media") if k in old and old[k] != cur.get(k)]
         was, now = (old.get("meta") or {}).get("template"), (cur.get("meta") or {}).get("template")

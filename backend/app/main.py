@@ -3,6 +3,8 @@ import json
 import logging
 import mimetypes
 import os
+import re
+import secrets
 import time
 from contextlib import asynccontextmanager
 
@@ -108,16 +110,27 @@ app.include_router(terminal.router)
 app.include_router(live.router)
 app.include_router(mcp.router)
 
+def page_policy(nonce: str, host: str) -> str:
+    live = f" ws://{host} wss://{host}" if re.fullmatch(r"(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?", host) else ""
+    return (
+        f"default-src 'self'; script-src 'self' 'nonce-{nonce}' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; "
+        f"connect-src 'self'{live} data: blob: ipc: http://ipc.localhost; worker-src 'self' blob:; frame-src 'self' blob:; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'"
+    )
+
+
 _dist = config.dist_dir()
 if _dist is not None:
     @app.get("/", include_in_schema=False)
     @app.get("/index.html", include_in_schema=False)
     def _index(request: Request) -> HTMLResponse:
-        html = (_dist / "index.html").read_text(encoding="utf-8")
+        nonce = secrets.token_urlsafe(18)
+        html = (_dist / "index.html").read_text(encoding="utf-8").replace("<script>", f'<script nonce="{nonce}">')
         ui = config.read_settings().get("ui")
         if request.client and request.client.host in ("127.0.0.1", "::1") and isinstance(ui, dict) and ui:
-            seed = json.dumps({k: v for k, v in ui.items() if isinstance(v, str)}).replace("</", "<\\/")
-            html = html.replace("<head>", f"<head><script>try{{var u={seed};for(var k in u)if(localStorage.getItem(k)===null)localStorage.setItem(k,u[k]);}}catch(e){{}}</script>", 1)
-        return HTMLResponse(html, headers={"cache-control": "no-store"})
+            seed = json.dumps({k: v for k, v in ui.items() if isinstance(v, str)}).replace("<", "\\u003c")
+            html = html.replace("<head>", f'<head><script nonce="{nonce}">try{{var u={seed};for(var k in u)if(localStorage.getItem(k)===null)localStorage.setItem(k,u[k]);}}catch(e){{}}</script>', 1)
+        return HTMLResponse(html, headers={"cache-control": "no-store", "content-security-policy": page_policy(nonce, request.headers.get("host", ""))})
 
     app.mount("/", StaticFiles(directory=str(_dist), html=True), name="frontend")
