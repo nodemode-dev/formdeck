@@ -9,6 +9,7 @@ from collections import deque
 from pathlib import Path
 
 from app.core import config
+from app.services import agent_lookup
 
 if os.name == "nt":
     from winpty import PtyProcess
@@ -141,6 +142,8 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
     if not os.path.isdir(where):
         raise FileNotFoundError(f"No folder {where}")
     sid = uuid.uuid4().hex[:12]
+    if kind == "shell":
+        env = agent_lookup.shell_env(env or base_env())
     session = Session(sid, title or f"Terminal {len(SESSIONS) + 1}", where, argv or login_shell(), env or base_env(), kind)
     session.cols, session.rows = max(MIN_COLS, cols), max(MIN_ROWS, rows)
     _spawn(session)
