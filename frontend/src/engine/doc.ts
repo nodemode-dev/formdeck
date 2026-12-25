@@ -1,8 +1,9 @@
+import { liveAnimations } from '../present/steps';
 import type { Deck, Slide, SlideElement } from './model';
 import { applyAll, touched, type Op, type Touched } from './ops';
 
 export interface DocEvent { touched: Touched; origin: 'local' | 'remote' | 'snapshot'; label?: string; by?: string }
-interface Pending { id: string; ops: Op[]; inv: Op[]; label: string; sent: number }
+interface Pending { id: string; ops: Op[]; inv: Op[]; label: string; coalesce?: string; sent: number }
 
 let stepSeq = 0;
 const pageNonce = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
@@ -47,19 +48,44 @@ export class DeckDoc {
     const refusal = DeckDoc.guard?.(ops) ?? '';
     if (refusal) { DeckDoc.refused?.(refusal); return null; }
     let inv: Op[];
+    const timed = ops.some((o) => o.path[0] === 'slides' && (o.path.includes('elements') || o.path.includes('children'))) ? this.animated() : null;
     try {
       inv = applyAll(this.deck, ops);
+      const extra = timed ? this.orphaned(timed) : [];
+      if (extra.length) { inv = [...applyAll(this.deck, extra), ...inv]; ops = [...ops, ...extra]; }
     } catch (e) {
       console.error('[doc] local step failed', e, ops);
       return null;
     }
     const id = `${pageNonce}-${++stepSeq}`;
-    this.pending.push({ id, ops, inv, label, sent: this.conn });
+    this.pending.push({ id, ops, inv, label, coalesce, sent: this.conn });
     this.canUndo = true;
     this.canRedo = false;
     this.emit({ touched: touched(ops), origin: 'local', label });
     this.send?.({ id, ops, label, coalesce });
     return id;
+  }
+
+  private animated(): Set<string> {
+    const found = new Set<string>();
+    for (const s of this.deck.slides) {
+      for (const a of s.animations ?? []) if (this.element(s.id, a.target)) found.add(a.id);
+    }
+    return found;
+  }
+
+  private orphaned(before: Set<string>): Op[] {
+    const out: Op[] = [];
+    for (const s of this.deck.slides) {
+      const dead = (s.animations ?? []).filter((a) => before.has(a.id) && !this.element(s.id, a.target));
+      if (!dead.length) continue;
+      const path = ['slides', { id: s.id }, 'animations'];
+      for (const a of dead) out.push({ op: 'del', path, id: a.id });
+      for (const a of liveAnimations(s, (x) => dead.includes(x))) {
+        if (s.animations?.find((x) => x.id === a.id)?.trigger !== a.trigger) out.push({ op: 'set', path: [...path, { id: a.id }, 'trigger'], value: a.trigger });
+      }
+    }
+    return out;
   }
 
   remote(msg: { rev: number; ops: Op[]; client?: string | null; step?: string; label?: string; origin?: string; canUndo?: boolean; canRedo?: boolean }): boolean {
@@ -156,6 +182,8 @@ export class DeckDoc {
   get hasPending(): boolean { return this.pending.length > 0; }
 
   get lastPendingId(): string | undefined { return this.pending[this.pending.length - 1]?.id; }
+
+  unsent(): { id: string; ops: Op[]; label: string; coalesce?: string }[] { return this.pending.map((p) => ({ id: p.id, ops: p.ops, label: p.label, coalesce: p.coalesce })); }
 
   slide(id: string | null | undefined): Slide | undefined {
     return id ? this.deck.slides.find((s) => s.id === id) : undefined;
