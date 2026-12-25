@@ -329,6 +329,9 @@ def read_pic(pic, ctx, tf: Transform, frame_xfrm=None) -> dict | None:
     prst = find(sp_pr, "a:prstGeom")
     if prst is not None and prst.get("prst", "rect") != "rect":
         el["mask"] = prst.get("prst")
+        adj = preset_adjustments(prst)
+        if adj:
+            el["adj"] = adj
     elif find(sp_pr, "a:custGeom") is not None:
         ctx.warn("custom picture outline kept as a rectangle")
     line = read_line(find(sp_pr, "a:ln"), ctx)

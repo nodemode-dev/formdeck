@@ -17,7 +17,7 @@ from app.routers.exports import _target, deliver
 from app.services import compiler, follow, model, package, templates
 from app.services import ops as opsmod
 from app.services.media import store as media_store
-from app.services.store import STORE, VersionUnreadable, deck_dir
+from app.services.store import STORE, VersionUnreadable, deck_dir, without_file
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -103,9 +103,10 @@ def trash_empty() -> dict:
 
 
 @router.get("/decks/{deck_id}")
-def get_deck(deck_id: str) -> dict:
+def get_deck(deck_id: str, request: Request) -> dict:
     _session_or_404(deck_id)
-    return STORE.snapshot(deck_id)
+    snap = STORE.snapshot(deck_id)
+    return {**snap, "deck": without_file(snap["deck"])} if request.scope.get("fd_share") else snap
 
 
 @router.delete("/decks/{deck_id}")
@@ -259,7 +260,9 @@ def export_bytes(deck: dict, fmt: str, font_scales: dict | None = None, embed_fo
     if fmt in ("odp", "otp"):
         from app.services.odp import odp_bytes
         from app.services.odp.common import MIMETYPE, TEMPLATE_MIMETYPE
-        data, _ = odp_bytes(deck, media_store(), template=fmt == "otp")
+        data, notes = odp_bytes(deck, media_store(), template=fmt == "otp")
+        if warnings is not None:
+            warnings.extend(notes)
         return data, f"{title}.{fmt}", MIMETYPE if fmt == "odp" else TEMPLATE_MIMETYPE
     raise HTTPException(400, f"Unknown format {fmt}; use fdec, pptx, potx or odp.")
 

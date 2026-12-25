@@ -1,3 +1,4 @@
+import hashlib
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -7,6 +8,24 @@ from .colors import read_color
 from .ooxml import NS, findall
 
 MEDIA_FIELDS = ("name", "mime", "w", "h", "bytes", "frames", "duration")
+
+
+def text_keys(slides: list, scales: dict) -> dict:
+    found: dict = {}
+
+    def walk(slide_id: str, elements) -> None:
+        for el in elements or []:
+            if not isinstance(el, dict):
+                continue
+            if el.get("id") in scales.get(slide_id, {}):
+                paras = (el.get("text") or {}).get("paras") or []
+                text = "\n".join("".join(str(r.get("t", "")) for r in p.get("runs") or []) for p in paras)
+                found.setdefault(slide_id, {})[el["id"]] = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:16]
+            walk(slide_id, el.get("children"))
+
+    for slide in slides or []:
+        walk(str(slide.get("id")), slide.get("elements"))
+    return found
 
 
 @dataclass

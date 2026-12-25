@@ -15,7 +15,7 @@ from app.core import ids
 from .colors import SLOTS, base_hex, color_child
 from .embed_fonts import import_embedded
 from .ooxml import NS, emu_pt, find, findall, int_attr, parse, slugify
-from .read_context import ReadContext, ThemeStyles
+from .read_context import ReadContext, ThemeStyles, text_keys
 from .read_elements import read_shape_tree
 from .read_layouts import assign_semantics, assign_slots, match_layout_ph
 from .read_anim import read_timing, read_tree_mapped
@@ -144,6 +144,8 @@ class _Importer:
             deck["guides"] = guides
         deck["title"] = self._title(slides)
         deck["meta"] = self._meta()
+        if self.ctx.font_scales:
+            deck["meta"]["fontScaleText"] = text_keys(slides, self.ctx.font_scales)
         if as_template:
             deck["template"] = {"id": re.sub(r"_+", "-", slugify(deck["title"])), "name": deck["title"], "source": "imported", "license": "user"}
         return deck

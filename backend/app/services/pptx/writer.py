@@ -13,6 +13,7 @@ from pptx.parts.slide import SlideLayoutPart, SlideMasterPart
 from .colors import SLOTS, solid_hex
 from .embed_fonts import embed as embed_fonts
 from .ooxml import NS, find, findall, make, parse, pt_emu, sub
+from .read_context import text_keys
 from .write_context import WriteContext
 from .write_elements import ElementWriter
 from .write_anim import insert_timing, write_mapped
@@ -78,11 +79,18 @@ def _parse_time(value) -> datetime | None:
     return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
 
 
-def _merge_scales(imported, given: dict) -> dict:
-    merged = {str(k): dict(v) for k, v in (imported or {}).items() if isinstance(v, dict)}
+def _merge_scales(deck: dict, given: dict) -> dict:
+    meta = deck.get("meta") or {}
+    merged = {str(k): dict(v) for k, v in (meta.get("fontScales") or {}).items() if isinstance(v, dict)}
+    was = meta.get("fontScaleText") or {}
+    now = text_keys(deck.get("slides"), merged)
+    for slide_id, scales in merged.items():
+        for element_id, key in (was.get(slide_id) or {}).items():
+            if now.get(slide_id, {}).get(element_id) != key:
+                scales.pop(element_id, None)
     for slide_id, scales in (given or {}).items():
         if isinstance(scales, dict):
-            merged.setdefault(str(slide_id), {}).update(scales)
+            merged[str(slide_id)] = dict(scales)
     return merged
 
 
@@ -90,7 +98,7 @@ class _Exporter:
     def __init__(self, deck: dict, media, font_scales: dict, embed_fonts: str | None = None):
         self.deck = deck
         self.embed_fonts = embed_fonts
-        self.ctx = WriteContext(media=media, font_scales=_merge_scales((deck.get("meta") or {}).get("fontScales"), font_scales))
+        self.ctx = WriteContext(media=media, font_scales=_merge_scales(deck, font_scales))
         self.ctx.theme_colors = dict((deck.get("theme") or {}).get("colors") or {})
         self.layout_parts: dict[str, SlideLayoutPart] = {}
         self.layouts_by_id: dict[str, dict] = {}

@@ -1067,6 +1067,10 @@ class OdpWriter:
 
     def build(self) -> bytes:
         deck = self.deck
+        if deck.get("sections"):
+            self.warn("Sections are not written to OpenDocument files.")
+        if any(s.get("animations") for s in deck.get("slides") or []):
+            self.warn("Animations are not written to OpenDocument files.")
         self.glue_targets = {str(e.get("conn", {}).get(k, {}).get("id")) for s in deck.get("slides") or [] for e in model.iter_elements(s.get("elements") or [])
                              if isinstance(e.get("conn"), dict) for k in ("start", "end") if isinstance(e["conn"].get(k), dict)}
         self.style_nodes: list = []

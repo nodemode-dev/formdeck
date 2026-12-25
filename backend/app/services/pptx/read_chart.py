@@ -1,5 +1,6 @@
 import re
 import urllib.parse
+from datetime import datetime, timedelta
 
 from pptx.enum.chart import XL_LEGEND_POSITION
 
@@ -94,7 +95,28 @@ def _categories(plot) -> list:
         labels = list(plot.categories)
     except Exception:
         return []
-    return [_label(v) for v in labels]
+    code = find(plot._element, "c:ser/c:cat/c:numRef/c:numCache/c:formatCode")
+    if code is None:
+        return [_label(v) for v in labels]
+    flag = xpath(plot._element, "ancestor::c:chartSpace/c:date1904")
+    epoch = datetime(1904, 1, 1) if flag and flag[0].get("val", "1") in ("1", "true") else datetime(1899, 12, 30)
+    return [_number_label(v, code.text or "", epoch) for v in labels]
+
+
+def _number_label(value, code: str, epoch: datetime) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return _label(value)
+    plain = re.sub(r'\[[^\]]*\]|\\', "", code.split(";")[0])
+    bare = re.sub(r'"[^"]*"', "", plain).lower()
+    if not re.search(r"[ymd]", bare) or re.search(r"[hs#0]", bare) or not 0 <= number < 2958466:
+        return _label(number)
+    day = epoch + timedelta(days=int(number))
+    words = {"yyyy": f"{day.year}", "yy": f"{day.year % 100:02d}", "mmmm": day.strftime("%B"), "mmm": day.strftime("%b"),
+             "mm": f"{day.month:02d}", "m": f"{day.month}", "dddd": day.strftime("%A"), "ddd": day.strftime("%a"), "dd": f"{day.day:02d}", "d": f"{day.day}"}
+    parts = re.findall(r'"[^"]*"|yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|.', plain, re.IGNORECASE)
+    return "".join(p[1:-1] if p.startswith('"') and len(p) > 1 else words.get(p.lower(), p) for p in parts)
 
 
 def _label(value) -> str:
@@ -139,6 +161,8 @@ def _read_series(ser, plot_kind: str, ctx) -> dict:
         except Exception:
             values = [None if v is None else _tidy(v) for v in _num_cache(find(ser_el, "c:val"))]
     series = {"name": name, "values": values, "color": _series_color(ser_el, plot_kind, ctx)}
+    if xpath(ser_el, "c:dPt/c:spPr/a:solidFill | c:dPt/c:spPr/a:gradFill | c:dPt/c:spPr/a:pattFill"):
+        ctx.warn("Colours set on single chart points or slices were not kept.")
     return series
 
 

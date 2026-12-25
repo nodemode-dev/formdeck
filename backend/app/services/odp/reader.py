@@ -1158,6 +1158,8 @@ class OdpReader:
             assign_slots(lay, master_frames)
         pres = self.content.find(".//" + q("office:presentation"))
         names: dict[str, str] = {}
+        if pres is not None and any(n.get(q("presentation:preset-class")) for n in pres.iter()):
+            self.warn("Animations in this file were not imported, and saving over it removes them.")
         for i, page in enumerate(pres.findall(q("draw:page")) if pres is not None else []):
             sid = f"s{i + 1}"
             names[_a(page, "draw:name") or sid] = sid
