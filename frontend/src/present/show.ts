@@ -298,6 +298,9 @@ class Show {
   private laserPost = 0;
   private full: 'dom' | 'tauri' | null = null;
   private wasFull = false;
+  private escHeld = false;
+  private screenLock: WakeLockSentinel | null = null;
+  private waking = false;
   private chan: BroadcastChannel | null = null;
   private readonly qaLabel: HTMLElement;
   private readonly qaList: HTMLElement;
@@ -401,6 +404,7 @@ class Show {
     (document.getElementById('overlay-root') ?? document.body).appendChild(this.root);
     this.root.focus({ preventScroll: true });
     this.listen();
+    void this.stayAwake();
     if ((this.audienceMode || this.opts.presenter) && !this.opts.remote) {
       this.chan = new BroadcastChannel(`formdeck-show-${this.doc.id}`);
       this.chan.onmessage = (e: MessageEvent<Msg>) => this.onMsg(e.data);
@@ -429,6 +433,30 @@ class Show {
     await this.go(first.id, 'start', false, this.pos);
     if (this.opts.rehearse && !this.rehearsal) this.toggleRehearse();
     if (this.opts.coach) this.startCoach();
+  }
+
+  private async stayAwake(): Promise<void> {
+    if (this.closed || this.waking || document.visibilityState !== 'visible' || (this.screenLock && !this.screenLock.released)) return;
+    this.waking = true;
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (this.closed) void lock?.release();
+      else this.screenLock = lock ?? null;
+    } catch {
+      this.screenLock = null;
+    }
+    this.waking = false;
+  }
+
+  private async holdEscape(): Promise<void> {
+    const keys = (navigator as Navigator & { keyboard?: { lock?: (codes: string[]) => Promise<void> } }).keyboard;
+    if (!keys?.lock) return;
+    try {
+      await keys.lock(['Escape']);
+      this.escHeld = !this.closed;
+    } catch {
+      this.escHeld = false;
+    }
   }
 
   private startCoach(): void {
@@ -499,7 +527,12 @@ class Show {
     win('keydown', (e) => this.onKey(e), true);
     win('paste', (e) => e.stopPropagation(), true);
     win('pagehide', () => { if (!this.audienceMode && !this.closed) this.post({ type: 'end' }); });
+    const awake = (): void => void this.stayAwake();
+    document.addEventListener('visibilitychange', awake);
+    this.offs.push(() => document.removeEventListener('visibilitychange', awake));
     const fs = (): void => {
+      if (!TAURI && document.fullscreenElement && !this.closed) void this.holdEscape();
+      else this.escHeld = false;
       if (this.full !== 'dom' || document.fullscreenElement || this.closed) return;
       if (this.audienceMode) this.full = null; else void this.exit();
     };
@@ -924,6 +957,7 @@ class Show {
       case 'escape':
         if (this.popOpen()) this.closePops();
         else if (this.zoomed || this.zoomPick) this.unzoom();
+        else if (this.mode !== 'pointer') this.setMode('pointer');
         else void this.exit();
         break;
       case 'grid':
@@ -1647,7 +1681,7 @@ class Show {
     setClass(this.root, 'is-pen', m === 'pen');
     setClass(this.root, 'is-eraser', m === 'eraser');
     setClass(this.root, 'is-laser', m === 'laser');
-    if (m === 'pen') this.flash('Pen on. Esc to stop drawing.');
+    if (m === 'pen') this.flash(this.full === 'dom' && !this.escHeld ? 'Pen on. Ctrl+A to stop drawing.' : 'Pen on. Esc to stop drawing.');
     this.syncTools();
   }
 
@@ -1766,7 +1800,7 @@ class Show {
     if (!this.helpEl) {
       const rows: Array<[string, string]> = [
         ['N, Enter, Space, Right, Down, Page Down', 'Next slide or animation'], ['P, Backspace, Left, Up, Page Up', 'Previous slide or animation'], ['Number then Enter', 'Go to that slide'],
-        ['B or .', 'Black screen'], ['W or ,', 'White screen'], ['S', 'Stop or restart automatic show'], ['A', 'Auto-advance on or off'], ['Esc', 'End show or leave zoom'],
+        ['B or .', 'Black screen'], ['W or ,', 'White screen'], ['S', 'Stop or restart automatic show'], ['A', 'Auto-advance on or off'], ['Esc', 'Stop drawing, leave zoom or end show'],
         ['Ctrl+P', 'Pen'], ['Ctrl+I', 'Highlighter'], ['Ctrl+E', 'Eraser'], ['E', 'Erase all ink on slide'], ['Ctrl+M', 'Show or hide ink markup'],
         ['Ctrl+L', 'Laser pointer'], ['Ctrl+H', 'Hide pointer and buttons'], ['Ctrl+A', 'Show pointer and buttons'], ['+ or =', 'Zoom in'], ['-', 'Zoom out'],
         ['G', 'See all slides'], ['Ctrl+S', 'All Slides list'], ['H', 'Go to next hidden slide'], ['Tab, Shift+Tab', 'Next or previous link'], ['Home, End', 'First or last slide'], ['F1', 'Show this help'],
@@ -2070,6 +2104,9 @@ class Show {
     this.post({ type: 'end' });
     this.closed = true;
     for (const off of this.offs.splice(0)) off();
+    void this.screenLock?.release().catch(() => undefined);
+    this.screenLock = null;
+    (navigator as Navigator & { keyboard?: { unlock?: () => void } }).keyboard?.unlock?.();
     window.clearInterval(this.tick);
     for (const t of [this.autoTimer, this.idleTimer, this.chipTimer]) window.clearTimeout(t);
     this.aa.dispose();
@@ -2100,13 +2137,24 @@ class Show {
   }
 }
 
+let joining: { show: Show; m: Record<string, unknown> } | null = null;
+
 export function followShow(o: Omit<ShowOptions, 'start' | 'presenter'>, m: Record<string, unknown>): void {
-  if (active) { active.feed(m); return; }
+  if (active) {
+    if (joining?.show === active && m.type === 'goto') joining.m = m;
+    else active.feed(m);
+    return;
+  }
   if (m.type !== 'goto') return;
   const start = Math.max(0, o.doc.deck.slides.findIndex((s) => s.id === m.slide));
   const show = new Show({ ...o, start, presenter: false, remote: true }, true);
   active = show;
-  void show.start().then(() => show.feed(m));
+  const wait = { show, m };
+  joining = wait;
+  void show.start().finally(() => {
+    if (joining === wait) joining = null;
+    show.feed(wait.m);
+  });
 }
 
 export function startShow(o: ShowOptions): void {
