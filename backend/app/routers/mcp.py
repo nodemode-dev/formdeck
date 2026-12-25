@@ -1182,6 +1182,21 @@ def _unknown_keys(keys, extra: frozenset = frozenset()) -> None:
                         f"the keys are {', '.join(sorted(ELEMENT_KEYS))} (docs/FORMAT.md, Elements).")
 
 
+def _dead_animations(slide: dict, gone: set[str]) -> list:
+    path = ["slides", {"id": slide["id"]}, "animations"]
+    ops: list = []
+    click = False
+    for an in slide.get("animations") or []:
+        if an.get("target") in gone:
+            ops.append({"op": "del", "path": path, "id": an["id"]})
+            click = click or an.get("trigger") == "onClick"
+            continue
+        if click and an.get("trigger") != "onClick":
+            ops.append({"op": "set", "path": path + [{"id": an["id"]}, "trigger"], "value": "onClick"})
+        click = False
+    return ops
+
+
 async def t_edit_elements(a: Agent, args: dict) -> dict:
     deck = _deck(args.get("deck"))
     idx = _index(deck, args.get("slide"))
@@ -1196,6 +1211,7 @@ async def t_edit_elements(a: Agent, args: dict) -> dict:
     order = [e["id"] for e in s.get("elements", [])]
     W, H = deck["size"]["w"], deck["size"]["h"]
     it = None
+    gone: set[str] = set()
     for ch in changes:
         if not isinstance(ch, dict):
             raise ToolError("Each change is an object with op.")
@@ -1264,6 +1280,7 @@ async def t_edit_elements(a: Agent, args: dict) -> dict:
             done.append(f"updated {eid} ({', '.join(sets)})")
         elif op == "delete":
             ops.append({"op": "del", "path": path[:-1], "id": eid})
+            gone |= {str(e.get("id")) for e in model.iter_elements([el])}
             if eid in order:
                 order.remove(eid)
             done.append(f"deleted {eid}")
@@ -1280,6 +1297,7 @@ async def t_edit_elements(a: Agent, args: dict) -> dict:
             done.append(f"{eid} to {to}")
         else:
             raise ToolError(f"Unknown op {op}: add, update, delete or z.")
+    ops += _dead_animations(s, gone)
     ops += _dirty(deck, [idx])
     await _apply(a, deck["id"], ops, f"edit slide {idx + 1}")
     return _ok(f"Slide {idx + 1}: " + "; ".join(done) + ".")
@@ -1899,7 +1917,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         clean = bool(args.get("clean")) and fmt in package.FORMATS
         data, name, _ = await asyncio.to_thread(export_bytes, package.clean_copy(deck) if clean else deck, fmt, None, embed, notes)
         p, served = await _export_write(_export_plan(deck, args), name, data, args.get("overwrite") is True)
-        extra = [n for n in notes if "font" in n]
+        extra = [n for n in notes if "font" in n or "omment" in n]
         return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), _written(p, data, served))
     if fmt in ("pdf", "png", "jpeg", "jpg"):
         if not bridge.window_connected():
