@@ -155,6 +155,8 @@ export class DeckDoc {
 
   get hasPending(): boolean { return this.pending.length > 0; }
 
+  get lastPendingId(): string | undefined { return this.pending[this.pending.length - 1]?.id; }
+
   slide(id: string | null | undefined): Slide | undefined {
     return id ? this.deck.slides.find((s) => s.id === id) : undefined;
   }

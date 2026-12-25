@@ -132,8 +132,22 @@ export class LiveClient {
 
   doc(deckId: string): DeckDoc | undefined { return this.docs.get(deckId); }
 
-  undo(deckId: string, scope: 'step' | 'turn' = 'step'): void { this.raw({ t: 'undo', deck: deckId, scope }); }
-  redo(deckId: string): void { this.raw({ t: 'redo', deck: deckId }); }
+  private get isOpen(): boolean { return this.ws?.readyState === WebSocket.OPEN; }
+
+  undo(deckId: string, scope: 'step' | 'turn' = 'step'): void {
+    if (this.isOpen) { this.raw({ t: 'undo', deck: deckId, scope }); return; }
+    const doc = this.docs.get(deckId);
+    const last = scope === 'step' ? doc?.lastPendingId : undefined;
+    if (doc && last && this.queue.some((text) => this.queuedStep(text)?.id === last)) {
+      this.dropQueued(deckId, new Set([last]));
+      doc.dropPending(last);
+    } else this.onNotice?.('Undo works again when the connection is back.', 'info');
+  }
+
+  redo(deckId: string): void {
+    if (this.isOpen) this.raw({ t: 'redo', deck: deckId });
+    else this.onNotice?.('Redo works again when the connection is back.', 'info');
+  }
   presence(deckId: string, slide: string | null, sel: string[]): void {
     if (this.held) return;
     if (this.connected) this.lastPresence = performance.now();
