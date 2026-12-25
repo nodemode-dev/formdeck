@@ -9,6 +9,7 @@ import { api, type TemplateSummary } from '../io/api';
 import { BUNDLED_FONTS, ensureFonts, fontsOfDeck } from '../render/fonts';
 import { setMarqueeRule } from '../editor/stage';
 import { SlideView } from '../render/slide';
+import { fitScaleOf } from '../render/text';
 import { VERSION } from '../version';
 import { LANGUAGES, setLanguage, storedLanguage } from '../i18n';
 import { brandMark } from './brand';
@@ -189,6 +190,31 @@ async function deliver(t: SaveTarget, url: string): Promise<string> {
 
 type SaveReply = Awaited<ReturnType<typeof api.save>>;
 
+async function measuredScales(deck: Deck): Promise<Record<string, Record<string, number>> | undefined> {
+  try {
+    const { withSlide } = await import('../render/raster');
+    const out: Record<string, Record<string, number>> = {};
+    for (const s of deck.slides) {
+      out[s.id] = await withSlide(deck, s.id, (view) => {
+        const scales: Record<string, number> = {};
+        const walk = (list: SlideElement[]): void => {
+          for (const e of list) {
+            if (e.type === 'group') { walk(e.children); continue; }
+            const k = fitScaleOf(view.el, e.id);
+            if (k < 1) scales[e.id] = k;
+          }
+        };
+        walk(s.elements);
+        return scales;
+      });
+    }
+    return out;
+  } catch (e) {
+    console.error('[save] could not measure shrunk text', e);
+    return undefined;
+  }
+}
+
 async function writeDeck(deckId: string, body: Parameters<typeof api.save>[1] = {}): Promise<SaveReply | 'saveAs' | null> {
   try {
     const r = await api.save(deckId, body);
@@ -213,7 +239,7 @@ export async function saveAsFile(ed: Editor): Promise<void> {
   try {
     if ('path' in t) {
       const format = t.path.toLowerCase().endsWith('.pptx') ? 'pptx' : 'fdec';
-      const r = await writeDeck(deck.id, { path: t.path, format });
+      const r = await writeDeck(deck.id, { path: t.path, format, fontScales: format === 'pptx' ? await measuredScales(deck) : undefined });
       if (r === 'saveAs') await saveAsFile(ed);
       else if (r) savedToast('Saved to', r.saved);
     } else if ('handle' in t) {
@@ -827,7 +853,7 @@ class SaveAsDialog extends Dialog {
         toast(`Saved a copy in your library: ${d.title}`);
       } else if (tauri) {
         this.status.busy(this.fmt === 'pptx' ? 'Writing the PowerPoint file' : 'Writing the file');
-        const r = await writeDeck(deck.id, { path, format: this.fmt });
+        const r = await writeDeck(deck.id, { path, format: this.fmt, fontScales: this.fmt === 'pptx' ? await measuredScales(deck) : undefined });
         this.status.done();
         if (r === 'saveAs') this.path.focus();
         else if (r) {
@@ -858,6 +884,7 @@ export function saveCopyDialog(ed: Editor): void {
 export async function saveDialog(ed: Editor, saveAs: boolean): Promise<void> {
   const deck = ed.doc.deck;
   const linked = (deck.meta.file as { path?: string } | undefined)?.path;
+  const toPptx = (deck.meta.file as { format?: string } | undefined)?.format === 'pptx';
   const unnamed = !deck.title.trim() || deck.title.trim() === 'Untitled deck';
   const canName = isTauri() || typeof (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker === 'function';
   if (saveAs || (!linked && unnamed && canName)) {
@@ -865,7 +892,7 @@ export async function saveDialog(ed: Editor, saveAs: boolean): Promise<void> {
     return;
   }
   try {
-    const r = await writeDeck(ed.doc.id);
+    const r = await writeDeck(ed.doc.id, { fontScales: toPptx ? await measuredScales(deck) : undefined });
     if (r === 'saveAs') await saveAsFile(ed);
     else if (!r) return;
     else if (r.saved === 'library') toast('Saved to your library');
@@ -1189,7 +1216,7 @@ class ExportDialog extends Dialog {
         else { await deliver(target, r.url); toast(`Exported ${plural(slides.length, 'slide')} as ${EXPORTS[f].label}`); }
       } else if (tauri) {
         this.status.busy(f === 'fdec' ? 'Packing the deck' : f === 'odp' ? 'Writing the OpenDocument file' : 'Writing the PowerPoint file');
-        const r = await api.export(deck.id, f, path, undefined, this.embedArg(), this.cleanArg());
+        const r = await api.export(deck.id, f, path, f === 'pptx' ? await measuredScales(deck) : undefined, this.embedArg(), this.cleanArg());
         this.status.done();
         this.close();
         savedToast('Exported to', r.path);
