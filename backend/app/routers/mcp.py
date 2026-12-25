@@ -1949,11 +1949,15 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
 
 
 async def t_open_file(a: Agent, args: dict) -> dict:
-    from app.routers.decks import file_stamp, import_bytes, save_as_template
+    from app.routers.decks import _linked_deck, file_stamp, import_bytes, save_as_template
     p = _abs(args.get("path"))
     if not p.is_file():
         raise ToolError(f"{p} is not a file.")
     stamp = file_stamp(p)
+    if not args.get("asTemplate") and (known := _linked_deck(p, stamp)):
+        deck = STORE.snapshot(known)["deck"]
+        _focus(known)
+        return _ok("\n".join([f"Opened {_head(deck)}"] + _outline(deck)), {"deck": known, "slides": len(deck["slides"])})
     data = await asyncio.to_thread(agent_paths.read_bytes, p)
     try:
         deck = await asyncio.to_thread(import_bytes, data, p.name, bool(args.get("asTemplate")))
