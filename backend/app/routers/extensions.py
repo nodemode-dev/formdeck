@@ -93,7 +93,10 @@ def _opener(url: str) -> bool:
         if sys.platform == "darwin":
             subprocess.Popen(["open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif os.name == "nt":
-            os.startfile(url)
+            try:
+                subprocess.Popen(["rundll32", "url.dll,FileProtocolHandler", url], creationflags=0x01000000)
+            except OSError:
+                os.startfile(url)
         else:
             subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, AttributeError):
