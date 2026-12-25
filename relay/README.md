@@ -53,4 +53,5 @@ On one computer, with the relay serving HTTPS from a test certificate authority:
 
 - One relay origin serves one formdeck per browser at a time (the relay remembers which in a cookie set by the `/h/<host>/` link); opening a second person's link in the same browser switches to theirs.
 - Responses are streamed in 512 KB pieces, and Range requests work, so videos can seek. The relay holds the pieces in memory until the guest has read them, so a very slow guest on a large video uses relay memory for that file's size.
+- A live message from formdeck, such as a whole deck, may be up to 32 MB; one from a guest up to 4 MB.
 - Everything goes through your formdeck's connection, so its upload speed limits how fast guests load pictures and media.

@@ -14,6 +14,8 @@ COOKIE = "fd_relay_host"
 SCHEME_HEADER = "x-formdeck-scheme"
 HOP = {"connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection", "te", "trailer"}
 MAX_BODY = 64 * 1024 * 1024
+TUNNEL_MAX = 32 * 1024 * 1024
+GUEST_MAX = 4 * 1024 * 1024
 WAIT = float(os.environ.get("FORMDECK_RELAY_TIMEOUT", "60"))
 
 
@@ -201,6 +203,9 @@ async def forward_ws(ws: WebSocket, rest: str) -> None:
             event = await ws.receive()
             if event["type"] == "websocket.disconnect":
                 break
+            if len(event.get("bytes") or event.get("text") or "") > GUEST_MAX:
+                await ws.close(code=1009)
+                break
             if event.get("bytes") is not None:
                 await host.send({"t": "wsm", "id": sid, "bytes": base64.b64encode(event["bytes"]).decode()})
             else:
@@ -224,4 +229,4 @@ if __name__ == "__main__":
         raise SystemExit("Set both FORMDECK_RELAY_CERT and FORMDECK_RELAY_KEY to serve HTTPS directly, or neither when a proxy in front handles HTTPS.")
     uvicorn.run(app, host=os.environ.get("FORMDECK_RELAY_HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8443" if cert else "8199")),
                 proxy_headers=True, forwarded_allow_ips=os.environ.get("FORMDECK_RELAY_PROXIES", "127.0.0.1"),
-                ssl_certfile=cert or None, ssl_keyfile=key or None, ws_max_size=4 * 1024 * 1024)
+                ssl_certfile=cert or None, ssl_keyfile=key or None, ws_max_size=TUNNEL_MAX)

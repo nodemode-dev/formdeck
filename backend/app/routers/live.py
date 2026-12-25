@@ -243,7 +243,12 @@ async def handle(client: Client, msg: dict) -> None:
     if t == "show":
         m = msg.get("m") if isinstance(msg.get("m"), dict) else {}
         kind = m.get("type")
-        if kind not in SHOW_TYPES or len(json.dumps(m)) > 200_000:
+        if kind not in SHOW_TYPES:
+            return
+        if len(json.dumps(m)) > 200_000:
+            if time.time() - getattr(client, "dropped", 0) > 10:
+                client.dropped = time.time()
+                await client.send({"t": "notice", "kind": "error", "text": "There is too much ink on this slide to send. People following do not see the newest strokes."})
             return
         if kind == "goto":
             SHOWS[deck_id] = m

@@ -569,11 +569,11 @@ class Store:
             message = {"t": "ops", "deck": deck_id, "rev": s.rev, "ops": ops, "client": client, "step": sid, "label": label, "origin": origin, "canUndo": True, "canRedo": False}
             if who:
                 message["who"] = who
+        self._schedule_save(deck_id)
         await self.broadcast(deck_id, message)
         if origin == "agent" or self.agentish(client):
             from app.services import follow
             follow.note_step(deck_id, ops, inverse, message.get("who") or self.who(client, "agent"))
-        self._schedule_save(deck_id)
         return {"rev": s.rev, "step": sid}
 
     async def undo(self, deck_id: str, client: str | None = None, scope: str = "step") -> dict | None:
@@ -612,11 +612,11 @@ class Store:
             self._log(s, hid, self.who(client, "history"), "history", label, touched_slides(s.deck, applied))
             message = {"t": "ops", "deck": deck_id, "rev": s.rev, "ops": applied, "client": client, "step": hid, "label": label, "origin": "history",
                        "canUndo": bool(s.undo), "canRedo": bool(s.redo)}
+        self._schedule_save(deck_id)
         await self.broadcast(deck_id, message)
         if self.agentish(client):
             from app.services import follow
             follow.note_step(deck_id, applied, [], self.who(client, "agent"))
-        self._schedule_save(deck_id)
         return {"rev": s.rev, "label": label, "count": len(batch)}
 
     def history(self, deck_id: str) -> dict:
