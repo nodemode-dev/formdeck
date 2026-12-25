@@ -100,6 +100,7 @@ def _pdf(title: str, author: str, meta: dict, images: list[bytes], notes: dict |
             c._code.append("EMC")
         sect, runs = pdf_tags.layout(info, ph)
         mc = 0
+        rest: list[list[str]] = []
         for run in runs:
             whole = live_page and run.items and all(it.get("words") for it in run.items)
             if run.elem is None:
@@ -157,12 +158,17 @@ def _pdf(title: str, author: str, meta: dict, images: list[bytes], notes: dict |
             div = pdf_tags.Elem("Div")
             sect.kids.append(div)
             for para in (text.split("\n") if text else ["(no notes)"]):
+                lines = simpleSplit(para, note_font, 14 * k, pw - 96 * k) or [""]
+                if rest or y < 24 * k:
+                    rest.append(lines)
+                    continue
                 p = pdf_tags.Elem("P", mcids=[mc])
                 div.kids.append(p)
                 c._code.append(f"/P <</MCID {mc}>> BDC")
                 mc += 1
-                for line in simpleSplit(para, note_font, 14 * k, pw - 96 * k) or [""]:
+                for n, line in enumerate(lines):
                     if y < 24 * k:
+                        rest.append(lines[n:])
                         break
                     c.setFont(note_font, 14 * k)
                     c.drawString(48 * k, y, line)
@@ -178,6 +184,25 @@ def _pdf(title: str, author: str, meta: dict, images: list[bytes], notes: dict |
         c.bookmarkPage(key)
         c.addOutlineEntry(str(info.get("title") or f"Slide {info.get('n') or i + 1}")[:120], key, level=0)
         c.showPage()
+        while rest:
+            more, div = pdf_tags.Elem(sect.role), pdf_tags.Elem("Div")
+            more.kids.append(div)
+            sects.append(more)
+            c.setFillColorRGB(0.15, 0.15, 0.15)
+            y, mc = ph - 48 * k, 0
+            while rest and y >= 24 * k:
+                lines = rest[0]
+                div.kids.append(pdf_tags.Elem("P", mcids=[mc]))
+                c._code.append(f"/P <</MCID {mc}>> BDC")
+                mc += 1
+                while lines and y >= 24 * k:
+                    c.setFont(note_font, 14 * k)
+                    c.drawString(48 * k, y, lines.pop(0))
+                    y -= 14 * k * 1.35
+                c._code.append("EMC")
+                if not lines:
+                    rest.pop(0)
+            c.showPage()
     c.save()
     raw = buf.getvalue()
     lang = str(meta.get("lang") or "")
