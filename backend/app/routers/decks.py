@@ -13,11 +13,11 @@ from fastapi import APIRouter, Body, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.core import config, files, ids, window_key
-from app.routers.exports import _target, deliver
+from app.routers.exports import _target, deliver, note_scales
 from app.services import compiler, follow, model, package, templates
 from app.services import ops as opsmod
 from app.services.media import store as media_store
-from app.services.store import STORE, VersionUnreadable, deck_dir, without_file
+from app.services.store import STORE, VersionUnreadable, deck_dir, guest_deck
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -106,7 +106,8 @@ def trash_empty() -> dict:
 def get_deck(deck_id: str, request: Request) -> dict:
     _session_or_404(deck_id)
     snap = STORE.snapshot(deck_id)
-    return {**snap, "deck": without_file(snap["deck"])} if request.scope.get("fd_share") else snap
+    share = request.scope.get("fd_share")
+    return {**snap, "deck": guest_deck(snap["deck"], share)} if share else snap
 
 
 @router.delete("/decks/{deck_id}")
@@ -137,6 +138,8 @@ def duplicate(deck_id: str) -> dict:
 @router.post("/decks/{deck_id}/steps")
 async def steps(deck_id: str, body: dict = Body(...)) -> dict:
     _session_or_404(deck_id)
+    if "leaving" in body:
+        return await _leaving(deck_id, body)
     named = follow.begin("steps")
     try:
         return await STORE.step(deck_id, body.get("ops") or [], body.get("label") or "Edit", body.get("origin") or "user", body.get("client"))
@@ -144,6 +147,23 @@ async def steps(deck_id: str, body: dict = Body(...)) -> dict:
         raise HTTPException(409, str(exc))
     finally:
         follow.end(named)
+
+
+async def _leaving(deck_id: str, body: dict) -> dict:
+    for step in body.get("leaving") or []:
+        try:
+            await STORE.step(deck_id, step.get("ops") or [], step.get("label") or "Edit", "user", body.get("client"), step.get("coalesce"), step.get("id"))
+        except (opsmod.OpError, KeyError, TypeError, IndexError) as exc:
+            log.warning("a last change to %s did not apply: %s", deck_id, exc)
+    s = _session_or_404(deck_id)
+    rev = s.rev
+    try:
+        STORE.save_now(deck_id)
+    except OSError as exc:
+        log.warning("could not save %s: %s", deck_id, exc)
+        return {"rev": rev, "saved": False}
+    await STORE.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": rev})
+    return {"rev": rev, "saved": True}
 
 
 @router.get("/decks/{deck_id}/agent-focus")
@@ -285,6 +305,7 @@ async def export(deck_id: str, body: dict = Body(default={})) -> dict:
     s = _session_or_404(deck_id)
     fmt = body.get("format") or "pptx"
     notes: list[str] = []
+    await note_scales(deck_id, body.get("fontScales"))
     async with s.lock:
         deck = copy.deepcopy(s.deck)
     if body.get("clean") and fmt in package.FORMATS:
@@ -339,6 +360,8 @@ async def open_path(body: dict = Body(...)) -> dict:
     if not raw or not path.is_absolute() or not path.is_file():
         raise HTTPException(400, "Give the absolute path of a file that exists.")
     stamp = file_stamp(path)
+    if not body.get("asTemplate") and (known := _linked_deck(path, stamp)):
+        return {**model.summary(STORE.snapshot(known)["deck"]), "warnings": []}
     data = await asyncio.to_thread(path.read_bytes)
     try:
         deck = await asyncio.to_thread(import_bytes, data, path.name, bool(body.get("asTemplate")))
@@ -352,6 +375,20 @@ async def open_path(body: dict = Body(...)) -> dict:
     deck.setdefault("meta", {})["file"] = {"path": str(path), "format": path.suffix.lower().lstrip("."), **stamp}
     deck = STORE.create(_stamp_import(deck))
     return {**model.summary(deck), "warnings": (deck.get("meta") or {}).get("importWarnings", [])}
+
+
+def _linked_deck(path: Path, stamp: dict) -> str | None:
+    for item in STORE.library():
+        if not stamp or item.get("file") != str(path):
+            continue
+        try:
+            link = (STORE.session(item["id"]).deck.get("meta") or {}).get("file") or {}
+        except (KeyError, OSError, ValueError):
+            continue
+        if {k: link.get(k) for k in stamp} == stamp:
+            return item["id"]
+        STORE.close_if_idle(item["id"])
+    return None
 
 
 def file_stamp(path: Path) -> dict:
@@ -368,6 +405,18 @@ def _file_has_comments(path: Path) -> bool:
             return any(n.lower().startswith("ppt/comments/") and n.lower().endswith(".xml") for n in z.namelist())
     except (OSError, zipfile.BadZipFile):
         return False
+
+
+def _comments_lost(name: str, meta: dict, linked: dict, changed: bool) -> str:
+    if changed:
+        return f"Comments added to {name} outside formdeck would be removed."
+    if linked.get("comments"):
+        return ""
+    if not meta.get("commentsRead"):
+        return f"The comments in {name} were not read by formdeck and would be removed."
+    if meta.get("commentsLost"):
+        return f"Saving drops {', '.join(str(x) for x in meta['commentsLost'])} from the comments in {name}."
+    return ""
 
 
 def _ask(ask: str, lost: list[str], path: Path, detail: str) -> JSONResponse:
@@ -394,21 +443,24 @@ async def save(deck_id: str, body: dict = Body(default={})):
     into_folder = path.is_dir()
     path, _ = _target(f"{_safe_name(s.deck.get('title', ''))}.{package.EXT if fmt in package.FORMATS else fmt}", str(path))
     renamed = _name_from_file(path) if body.get("path") and not into_folder and str(path) != str(linked.get("path") or "") else ""
+    await note_scales(deck_id, body.get("fontScales"))
     async with s.lock:
         deck = copy.deepcopy(s.deck)
     same = str(path) == linked_path
     if not chosen and not same and path.exists():
         return _ask("saveAs", ["changes"], path, f"{path.name} already exists. Use Save As and choose a name; nothing was changed.")
     pptx = fmt in ("pptx", "potx")
-    comments = [str(c.get("id")) for c in deck.get("comments") or [] if isinstance(c, dict)] if pptx else []
     if not body.get("confirm") and (same or not chosen):
         lost, why = [], []
-        if not chosen and path.is_file() and {k: linked.get(k) for k in ("mtime", "size")} != file_stamp(path):
+        changed = path.is_file() and {k: linked.get(k) for k in ("mtime", "size")} != file_stamp(path)
+        if not chosen and changed:
             lost.append("changes")
             why.append(f"{path.name} changed on disk, or was opened before formdeck kept track. What is in it now would be replaced.")
-        if pptx and (set(comments) - set(linked.get("leftOut") or []) or _file_has_comments(path)):
-            lost.append("comments")
-            why.append(f"Comments are not written to {path.name}.")
+        if pptx and _file_has_comments(path):
+            gone = _comments_lost(path.name, deck.get("meta") or {}, linked, changed)
+            if gone:
+                lost.append("comments")
+                why.append(gone)
         if lost:
             return _ask("confirm", lost, path, " ".join(why))
     if renamed and renamed != deck.get("title"):
@@ -422,7 +474,7 @@ async def save(deck_id: str, body: dict = Body(default={})):
     except OSError as exc:
         raise HTTPException(400, f"Could not write {path}: {exc.strerror or exc}")
     title = s.deck.get("title", "")
-    link = {"path": str(path), "format": fmt, **file_stamp(path), **({"leftOut": comments} if comments else {})}
+    link = {"path": str(path), "format": fmt, **file_stamp(path), **({"comments": True} if pptx else {})}
     if chosen:
         ops = [{"op": "set", "path": ["meta", "file"], "value": link}]
         if renamed:
