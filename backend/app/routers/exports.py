@@ -537,15 +537,16 @@ def gif_bytes(images: list[bytes], holds: list[int], fades: list[int] | None = N
 
 
 async def gif_from_window(deck: dict, picked: list[int] | None, width: int = 960) -> tuple[bytes, str, int]:
-    from app.services import bridge
+    from app.services import agent_paths, bridge
     slides = [deck["slides"][i] for i in picked] if picked is not None else [s for s in deck.get("slides") or [] if not s.get("hidden")]
     if not slides:
         raise ValueError("there are no slides to export")
     tmp = Path(tempfile.mkdtemp(prefix="gif-", dir=config.exports_dir()))
     try:
         scale = max(0.25, min(4.0, width / float((deck.get("size") or {}).get("w") or 960)))
-        payload = {"deck": deck["id"], "format": "png", "slides": [s["id"] for s in slides], "path": str(tmp), "scale": scale}
-        res = await bridge.window_call("export_raster", payload, deck["id"], 300)
+        payload = {"deck": deck["id"], "format": "png", "slides": [s["id"] for s in slides], "scale": scale}
+        target = {"target": tmp / ("frames.png" if len(slides) == 1 else "frames.zip"), "parent": agent_paths.identity(tmp)}
+        res = await bridge.window_call("export_raster", payload, deck["id"], 300, call=target)
         if res is None or res.get("isError"):
             raise ValueError(((res or {}).get("content") or [{}])[0].get("text") or "the formdeck window closed before rendering")
         pngs: list[bytes] = []
