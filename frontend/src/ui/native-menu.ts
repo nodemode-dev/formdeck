@@ -34,9 +34,10 @@ function typing(): boolean {
 
 type Api = typeof import('@tauri-apps/api/menu');
 type Live = { setEnabled(on: boolean): Promise<void>; setChecked?(on: boolean): Promise<void> };
+type Sent = { id: string; item: Live; enabled?: boolean; checked?: boolean };
 
 export class NativeMenus {
-  private items: Array<{ id: string; item: Live }> = [];
+  private items: Sent[] = [];
   private building = false;
   private again = false;
   private stateTimer = 0;
@@ -105,7 +106,7 @@ export class NativeMenus {
         const text = t(this.commands.label(cmd));
         if (textMode && TEXT_EDIT[spec]) return api.PredefinedMenuItem.new({ item: TEXT_EDIT[spec], text });
         const acc = accelerator(cmd.keys?.[0]);
-        const opts = { text, enabled: !anyDialogOpen() && this.commands.enabled(cmd), action: () => { if (anyDialogOpen()) return; this.commands.run(spec); this.refresh(); } };
+        const opts = { text, enabled: !anyDialogOpen() && this.commands.enabled(cmd), action: () => { for (const live of this.items) if (live.id === spec) delete live.checked; if (anyDialogOpen()) return; this.commands.run(spec); this.refresh(); } };
         let item: Live;
         if (cmd.checked) {
           const copts = { ...opts, checked: !!cmd.checked() };
@@ -172,11 +173,20 @@ export class NativeMenus {
       this.stateTimer = 0;
       if (this.signature() !== this.shape || typing() !== this.textMode) { void this.build().catch(() => undefined); return; }
       const modal = anyDialogOpen();
-      for (const { id, item } of this.items) {
+      for (const live of this.items) {
+        const { id, item } = live;
         const cmd = this.commands.get(id);
         if (!cmd) continue;
-        void item.setEnabled(!modal && this.commands.enabled(cmd)).catch(() => undefined);
-        if (cmd.checked && item.setChecked) void item.setChecked(!!cmd.checked()).catch(() => undefined);
+        const enabled = !modal && this.commands.enabled(cmd);
+        if (live.enabled !== enabled) {
+          live.enabled = enabled;
+          void item.setEnabled(enabled).catch(() => { delete live.enabled; });
+        }
+        const checked = cmd.checked ? !!cmd.checked() : undefined;
+        if (checked !== undefined && item.setChecked && live.checked !== checked) {
+          live.checked = checked;
+          void item.setChecked(checked).catch(() => { delete live.checked; });
+        }
       }
     }, 150);
   }
