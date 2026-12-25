@@ -1071,6 +1071,9 @@ class OdpWriter:
             self.warn("Sections are not written to OpenDocument files.")
         if any(s.get("animations") for s in deck.get("slides") or []):
             self.warn("Animations are not written to OpenDocument files.")
+        if any((e.get("chart") or {}).get("series") and any(isinstance(x, dict) and x.get("pointColors") for x in e["chart"]["series"])
+               for s in deck.get("slides") or [] for e in model.iter_elements(s.get("elements") or []) if e.get("type") == "chart"):
+            self.warn("Colours set on single chart points or slices are not written to OpenDocument files.")
         self.glue_targets = {str(e.get("conn", {}).get(k, {}).get("id")) for s in deck.get("slides") or [] for e in model.iter_elements(s.get("elements") or [])
                              if isinstance(e.get("conn"), dict) for k in ("start", "end") if isinstance(e["conn"].get(k), dict)}
         self.style_nodes: list = []

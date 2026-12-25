@@ -168,6 +168,7 @@ def _style_chart(pp_chart, chart: dict, kind: str, ctx) -> None:
         _set_hole(plot._element, chart.get("hole"))
     _style_axes(pp_chart, chart, kind)
     _series_colors(pp_chart, chart, kind)
+    _point_colors(pp_chart, chart, kind)
     _chart_font(pp_chart, chart)
 
 
@@ -268,6 +269,48 @@ def _apply_series_color(ser, color, line_like: bool) -> None:
         sub(ln, "a:round")
     else:
         sub(sp_pr, "a:solidFill").append(color)
+
+
+def _point_colors(pp_chart, chart: dict, kind: str) -> None:
+    series = [s for s in chart.get("series") or [] if isinstance(s, dict)]
+    plot_area = find(pp_chart._chartSpace, "c:chart/c:plotArea")
+    for ser in findall(plot_area, "*/c:ser"):
+        idx = find(ser, "c:idx")
+        position = int(idx.get("val", "0")) if idx is not None else -1
+        if not 0 <= position < len(series) or not isinstance(series[position].get("pointColors"), list):
+            continue
+        colors = series[position]["pointColors"]
+        if kind == "scatter":
+            colors = [colors[i] if i < len(colors) else None for i, pair in enumerate(series[position].get("values") or [])
+                      if isinstance(pair, (list, tuple)) and len(pair) == 2 and _number(pair[0]) is not None and _number(pair[1]) is not None]
+        after = next((c for c in ser if c.tag.rsplit("}", 1)[-1] in ("dLbls", "trendline", "errBars", "cat", "val", "xVal", "yVal", "smooth", "shape", "extLst")), None)
+        for old in findall(ser, "c:dPt"):
+            ser.remove(old)
+        line_like = kind in LINE_LIKE or (kind == "combo" and series[position].get("kind") == "line")
+        for index, value in enumerate(colors):
+            if value is None:
+                continue
+            point = _data_point(index, color_element(value), kind, line_like)
+            if after is None:
+                ser.append(point)
+            else:
+                after.addprevious(point)
+
+
+def _data_point(index: int, color, kind: str, line_like: bool):
+    point = make("c:dPt", nsmap=CHART_NSMAP)
+    sub(point, "c:idx", {"val": index}, nsmap=CHART_NSMAP)
+    if line_like:
+        marker = sub(point, "c:marker", nsmap=CHART_NSMAP)
+        sub(marker, "c:symbol", {"val": "circle"}, nsmap=CHART_NSMAP)
+        sub(sub(marker, "c:spPr", nsmap=CHART_NSMAP), "a:solidFill").append(color)
+        sub(point, "c:bubble3D", {"val": 0}, nsmap=CHART_NSMAP)
+        return point
+    if kind not in ("pie", "doughnut"):
+        sub(point, "c:invertIfNegative", {"val": 0}, nsmap=CHART_NSMAP)
+    sub(point, "c:bubble3D", {"val": 0}, nsmap=CHART_NSMAP)
+    sub(sub(point, "c:spPr", nsmap=CHART_NSMAP), "a:solidFill").append(color)
+    return point
 
 
 def _chart_font(pp_chart, chart: dict) -> None:

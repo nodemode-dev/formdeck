@@ -161,9 +161,47 @@ def _read_series(ser, plot_kind: str, ctx) -> dict:
         except Exception:
             values = [None if v is None else _tidy(v) for v in _num_cache(find(ser_el, "c:val"))]
     series = {"name": name, "values": values, "color": _series_color(ser_el, plot_kind, ctx)}
-    if xpath(ser_el, "c:dPt/c:spPr/a:solidFill | c:dPt/c:spPr/a:gradFill | c:dPt/c:spPr/a:pattFill"):
-        ctx.warn("Colours set on single chart points or slices were not kept.")
+    points = _point_colors(ser_el, plot_kind, len(values), ctx)
+    if points:
+        series["pointColors"] = points
     return series
+
+
+def _point_colors(ser_el, plot_kind: str, count: int, ctx) -> list:
+    places = {}
+    if plot_kind == "scatter":
+        xs, ys = _num_cache(find(ser_el, "c:xVal")), _num_cache(find(ser_el, "c:yVal"))
+        xs = xs or [float(i + 1) for i in range(len(ys))]
+        kept = [i for i, (x, y) in enumerate(zip(xs, ys)) if x is not None and y is not None]
+        places = {index: n for n, index in enumerate(kept)}
+    colors: list = [None] * count
+    for point in findall(ser_el, "c:dPt"):
+        idx = find(point, "c:idx")
+        try:
+            index = int(idx.get("val", ""))
+        except (AttributeError, ValueError):
+            continue
+        if plot_kind == "scatter":
+            index = places.get(index, -1)
+        if not 0 <= index < count:
+            continue
+        if plot_kind in ("line", "scatter", "radar"):
+            sources = [find(point, "c:marker/c:spPr"), find(find(point, "c:spPr"), "a:ln")]
+        else:
+            sources = [find(point, "c:spPr")]
+        element = next((f for f in (fill_element(s) for s in sources if s is not None) if f is not None), None)
+        if element is None:
+            continue
+        fill = read_fill(element, ctx) or {}
+        if fill.get("type") == "solid" and fill.get("color") is not None:
+            colors[index] = fill["color"]
+        elif fill.get("type") == "none":
+            colors[index] = "#00000000"
+        else:
+            ctx.warn("Gradient or pattern fills on single chart points were not kept.")
+    while colors and colors[-1] is None:
+        colors.pop()
+    return colors
 
 
 def _series_color(ser_el, plot_kind: str, ctx):

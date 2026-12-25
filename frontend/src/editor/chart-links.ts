@@ -24,12 +24,20 @@ export function linkedCharts(deck: Deck, only?: Set<string>): LinkedChart[] {
   return out;
 }
 
+export function keepPointColors(out: ChartSeries, prev: ChartSeries | undefined, ys: Array<unknown>, scatter: boolean): void {
+  const had = prev?.pointColors;
+  if (!had) return;
+  const kept = ys.flatMap((y, i) => (scatter && y === null ? [] : [had[i] ?? null]));
+  if (kept.some((c) => c !== null)) out.pointColors = kept;
+}
+
 export function mergeTable(chart: ChartData, t: WorkbookTable): ChartData {
   const series: ChartSeries[] = t.series.map((s, j) => {
     const prev = chart.series[j];
     const out: ChartSeries = { name: s.name, values: chart.kind === 'scatter' ? s.values.flatMap((y, i): Array<[number, number]> => (y === null ? [] : [[Number(t.categories[i]) || i + 1, y]])) : s.values };
     if (prev?.color) out.color = prev.color;
     if (prev?.kind) out.kind = prev.kind;
+    keepPointColors(out, prev, s.values, chart.kind === 'scatter');
     return out;
   });
   const link = { ...(chart.link ?? { path: t.path }), sheet: t.sheet, mtime: t.mtime };

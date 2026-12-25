@@ -16,7 +16,7 @@ import { icon } from './icons';
 import { toast } from './toast';
 import { findMentions, myName, people } from '../editor/mentions';
 import { editorTheme } from '../editor/master-view';
-import { mergeTable } from '../editor/chart-links';
+import { keepPointColors, mergeTable } from '../editor/chart-links';
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const clampN = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -546,6 +546,7 @@ ${axisBlock('x', 'Category axis (X)')}${axisBlock('y', 'Value axis (Y)')}
     const r = this.lastCell[0] > 0 && this.lastCell[0] <= this.cats.length ? this.lastCell[0] : this.cats.length;
     this.cats.splice(r - 1, 1);
     this.vals.splice(r - 1, 1);
+    for (const s of this.base.series) s.pointColors?.splice(r - 1, 1);
     this.lastCell = [Math.min(r, this.cats.length), this.lastCell[1]];
   }
 
@@ -663,6 +664,7 @@ ${axisBlock('x', 'Category axis (X)')}${axisBlock('y', 'Value axis (Y)')}
         : { name: name.trim() || `Series ${j + 1}`, values: ys };
       if (prev?.color) out.color = prev.color;
       if (prev?.kind) out.kind = prev.kind;
+      keepPointColors(out, prev, ys, sc);
       return out;
     });
     const c: ChartData = { ...clone(this.base), kind: this.kind, categories: this.cats.map((t) => t.trim()), series };
