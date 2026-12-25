@@ -65,6 +65,7 @@ NOT_TEXT = {
     # 0.51.0: product names (Grok Build, Ollama, Termux), the window's resize edge names passed to
     # Tauri, and a console line for developers.
     "Grok Build", "Ollama", "Termux", "North", "South", "East", "West", "formdeck could not build the macOS menu bar",
+    "[save] could not measure shrunk text", "[export] could not send measured text sizes",
     # 0.49.0: tooltips that carry a literal shortcut or Esc suffix; the runtime strips the suffix and
     # translates the keyed text (parts 48, 51, 52, 59), as it does for every shortcut tooltip.
     "Follow agent: go to the slide the agent is working on as it moves (Alt+Shift+F)",
