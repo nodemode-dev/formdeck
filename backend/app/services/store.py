@@ -254,6 +254,22 @@ def integrity_reason(deck_id_changed: bool, new: set) -> str:
     return f"the step would duplicate the {kind[4:]} id {i}"
 
 
+def without_file(deck: dict) -> dict:
+    return {**deck, "meta": {k: v for k, v in (deck.get("meta") or {}).items() if k != "file"}}
+
+
+def guest_ops(ops: list) -> list:
+    out = []
+    for op in ops:
+        path = op.get("path") or []
+        if path[:2] == ["meta", "file"]:
+            continue
+        if path == ["meta"] and isinstance(op.get("value"), dict):
+            op = {**op, "value": {k: v for k, v in op["value"].items() if k != "file"}}
+        out.append(op)
+    return out
+
+
 def deck_dir(deck_id: str) -> Path:
     if not deck_id.startswith("d_") or "/" in deck_id or ".." in deck_id:
         raise KeyError(deck_id)
@@ -490,7 +506,7 @@ class Store:
         for c in list(self.clients.values()):
             if deck_id in c.decks and c.id != skip:
                 try:
-                    await c.send(message)
+                    await c.send({**message, "ops": guest_ops(message["ops"])} if message.get("t") == "ops" and getattr(c, "share", None) else message)
                 except Exception:
                     dead.append(c.id)
         for cid in dead:

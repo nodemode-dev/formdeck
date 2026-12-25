@@ -65,16 +65,22 @@ async def tunnel(ws: WebSocket) -> None:
             msg = json.loads(await ws.receive_text())
             sid, kind = msg.get("id"), msg.get("t")
             if kind == "res" and sid in host.pending:
-                host.pending.pop(sid).set_result(msg)
+                fut = host.pending.pop(sid)
+                if not fut.done():
+                    fut.set_result(msg)
             elif kind == "body" and sid in host.streams:
                 host.streams[sid].put_nowait(base64.b64decode(msg.get("body") or ""))
             elif kind == "end" and sid in host.streams:
                 host.streams.pop(sid).put_nowait(None)
             elif kind == "wsa" and sid in host.opened:
-                host.opened.pop(sid).set_result(True)
+                fut = host.opened.pop(sid)
+                if not fut.done():
+                    fut.set_result(True)
             elif kind == "wsc":
                 if sid in host.opened:
-                    host.opened.pop(sid).set_result(False)
+                    fut = host.opened.pop(sid)
+                    if not fut.done():
+                        fut.set_result(False)
                 guest = host.sockets.pop(sid, None)
                 if guest:
                     asyncio.create_task(guest.close(code=int(msg.get("code") or 1000)))
@@ -179,6 +185,11 @@ async def forward_ws(ws: WebSocket, rest: str) -> None:
         ok = False
     if not ok:
         host.early.pop(sid, None)
+        if host.opened.pop(sid, None) is not None:
+            try:
+                await host.send({"t": "wsc", "id": sid, "code": 1000})
+            except Exception:
+                pass
         await ws.close(code=4403)
         return
     await ws.accept()

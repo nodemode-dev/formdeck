@@ -9,7 +9,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.core import config, ids, window_key
 from app.services import follow
 from app.services import ops as opsmod
-from app.services.store import STORE, Client
+from app.services.store import STORE, Client, without_file
 
 router = APIRouter()
 TOOL_RESULTS: dict[str, asyncio.Future] = {}
@@ -68,8 +68,8 @@ async def live(ws: WebSocket) -> None:
             STORE.close_if_idle(deck_id)
 
 
-def snapshot_message(deck_id: str, snap: dict) -> dict:
-    return {"t": "snapshot", "deck": deck_id, "data": snap["deck"], "rev": snap["rev"], "canUndo": snap["canUndo"], "canRedo": snap["canRedo"]}
+def snapshot_message(deck_id: str, snap: dict, guest=None) -> dict:
+    return {"t": "snapshot", "deck": deck_id, "data": without_file(snap["deck"]) if guest else snap["deck"], "rev": snap["rev"], "canUndo": snap["canUndo"], "canRedo": snap["canRedo"]}
 
 
 def comment_op_ok(op, deck_id) -> bool:
@@ -194,7 +194,7 @@ async def handle(client: Client, msg: dict) -> None:
             await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": refusal} if t == "step" else {"t": "notice", "kind": "error", "text": refusal})
             if t == "step":
                 try:
-                    await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
+                    await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id), share))
                 except KeyError:
                     pass
             return
@@ -205,7 +205,7 @@ async def handle(client: Client, msg: dict) -> None:
             return
         if t == "step" and share["role"] == "comment" and not all(sign_comment(o, client.name or "Guest") for o in msg["ops"]):
             await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": "This share link can add comments only."})
-            await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
+            await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id), share))
             return
     if t == "hello":
         client.kind = msg.get("kind") or client.kind
@@ -227,8 +227,8 @@ async def handle(client: Client, msg: dict) -> None:
             await client.send({"t": "error", "deck": deck_id, "error": "There is no deck with that id."})
             return
         client.decks.add(deck_id)
-        await client.send(snapshot_message(deck_id, snap))
-        session = STORE.sessions.get(deck_id)
+        await client.send(snapshot_message(deck_id, snap, share))
+        session =STORE.sessions.get(deck_id)
         if session and session.save_error and not share:
             await client.send({"t": "saveFailed", "deck": deck_id, "rev": session.rev, "error": session.save_error})
         if deck_id in SHOWS:
@@ -286,7 +286,7 @@ async def handle(client: Client, msg: dict) -> None:
         except (opsmod.OpError, KeyError, TypeError, IndexError) as exc:
             await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": str(exc)})
             try:
-                await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
+                await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id), share))
             except KeyError:
                 pass
         finally:

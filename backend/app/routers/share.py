@@ -93,11 +93,13 @@ class ShareGate:
             if not hit:
                 await self._page(send, 404, "This share link is not valid any more. Ask for a new one.")
                 return
-            await send({"type": "http.response.start", "status": 303, "headers": [
-                (b"location", f"/?deck={urllib.parse.quote(hit['deck'])}&shared=1".encode()),
+            onward = f"/?deck={urllib.parse.quote(hit['deck'])}&shared=1"
+            body = f"<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='0;url={onward}'><title>formdeck</title><body style='font:16px system-ui;background:#111;color:#eee;padding:48px'><p><a style='color:inherit' href='{onward}'>Open the deck</a></p>".encode()
+            await send({"type": "http.response.start", "status": 200, "headers": [
+                (b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(body)).encode()),
                 (b"set-cookie", f"{share.COOKIE}={hit['token']}; Path=/; HttpOnly; SameSite=Strict{'; Secure' if scope.get('scheme') == 'https' else ''}".encode()),
                 (b"cache-control", b"no-store")]})
-            await send({"type": "http.response.body", "body": b""})
+            await send({"type": "http.response.body", "body": body})
             return
         info = share.lookup(_cookie(scope))
         if path.startswith("/api/") or path.startswith("/mcp"):

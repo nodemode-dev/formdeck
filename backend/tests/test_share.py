@@ -129,7 +129,7 @@ def test_a_paired_device_reads_only_its_own_deck(sharing):
     token = make_link(sharing)
     with device(sharing) as lan:
         opened = lan.get(f"/s/{token}")
-        assert opened.status_code == 303 and sharing["deck"] in opened.headers["location"]
+        assert opened.status_code == 200 and f"url=/?deck={sharing['deck']}&shared=1" in opened.text and "SameSite=Strict" in opened.headers["set-cookie"]
         cookie = {"cookie": f"fd_share={token}"}
         assert lan.get(f"/api/decks/{sharing['deck']}", headers=cookie).status_code == 200
         assert lan.get(f"/api/decks/{sharing['other']}", headers=cookie).status_code == 403
