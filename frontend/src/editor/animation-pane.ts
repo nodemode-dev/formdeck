@@ -2,6 +2,7 @@ import type { Animation as Anim, Slide, SlideElement } from '../engine/model';
 import { slidePath, type Op, type PathKey } from '../engine/ops';
 import { chain, frameOf, plainText } from '../engine/resolve';
 import { defaultPath, effectFx, effectName, effectSeconds, motionFor, pathEnds, PATH_DIR, type AnimClass, type Box, type Dir, type Motion } from '../present/effects';
+import { liveAnimations } from '../present/steps';
 import type { SlideView } from '../render/slide';
 import { el, escapeHtml, patchList, q, setChecked, setClass, setDisabled, setHidden, setHtml, setText, setTitle, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
@@ -96,9 +97,12 @@ function elementLabel(slide: Slide, id: string): string {
 }
 
 function numbering(slide: Slide): string[] {
-  let k = 0;
+  let k = 0, click = false;
   return (slide.animations ?? []).map((a) => {
-    if (a.trigger !== 'onClick') return String(k);
+    if (!findEl(slide.elements, a.target)) { if (a.trigger === 'onClick') click = true; return ''; }
+    const trigger = click ? 'onClick' : a.trigger;
+    click = false;
+    if (trigger !== 'onClick') return String(k);
     const n = Math.max(1, a.byParagraph ? textParas(findEl(slide.elements, a.target)) : 1);
     const first = k + 1;
     k += n;
@@ -110,7 +114,7 @@ function buildSteps(slide: Slide, paras: (id: string) => number, size: { w: numb
   const steps: Item[][] = [[]];
   const moved = new Map<string, Pt>();
   let base = 0, end = 0;
-  for (const a of slide.animations ?? []) {
+  for (const a of liveAnimations(slide)) {
     const fx = effectName(a.effect, a.class);
     const dur = effectSeconds(fx, a.duration) * 1000;
     const n = a.byParagraph ? paras(a.target) : 0;
@@ -121,7 +125,7 @@ function buildSteps(slide: Slide, paras: (id: string) => number, size: { w: numb
       const start = trig === 'withPrevious' ? base + delay : trig === 'afterPrevious' ? end + delay : delay;
       const unit = { id: a.target, para: n ? i : -1 };
       steps[steps.length - 1].push({ unit, kind: a.class, fx, dir: a.dir, start, dur, motion: motionFor(a, `${unit.para}|${unit.id}`, moved, size.w, size.h) });
-      base = start;
+      if (trig !== 'withPrevious') base = start - delay;
       end = Math.max(end, start + dur);
     }
   }
