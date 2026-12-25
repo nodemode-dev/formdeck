@@ -90,6 +90,7 @@ def new_deck(title: str = "Untitled deck", template: str | None = None, size: st
     deck = model.new_deck(title, tpl["size"], tpl["theme"])
     deck["masters"] = tpl["masters"]
     deck["layouts"] = tpl["layouts"]
+    deck["media"] = dict(tpl.get("media") or {})
     deck["template"] = tpl.get("template")
     deck["meta"]["template"] = (tpl.get("template") or {}).get("id", tid)
     fonts = prefs.get("defaultFonts") if isinstance(prefs.get("defaultFonts"), dict) else {}
@@ -117,5 +118,6 @@ def sample_deck(tid: str, size: dict | None = None, only: list[str] | None = Non
     deck = model.new_deck(tpl.get("title", tid), tpl["size"], tpl["theme"])
     deck["masters"], deck["layouts"], deck["template"] = tpl["masters"], tpl["layouts"], tpl.get("template")
     deck["meta"]["template"] = tid
+    deck["media"] = dict(tpl.get("media") or {})
     deck["slides"] = samples.slides_for(deck, only)
     return model.normalize(deck)

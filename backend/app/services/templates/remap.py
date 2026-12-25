@@ -66,6 +66,8 @@ def remap(deck: dict, template_deck: dict) -> dict:
     new["theme"] = tpl["theme"]
     new["masters"] = tpl["masters"]
     new["layouts"] = tpl["layouts"]
+    if tpl.get("media"):
+        new["media"] = {**tpl["media"], **(new.get("media") or {})}
     new["template"] = tpl.get("template")
     new["slides"] = []
     from app.services.templates.masters import keep_preserved

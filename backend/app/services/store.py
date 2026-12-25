@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.core import config, ids
 from app.services import model, ops as opsmod
+from app.services.media import store as media_store
 
 COALESCE_SECONDS = 1.5
 HISTORY_LIMIT = 400
@@ -415,6 +416,10 @@ class Store:
         if not path.is_file():
             raise KeyError(deck_id)
         deck = model.normalize(json.loads(path.read_text(encoding="utf-8")))
+        for mid in model.media_ids({"masters": deck["masters"], "layouts": deck["layouts"]}) - set(deck["media"]):
+            info = media_store().info(mid)
+            if info:
+                deck["media"][mid] = info
         s = Session(deck=deck)
         try:
             for x in json.loads((deck_dir(deck_id) / "steps.json").read_text(encoding="utf-8"))[-APPLIED_LIMIT:]:
@@ -569,6 +574,8 @@ class Store:
             source, target =(s.undo, s.redo) if back else (s.redo, s.undo)
             if not source:
                 return None
+            if scope == "turn" and not source[-1].turn and source[-1].origin != "agent":
+                return {"refused": "The last change is not an agent's. Use Undo first."}
             batch = [source.pop()]
             if scope == "turn" and batch[0].turn:
                 while source and source[-1].turn == batch[0].turn:
@@ -716,6 +723,11 @@ class Store:
         was, now = (old.get("meta") or {}).get("template"), (cur.get("meta") or {}).get("template")
         if was != now:
             ops.append({"op": "set", "path": ["meta", "template"], **({"value": was} if was is not None else {})})
+        for k in ("customShows", "show", "components", "namedStyles", "namedColors", "guides", "macros"):
+            if k in old and old[k] != cur.get(k):
+                ops.append({"op": "set", "path": [k], "value": copy.deepcopy(old[k])})
+            elif k not in old and k in cur:
+                ops.append({"op": "set", "path": [k]})
         return {**await self.step(deck_id, ops, f"Restore {n}", "user", client), "repaired": repaired}
 
 

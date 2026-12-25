@@ -304,6 +304,8 @@ async def handle(client: Client, msg: dict) -> None:
             return
         if done is None:
             await client.send({"t": "notice", "kind": "info", "text": f"Nothing to {t}."})
+        elif done.get("refused"):
+            await client.send({"t": "notice", "kind": "info", "text": done["refused"]})
         return
     if t == "presence":
         if deck_id not in client.decks:
