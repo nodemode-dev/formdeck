@@ -3,7 +3,7 @@ import type { Link } from '../engine/model';
 import { elPath, type Op } from '../engine/ops';
 import { plainText } from '../engine/resolve';
 import { Dialog } from './dialogs';
-import { el, setHidden, setText } from './dom';
+import { el, escapeHtml, setHidden, setText } from './dom';
 
 class LinkDialog extends Dialog {
   private ed: Editor | null = null;
@@ -46,7 +46,7 @@ class LinkDialog extends Dialog {
     const options = deck.slides.map((s, i) => {
       const title = s.elements.find((e) => e.ph && (e.ph.type === 'title' || e.ph.type === 'ctrTitle'));
       const text = title && title.type === 'shape' ? plainText(title.text).slice(0, 60) : '';
-      return `<option value="${s.id}">${i + 1}. ${text.replace(/[<&]/g, '') || 'Untitled slide'}</option>`;
+      return `<option value="${escapeHtml(String(s.id))}">${i + 1}. ${text.replace(/[<&]/g, '') || 'Untitled slide'}</option>`;
     }).join('');
     if (this.slide.dataset.sig !== options) { this.slide.innerHTML = options; this.slide.dataset.sig = options; }
     let current: Link | null = null;

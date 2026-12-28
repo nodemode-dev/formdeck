@@ -1,3 +1,4 @@
+import { onSelectedText } from './browser-menu';
 import type { Commands } from './commands';
 import { el, setHidden, setText } from './dom';
 import { PopupMenu } from './menu';
@@ -249,7 +250,7 @@ export class PanelDock {
 
   private context(e: MouseEvent): void {
     const g = this.groupOf(e.target);
-    if (!g || PanelGroup.locked()) return;
+    if (!g || PanelGroup.locked() || onSelectedText(e)) return;
     e.preventDefault();
     this.menuGroup = g;
     this.menu.setItems(MENU);

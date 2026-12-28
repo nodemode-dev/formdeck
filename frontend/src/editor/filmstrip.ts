@@ -2,7 +2,7 @@ import type { Touched } from '../engine/ops';
 import { holderOf, layoutUsage } from '../engine/holders';
 import { SlideView } from '../render/slide';
 import { icon } from '../ui/icons';
-import { el, setClass, setHidden, setStyleVar, setText, setTitle } from '../ui/dom';
+import { el, escapeHtml, setClass,setHidden, setStyleVar, setText, setTitle } from '../ui/dom';
 import { buzz, isTouchInput, Press } from '../ui/touch';
 import type { Editor } from './editor';
 import { moveSlidesOps, sectionAt } from './actions';
@@ -261,7 +261,7 @@ export class Filmstrip {
         currentSection = sec.id;
         let head = this.sections.get(sec.id);
         if (!head) {
-          head = el(`<div class="fd-strip-section" data-section="${sec.id}">${icon('chevronDown', 12)}<span class="fd-strip-section-name"></span><span class="fd-strip-section-count"></span></div>`);
+          head = el(`<div class="fd-strip-section" data-section="${escapeHtml(String(sec.id))}">${icon('chevronDown', 12)}<span class="fd-strip-section-name"></span><span class="fd-strip-section-count"></span></div>`);
           head.addEventListener('click', () => { if (this.collapsed.has(sec.id)) this.collapsed.delete(sec.id); else this.collapsed.add(sec.id); this.update(); });
           head.addEventListener('dblclick', () => this.ed.run('rename-section'));
           this.sections.set(sec.id, head);

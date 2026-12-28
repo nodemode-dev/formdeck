@@ -1,17 +1,41 @@
 #!/usr/bin/env bash
 set -e
 cd "$(dirname "$0")"
+die() { echo "[formdeck] $*" >&2; exit 1; }
+INTEL_MAC=""
+if [[ "$OSTYPE" == "darwin"* ]] && [ "$(uname -m)" = x86_64 ]; then INTEL_MAC=1; fi
+WANT="sys.version_info >= (3, 12)"
+NEED="Python 3.12 or newer is required"
+if [ -n "$INTEL_MAC" ]; then
+  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "On an Intel Mac, running from source needs macOS 14 or newer."
+  command -v cargo >/dev/null 2>&1 || die "On an Intel Mac one package is built from source. Install Rust from https://rustup.rs and OpenSSL (brew install openssl), then run this again."
+  WANT="sys.version_info[:2] in ((3, 12), (3, 14))"
+  NEED="On an Intel Mac, Python 3.12 or 3.14 is required"
+fi
 PY=""
 for c in python3.14 python3.13 python3.12 python3 python; do
-  if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then PY="$c"; break; fi
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys; raise SystemExit(0 if $WANT else 1)" 2>/dev/null; then PY="$c"; break; fi
 done
-[ -n "$PY" ] || { echo "[formdeck] Python 3.12 or newer is required" >&2; exit 1; }
+[ -n "$PY" ] || die "$NEED"
 [ -d venv ] || "$PY" -m venv venv
+[ -z "$INTEL_MAC" ] || venv/bin/python -c "import sys; raise SystemExit(0 if $WANT else 1)" || die "$NEED. Delete backend/venv and run this again."
 act=venv/bin/activate
 [ -f "$act" ] || act=venv/Scripts/activate
 # shellcheck disable=SC1090
 source "$act"
 python -m pip install --upgrade pip
+if [ -n "$INTEL_MAC" ]; then
+  TAG="$(python -c 'import sys; print("cp%d%d" % sys.version_info[:2])')"
+  case "$TAG" in
+    cp312) SUM=ca23a80e222c4c3c7cc33a91acd9e06b94ceb63608c8a67d938443fab42d82ba ;;
+    *) SUM=c8f0b1fdff5d9aaa29674bafe84f6781d8672d39eb492d1dd888e3d87fd47834 ;;
+  esac
+  WHEEL="onnxruntime-1.31.0-$TAG-$TAG-macosx_14_0_x86_64.whl"
+  mkdir -p venv/intel-wheels
+  curl -fsSL -o "venv/intel-wheels/$WHEEL" "https://storage.googleapis.com/formai-dl/deps/macos-x64/$WHEEL" || die "Could not download $WHEEL."
+  echo "$SUM  venv/intel-wheels/$WHEEL" | shasum -a 256 -c - >/dev/null || die "$WHEEL does not match its checksum."
+  export PIP_FIND_LINKS="$PWD/venv/intel-wheels"
+fi
 if [[ "$OSTYPE" == "darwin"* ]]; then
   pip install -r requirements_macos.txt
 else

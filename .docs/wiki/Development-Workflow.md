@@ -17,7 +17,7 @@ Engine: `backend/` (FastAPI, Python 3.12, venv at `backend/venv`). App: `fronten
 
 ## Commits and releases
 
-Conventional Commits with the version in the summary, `type(scope): summary (x.y.z)`, and a body. Commits are made as `nodemode-ai <mackin@nodemode.ai>`. The version bump is the last commit of every series and changes every version file at once. Pull requests merge into main with a merge commit, never squashed. This repository builds no release itself: formcompiler does ([[Releasing]]). The branch model is in `.docs/BRANCHING.md`.
+Conventional Commits with the version in the summary, `type(scope): summary (x.y.z)`, and a body. Commits of nodemode-ai's own work are made as `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased. The version bump is the last commit of every series and changes every version file at once. Pull requests merge into main with a merge commit, never squashed. This repository builds no release itself: formcompiler does ([[Releasing]]). The branch model is in `.docs/BRANCHING.md`.
 
 ## What CI checks
 

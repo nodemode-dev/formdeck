@@ -2,6 +2,7 @@ import type { DeckDoc } from '../engine/doc';
 import type { Color, Deck, Fill, Layout, LevelStyle, Line, Master, Para, PhType, Placeholder, Run, ShapeElement, Slide, SlideElement, TextBody } from '../engine/model';
 import { elPath, slidePath, type Op, type PathKey } from '../engine/ops';
 import { chain, frameOf, layoutOf, levelStyle, TITLE_KINDS, type Frame } from '../engine/resolve';
+import { liveAnimations } from '../present/steps';
 import { remapCopies } from './connectors';
 
 export const clone = <T>(v: T): T => structuredClone(v);
@@ -216,7 +217,27 @@ export function deleteElementOps(slide: Slide, ids: string[]): Op[] {
     const sib = parent.children.find((c) => !gone.has(c.id));
     if (sib) kept.set(sib.id, { x: sib.x ?? 0, y: sib.y ?? 0, w: sib.w ?? 0, h: sib.h ?? 0 });
   }
-  return [...ops, ...refitGroupOps(slide, kept, gone), ...dirtyOp(slide)];
+  return [...ops, ...refitGroupOps(slide, kept, gone), ...deadAnimationOps(slide, gone), ...dirtyOp(slide)];
+}
+
+function deadAnimationOps(slide: Slide, gone: Set<string>): Op[] {
+  const dead = new Set<string>();
+  const walk = (list: SlideElement[], inside: boolean): void => {
+    for (const e of list) {
+      const out = inside || gone.has(e.id);
+      if (out) dead.add(e.id);
+      if (e.type === 'group') walk(e.children, out);
+    }
+  };
+  walk(slide.elements, false);
+  const path: PathKey[] = [...slidePath(slide.id), 'animations'];
+  const ops: Op[] = (slide.animations ?? []).filter((a) => dead.has(a.target)).map((a) => ({ op: 'del', path, id: a.id }));
+  if (!ops.length) return ops;
+  for (const a of liveAnimations(slide, (x) => dead.has(x.target))) {
+    const was = slide.animations?.find((x) => x.id === a.id);
+    if (was && was.trigger !== a.trigger) ops.push({ op: 'set', path: [...path, { id: a.id }, 'trigger'], value: a.trigger });
+  }
+  return ops;
 }
 
 export function fillPlaceholderOps(doc: DeckDoc, slide: Slide, layoutElId: string): { ops: Op[]; id: string } | null {

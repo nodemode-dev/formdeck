@@ -11,6 +11,7 @@ import { icon } from './icons';
 import { barFloor, MENU_CARD, menuCap, moreHint } from './menu';
 import { isReloadOrBack } from './reload-guard';
 import { dismissToast, pushToast, toast } from './toast';
+import { rootZoom } from './ui-scale';
 import { signedUrl } from '../io/signed-url';
 
 export interface HomeHooks {
@@ -396,8 +397,9 @@ export class Home {
     this.menu.style.maxHeight = `${menuCap(floor)}px`;
     setHidden(this.menu, false);
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
-    this.menu.style.left = `${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px`;
-    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
+    const z = rootZoom();
+    this.menu.style.left = `${Math.round(Math.max(4, Math.min(x / z, window.innerWidth / z - w - 4)))}px`;
+    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y / z, window.innerHeight / z - h - 4)))}px`;
     moreHint(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
     const had = document.activeElement;

@@ -1,6 +1,6 @@
 [package]
 name = "formdeck"
-version = "0.52.1"
+version = "0.52.2"
 description = "formdeck desktop shell"
 authors = ["NodeAgentc, Inc."]
 license = "Apache-2.0"
@@ -29,7 +29,7 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSWindow", "NSResponder", "NSView", "NSColor"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_Threading"] }
 
 [profile.release]
 codegen-units = 1

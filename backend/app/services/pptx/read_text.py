@@ -126,10 +126,10 @@ def read_bullet(ppr, ctx):
         bullet = {"type": "auto", "scheme": auto.get("type", "arabicPeriod")}
         if auto.get("startAt") is not None:
             bullet["start"] = int_attr(auto, "startAt", 1)
-        return bullet
-    if char is None and find(ppr, "a:buBlip") is None:
+    elif char is None and find(ppr, "a:buBlip") is None:
         return None
-    bullet = {"type": "char", "char": (char.get("char") if char is not None else None) or "•"}
+    else:
+        bullet = {"type": "char", "char": (char.get("char") if char is not None else None) or "•"}
     color = ctx.color(find(ppr, "a:buClr"))
     if color is not None:
         bullet["color"] = color

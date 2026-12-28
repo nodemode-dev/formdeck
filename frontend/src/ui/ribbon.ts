@@ -4,6 +4,7 @@ import { icon } from './icons';
 import { barFloor, MENU_CARD, menuCap, moreHint, PopupMenu, type MenuItem } from './menu';
 import type { TipHost } from './key-tips';
 import { iconOf, plainLabel, type Qat } from './qat';
+import { rootZoom } from './ui-scale';
 
 export const RIBBON_KEY = 'formdeck.ribbon';
 
@@ -70,8 +71,9 @@ export class ActionMenu {
     this.panel.style.maxHeight = `${menuCap(floor)}px`;
     this.panel.hidden = false;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
-    const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
-    const top = Math.max(floor, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+    const z = rootZoom(), vw = window.innerWidth / z, vh = window.innerHeight / z;
+    const left = Math.max(4, Math.min(x / z, vw - w - 4));
+    const top = Math.max(floor, Math.min(y / z + h <= vh - 4 ? y / z : y / z - h, vh - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
     moreHint(this.panel, this.list, true);

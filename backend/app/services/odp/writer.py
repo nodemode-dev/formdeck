@@ -1067,6 +1067,15 @@ class OdpWriter:
 
     def build(self) -> bytes:
         deck = self.deck
+        animated = [(n, ", ".join(dict.fromkeys(re.sub(r"(?<!^)(?=[A-Z])", " ", str(a.get("effect") or "effect")).lower() for a in s["animations"] if isinstance(a, dict))))
+                    for n, s in enumerate(deck.get("slides") or [], 1) if s.get("animations")]
+        if animated:
+            listed = "; ".join(f"slide {n}: {names}" for n, names in animated[:6])
+            more = f"; and {len(animated) - 6} more slides" if len(animated) > 6 else ""
+            self.warn(f"Animations are not written to OpenDocument files ({listed}{more}).")
+        if any((e.get("chart") or {}).get("series") and any(isinstance(x, dict) and x.get("pointColors") for x in e["chart"]["series"])
+               for s in deck.get("slides") or [] for e in model.iter_elements(s.get("elements") or []) if e.get("type") == "chart"):
+            self.warn("Colours set on single chart points or slices are not written to OpenDocument files.")
         self.glue_targets = {str(e.get("conn", {}).get(k, {}).get("id")) for s in deck.get("slides") or [] for e in model.iter_elements(s.get("elements") or [])
                              if isinstance(e.get("conn"), dict) for k in ("start", "end") if isinstance(e["conn"].get(k), dict)}
         self.style_nodes: list = []
@@ -1160,7 +1169,8 @@ class OdpWriter:
             _el("draw:page-thumbnail", {"presentation:class": "page", "svg:x": "1.5cm", "svg:y": "2.5cm", "svg:width": "18cm", "svg:height": length(18 / 2.54 * 72 * self.size["h"] / self.size["w"])}, notes)
             _el("draw:frame", {"presentation:class": "notes", "presentation:placeholder": "true", "svg:x": "1.5cm", "svg:y": "14cm", "svg:width": "18cm", "svg:height": "13cm"}, notes)
             master_pages.append((mp, lay))
-        pres = _el("office:presentation", {})
+        pres = etree.Element(q("office:presentation"), nsmap={**NS, "formdeck": FD_NS})
+        sections = {str(x.get("start")): x for x in deck.get("sections") or [] if isinstance(x, dict)}
         page_names = self.slide_names()
         for i, s in enumerate(deck.get("slides") or []):
             lay = model.find_layout(deck, s.get("layout")) or layouts[0]
@@ -1169,6 +1179,10 @@ class OdpWriter:
             dp = self.page_style(creg, s.get("background") if isinstance(s.get("background"), dict) else None, theme, s)
             mp_name = self.layout_pages.get(str(lay.get("id"))) or next(iter(self.layout_pages.values()))
             page = _el("draw:page", {"draw:name": page_names[s.get("id")], "draw:style-name": dp, "draw:master-page-name": mp_name}, pres)
+            sec = sections.get(str(s.get("id")))
+            if sec:
+                page.set(f"{{{FD_NS}}}section", _xml_clean(str(sec.get("name") or "Section")))
+                page.set(f"{{{FD_NS}}}section-id", _xml_clean(str(sec.get("id") or "")))
             page_styles = {cls: f"{mp_name}-{cls}{'1' if cls == 'outline' else ''}" for cls in ("title", "subtitle", "outline")}
             ctx = {"layout": lay, "master": master, "theme": theme, "page_styles": page_styles, "is_master": False, "chain": True}
             self.write_elements(page, s.get("elements") or [], ctx, creg)

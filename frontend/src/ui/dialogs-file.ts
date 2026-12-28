@@ -9,12 +9,13 @@ import { api, type TemplateSummary } from '../io/api';
 import { BUNDLED_FONTS, ensureFonts, fontsOfDeck } from '../render/fonts';
 import { setMarqueeRule } from '../editor/stage';
 import { SlideView } from '../render/slide';
+import { fitScaleOf } from '../render/text';
 import { VERSION } from '../version';
 import { LANGUAGES, setLanguage, storedLanguage } from '../i18n';
 import { brandMark } from './brand';
 import { syncModelRow } from './bgr-model';
 import { comboOf, formatKeys, type Command, type Commands } from './commands';
-import { Dialog } from './dialogs';
+import { confirmAction, Dialog } from './dialogs';
 import { delayedIndicator, el, escapeHtml, patchList, q, setChecked, setClass, setDisabled, setHidden, setHtml, setText, setValue, type Disposer } from './dom';
 import { mountDeckPreview, templatePreview } from './home';
 import { icon } from './icons';
@@ -187,6 +188,52 @@ async function deliver(t: SaveTarget, url: string): Promise<string> {
   return '';
 }
 
+type SaveReply = Awaited<ReturnType<typeof api.save>>;
+
+async function measuredScales(deck: Deck): Promise<Record<string, Record<string, number>> | undefined> {
+  try {
+    const { withSlide } = await import('../render/raster');
+    const out: Record<string, Record<string, number>> = {};
+    for (const s of deck.slides) {
+      out[s.id] = await withSlide(deck, s.id, (view) => {
+        const scales: Record<string, number> = {};
+        const walk = (list: SlideElement[]): void => {
+          for (const e of list) {
+            if (e.type === 'group') { walk(e.children); continue; }
+            const k = fitScaleOf(view.el, e.id);
+            if (k < 1) scales[e.id] = k;
+          }
+        };
+        walk(s.elements);
+        return scales;
+      });
+    }
+    return out;
+  } catch (e) {
+    console.error('[save] could not measure shrunk text', e);
+    return undefined;
+  }
+}
+
+async function sendScales(deck: Deck, format: string): Promise<void> {
+  if (format !== 'pptx' && format !== 'potx') return;
+  const scales = await measuredScales(deck);
+  if (scales) await api.measured(deck.id, scales).catch((e) => console.error('[export] could not send measured text sizes', e));
+}
+
+async function writeDeck(deckId: string, body: Parameters<typeof api.save>[1] = {}): Promise<SaveReply | 'saveAs' | null> {
+  try {
+    const r = await api.save(deckId, body);
+    if (r.warnings?.length) toast(r.warnings.join(' '));
+    return r;
+  } catch (e) {
+    const ask = (e as { ask?: string }).ask;
+    if (ask === 'confirm') return (await confirmAction('Replace the file?', errText(e), 'Replace', true)) ? writeDeck(deckId, { ...body, confirm: true }) : null;
+    if (ask === 'saveAs') return (await confirmAction('Choose another file', errText(e), 'Save As')) ? 'saveAs' : null;
+    throw e;
+  }
+}
+
 export async function saveAsFile(ed: Editor): Promise<void> {
   const deck = ed.doc.deck;
   const linked = deck.meta.file as { path?: string; format?: string } | undefined;
@@ -198,12 +245,14 @@ export async function saveAsFile(ed: Editor): Promise<void> {
   try {
     if ('path' in t) {
       const format = t.path.toLowerCase().endsWith('.pptx') ? 'pptx' : 'fdec';
-      const r = await api.save(deck.id, { path: t.path, format });
-      savedToast('Saved to', r.saved);
+      const r = await writeDeck(deck.id, { path: t.path, format, fontScales: format === 'pptx' ? await measuredScales(deck) : undefined });
+      if (r === 'saveAs') await saveAsFile(ed);
+      else if (r) savedToast('Saved to', r.saved);
     } else if ('handle' in t) {
       const format = t.handle.name.toLowerCase().endsWith('.pptx') ? 'pptx' : 'fdec';
       const renamed = stemOf(t.handle.name);
       const title = renamed && renamed !== deck.title ? renamed : undefined;
+      await sendScales(deck, format);
       const name = await deliver(t, api.downloadUrl(deck.id, format, undefined, undefined, title));
       if (title) ed.apply([{ op: 'set', path: ['title'], value: title }], 'Save As');
       toast(`Saved ${name}`);
@@ -811,11 +860,15 @@ class SaveAsDialog extends Dialog {
         toast(`Saved a copy in your library: ${d.title}`);
       } else if (tauri) {
         this.status.busy(this.fmt === 'pptx' ? 'Writing the PowerPoint file' : 'Writing the file');
-        const r = await api.save(deck.id, { path, format: this.fmt });
+        const r = await writeDeck(deck.id, { path, format: this.fmt, fontScales: this.fmt === 'pptx' ? await measuredScales(deck) : undefined });
         this.status.done();
-        this.close();
-        savedToast('Saved to', r.saved);
+        if (r === 'saveAs') this.path.focus();
+        else if (r) {
+          this.close();
+          savedToast('Saved to', r.saved);
+        }
       } else {
+        await sendScales(deck, this.fmt);
         download(api.downloadUrl(deck.id, this.fmt));
         this.close();
         toast(`Downloading ${safeName(deck.title)}.${this.fmt}`);
@@ -839,6 +892,7 @@ export function saveCopyDialog(ed: Editor): void {
 export async function saveDialog(ed: Editor, saveAs: boolean): Promise<void> {
   const deck = ed.doc.deck;
   const linked = (deck.meta.file as { path?: string } | undefined)?.path;
+  const toPptx = (deck.meta.file as { format?: string } | undefined)?.format === 'pptx';
   const unnamed = !deck.title.trim() || deck.title.trim() === 'Untitled deck';
   const canName = isTauri() || typeof (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker === 'function';
   if (saveAs || (!linked && unnamed && canName)) {
@@ -846,8 +900,10 @@ export async function saveDialog(ed: Editor, saveAs: boolean): Promise<void> {
     return;
   }
   try {
-    const r = await api.save(ed.doc.id);
-    if (r.saved === 'library') toast('Saved to your library');
+    const r = await writeDeck(ed.doc.id, { fontScales: toPptx ? await measuredScales(deck) : undefined });
+    if (r === 'saveAs') await saveAsFile(ed);
+    else if (!r) return;
+    else if (r.saved === 'library') toast('Saved to your library');
     else savedToast('Saved to your library and', r.saved);
   } catch (e) {
     toast(`Could not save: ${errText(e)}`, 'error');
@@ -1168,12 +1224,13 @@ class ExportDialog extends Dialog {
         else { await deliver(target, r.url); toast(`Exported ${plural(slides.length, 'slide')} as ${EXPORTS[f].label}`); }
       } else if (tauri) {
         this.status.busy(f === 'fdec' ? 'Packing the deck' : f === 'odp' ? 'Writing the OpenDocument file' : 'Writing the PowerPoint file');
-        const r = await api.export(deck.id, f, path, undefined, this.embedArg(), this.cleanArg());
+        const r = await api.export(deck.id, f, path, f === 'pptx' || f === 'potx' ? await measuredScales(deck) : undefined, this.embedArg(), this.cleanArg());
         this.status.done();
         this.close();
         savedToast('Exported to', r.path);
         fidelityReport('export', r.path.split(/[\\/]/).pop() ?? r.path, r.warnings);
       } else {
+        await sendScales(deck, f);
         await deliver(target, api.downloadUrl(deck.id, f, this.embedArg(), this.cleanArg()));
         this.close();
         toast(`Downloading ${safeName(deck.title)}.${EXPORTS[f].ext}`);

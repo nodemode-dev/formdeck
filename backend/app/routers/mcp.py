@@ -1182,6 +1182,21 @@ def _unknown_keys(keys, extra: frozenset = frozenset()) -> None:
                         f"the keys are {', '.join(sorted(ELEMENT_KEYS))} (docs/FORMAT.md, Elements).")
 
 
+def _dead_animations(slide: dict, gone: set[str]) -> list:
+    path = ["slides", {"id": slide["id"]}, "animations"]
+    ops: list = []
+    click = False
+    for an in slide.get("animations") or []:
+        if an.get("target") in gone:
+            ops.append({"op": "del", "path": path, "id": an["id"]})
+            click = click or an.get("trigger") == "onClick"
+            continue
+        if click and an.get("trigger") != "onClick":
+            ops.append({"op": "set", "path": path + [{"id": an["id"]}, "trigger"], "value": "onClick"})
+        click = False
+    return ops
+
+
 async def t_edit_elements(a: Agent, args: dict) -> dict:
     deck = _deck(args.get("deck"))
     idx = _index(deck, args.get("slide"))
@@ -1196,6 +1211,7 @@ async def t_edit_elements(a: Agent, args: dict) -> dict:
     order = [e["id"] for e in s.get("elements", [])]
     W, H = deck["size"]["w"], deck["size"]["h"]
     it = None
+    gone: set[str] = set()
     for ch in changes:
         if not isinstance(ch, dict):
             raise ToolError("Each change is an object with op.")
@@ -1264,6 +1280,7 @@ async def t_edit_elements(a: Agent, args: dict) -> dict:
             done.append(f"updated {eid} ({', '.join(sets)})")
         elif op == "delete":
             ops.append({"op": "del", "path": path[:-1], "id": eid})
+            gone |= {str(e.get("id")) for e in model.iter_elements([el])}
             if eid in order:
                 order.remove(eid)
             done.append(f"deleted {eid}")
@@ -1280,6 +1297,7 @@ async def t_edit_elements(a: Agent, args: dict) -> dict:
             done.append(f"{eid} to {to}")
         else:
             raise ToolError(f"Unknown op {op}: add, update, delete or z.")
+    ops += _dead_animations(s, gone)
     ops += _dirty(deck, [idx])
     await _apply(a, deck["id"], ops, f"edit slide {idx + 1}")
     return _ok(f"Slide {idx + 1}: " + "; ".join(done) + ".")
@@ -1296,6 +1314,31 @@ async def t_apply_ops(a: Agent, args: dict) -> dict:
     slides_hit = [x for x in t["slides"] if x]
     return _ok(f"Applied {len(ops)} ops · rev {res['rev']}" + (f" · slides {', '.join(slides_hit[:20])}" if slides_hit else "")
                + (f" · listed media {', '.join(o['path'][1] for o in listed)}" if listed else ""), {"rev": res["rev"]})
+
+
+def _section_moves(sections: list, order: list, moving: list, final: list) -> list:
+    if not sections:
+        return []
+    starts = {x.get("start"): x.get("id") for x in sections}
+    home, cur = {}, None
+    for sid in order:
+        cur = starts.get(sid, cur)
+        home[sid] = cur
+    rest = [x for x in order if x not in moving]
+    before = min((final.index(x) for x in moving), default=0)
+    left = {home[x] for x in moving}
+    whole = None not in left and all(x in moving or home[x] not in left for x in order)
+    if whole and (before == len(rest) or rest[before] in starts):
+        return []
+    target = home[rest[before - 1]] if before > 0 else (home[rest[before]] if rest else None)
+    ops = []
+    for sec in sections:
+        first = next((x for x in final if (target if x in moving else home[x]) == sec.get("id")), None)
+        if first is None:
+            ops.append({"op": "del", "path": ["sections"], "id": sec["id"]})
+        elif first != sec.get("start"):
+            ops.append({"op": "set", "path": ["sections", {"id": sec["id"]}, "start"], "value": first})
+    return ops
 
 
 async def t_slides(a: Agent, args: dict) -> dict:
@@ -1318,32 +1361,48 @@ async def t_slides(a: Agent, args: dict) -> dict:
             if cur[i] != sid:
                 cur.insert(i, cur.pop(cur.index(sid)))
                 ops.append({"op": "move", "path": ["slides"], "id": sid, "index": i})
+        ops += _section_moves(deck.get("sections") or [], order, sel, final)
         label = f"move {len(sel)} slide{'s' if len(sel) > 1 else ''}"
     elif action == "delete":
         gone = set(sel)
         for sid in sel:
             ops.append({"op": "del", "path": ["slides"], "id": sid})
         survivors = [x for x in order if x not in gone]
-        for sec in deck.get("sections", []):
+        starts = {x.get("start") for x in deck.get("sections", []) if x.get("start") not in gone}
+        for sec in sorted(deck.get("sections", []), key=lambda x: order.index(x["start"]) if x.get("start") in order else -1, reverse=True):
             if sec.get("start") in gone:
                 after = [x for x in order[order.index(sec["start"]):] if x not in gone]
                 nxt = after[0] if after else None
-                if nxt and not any(o.get("start") == nxt for o in deck.get("sections", []) if o is not sec):
+                if nxt and nxt not in starts:
+                    starts.add(nxt)
                     ops.append({"op": "set", "path": ["sections", {"id": sec["id"]}, "start"], "value": nxt})
                 else:
                     ops.append({"op": "del", "path": ["sections"], "id": sec["id"]})
+        ops += [{"op": "del", "path": ["comments"], "id": x["id"]} for x in deck.get("comments", []) if x.get("slide") in gone]
+        ops += [{"op": "set", "path": ["customShows", {"id": x["id"]}, "slides"], "value": [y for y in x.get("slides", []) if y not in gone]}
+                for x in deck.get("customShows", []) if gone & set(x.get("slides", []))]
         label = f"delete {len(sel)} slide{'s' if len(sel) > 1 else ''}"
         if not survivors:
             label += " (deck now empty)"
     elif action == "duplicate":
         counter = model.counters(deck)
+        counter.used |= {str(a.get("id")) for s in deck["slides"] for a in s.get("animations") or []}
         cur = order[:]
         for sid in sel:
             src = deck["slides"][order.index(sid)]
             dup = copy.deepcopy(src)
             dup["id"] = counter.next("s")
+            renamed: dict = {}
             for el in model.iter_elements(dup.get("elements", [])):
-                el["id"] = counter.next("e")
+                old_id = el.get("id")
+                head, _, tail = str(old_id).partition("_")
+                el["id"] = renamed[old_id] = f"{renamed[head]}_{tail}" if tail and head in renamed else counter.next("e")
+            for el in model.iter_elements(dup.get("elements", [])):
+                for end in (el.get("conn") or {}).values():
+                    if isinstance(end, dict) and end.get("id") in renamed:
+                        end["id"] = renamed[end["id"]]
+            if dup.get("animations"):
+                dup["animations"] = [{**a, "id": counter.next("a"), "target": renamed[a.get("target")]} for a in dup["animations"] if a.get("target") in renamed]
             dup["review"] = {"status": "draft"}
             at = cur.index(sid) + 1
             ops.append({"op": "ins", "path": ["slides"], "index": at, "value": dup})
@@ -1858,7 +1917,7 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
         clean = bool(args.get("clean")) and fmt in package.FORMATS
         data, name, _ = await asyncio.to_thread(export_bytes, package.clean_copy(deck) if clean else deck, fmt, None, embed, notes)
         p, served = await _export_write(_export_plan(deck, args), name, data, args.get("overwrite") is True)
-        extra = [n for n in notes if "font" in n]
+        extra = [n for n in notes if "font" in n or "omment" in n]
         return _ok(f"Wrote {p} ({len(data) // 1024:,} KB, {len(deck['slides'])} slides)." + ("".join(f"\n{n}" for n in extra)), _written(p, data, served))
     if fmt in ("pdf", "png", "jpeg", "jpg"):
         if not bridge.window_connected():
@@ -1890,10 +1949,15 @@ async def t_export_deck(a: Agent, args: dict) -> dict:
 
 
 async def t_open_file(a: Agent, args: dict) -> dict:
-    from app.routers.decks import import_bytes, save_as_template
+    from app.routers.decks import _linked_deck, file_stamp, import_bytes, save_as_template
     p = _abs(args.get("path"))
     if not p.is_file():
         raise ToolError(f"{p} is not a file.")
+    stamp = file_stamp(p)
+    if not args.get("asTemplate") and (known := _linked_deck(p, stamp)):
+        deck = STORE.snapshot(known)["deck"]
+        _focus(known)
+        return _ok("\n".join([f"Opened {_head(deck)}"] + _outline(deck)), {"deck": known, "slides": len(deck["slides"])})
     data = await asyncio.to_thread(agent_paths.read_bytes, p)
     try:
         deck = await asyncio.to_thread(import_bytes, data, p.name, bool(args.get("asTemplate")))
@@ -1902,7 +1966,7 @@ async def t_open_file(a: Agent, args: dict) -> dict:
     if args.get("asTemplate"):
         info = save_as_template(deck, p.stem)
         return _ok(f"Saved template {info['template']} ({info['layouts']} layouts: {', '.join(info['semantics'])}). Use it with build_deck {{template: \"{info['template']}\"}}.", info)
-    deck.setdefault("meta", {})["file"] = {"path": str(p), "format": p.suffix.lower().lstrip(".")}
+    deck.setdefault("meta", {})["file"] = {"path": str(p), "format": p.suffix.lower().lstrip("."), **stamp}
     deck = STORE.create(deck)
     _focus(deck["id"])
     warns = (deck.get("meta") or {}).get("importWarnings") or []
@@ -2392,6 +2456,8 @@ async def mcp(request: Request) -> Response:
     req_id, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
     if req_id is None:
         return Response(status_code=202)
+    if not isinstance(params, dict):
+        return Response(content=json.dumps(_err(req_id, -32602, "params must be an object")), media_type="application/json")
     meta = params.get("_meta") or {}
     version = meta.get("io.modelcontextprotocol/protocolVersion") or request.headers.get("mcp-protocol-version") or "2025-11-25"
     modern = version == "2026-07-28"
@@ -2425,7 +2491,7 @@ async def mcp(request: Request) -> Response:
     elif method == "resources/templates/list":
         out = _res(req_id, {"resourceTemplates": [], **(LIST_CACHE if modern else {})}, modern)
     elif method == "resources/read":
-        uri = params.get("uri")
+        uri = str(params.get("uri") or "")
         uri = uri.replace("formsld://", "formdeck://", 1)
         if uri == "formdeck://guide":
             out = _res(req_id, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": GUIDE}]}, modern)

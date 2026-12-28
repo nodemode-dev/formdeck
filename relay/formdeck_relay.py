@@ -14,6 +14,10 @@ COOKIE = "fd_relay_host"
 SCHEME_HEADER = "x-formdeck-scheme"
 HOP = {"connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection", "te", "trailer"}
 MAX_BODY = 64 * 1024 * 1024
+TUNNEL_MAX = 32 * 1024 * 1024
+GUEST_MAX = 4 * 1024 * 1024
+QUEUE_LIMIT = 10000
+QUEUE_BYTES = 64 * 1024 * 1024
 WAIT = float(os.environ.get("FORMDECK_RELAY_TIMEOUT", "60"))
 
 
@@ -25,7 +29,7 @@ class Host:
     def __init__(self, ws: WebSocket, token: str):
         self.ws, self.token = ws, token
         self.pending: dict[int, asyncio.Future] = {}
-        self.sockets: dict[int, WebSocket] = {}
+        self.sockets: dict[int, "Outbox"] = {}
         self.opened: dict[int, asyncio.Future] = {}
         self.early: dict[int, list[dict]] = {}
         self.streams: dict[int, asyncio.Queue] = {}
@@ -42,7 +46,7 @@ ids = itertools.count(1)
 
 
 def page(status: int, text: str) -> HTMLResponse:
-    return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>formdeck</title><body style='font:16px system-ui;background:#111;color:#eee;padding:48px'><p>{text}</p>", status_code=status)
+    return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>formdeck</title><body style='font:16px system-ui;background:#111;color:#eee;padding:48px'><p>{text}</p>", status_code=status, headers={"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"})
 
 
 @app.websocket("/tunnel")
@@ -65,21 +69,27 @@ async def tunnel(ws: WebSocket) -> None:
             msg = json.loads(await ws.receive_text())
             sid, kind = msg.get("id"), msg.get("t")
             if kind == "res" and sid in host.pending:
-                host.pending.pop(sid).set_result(msg)
+                fut = host.pending.pop(sid)
+                if not fut.done():
+                    fut.set_result(msg)
             elif kind == "body" and sid in host.streams:
                 host.streams[sid].put_nowait(base64.b64decode(msg.get("body") or ""))
             elif kind == "end" and sid in host.streams:
                 host.streams.pop(sid).put_nowait(None)
             elif kind == "wsa" and sid in host.opened:
-                host.opened.pop(sid).set_result(True)
+                fut = host.opened.pop(sid)
+                if not fut.done():
+                    fut.set_result(True)
             elif kind == "wsc":
                 if sid in host.opened:
-                    host.opened.pop(sid).set_result(False)
+                    fut = host.opened.pop(sid)
+                    if not fut.done():
+                        fut.set_result(False)
                 guest = host.sockets.pop(sid, None)
                 if guest:
-                    asyncio.create_task(guest.close(code=int(msg.get("code") or 1000)))
+                    guest.put({"close": int(msg.get("code") or 1000)})
             elif kind == "wsm" and sid in host.sockets:
-                await deliver(host.sockets[sid], msg)
+                host.sockets[sid].put(msg)
             elif kind == "wsm" and sid in host.early:
                 host.early[sid].append(msg)
     except (WebSocketDisconnect, RuntimeError, ValueError):
@@ -91,20 +101,57 @@ async def tunnel(ws: WebSocket) -> None:
             if not f.done():
                 f.cancel()
         for guest in host.sockets.values():
-            asyncio.create_task(guest.close(code=1001))
+            guest.close(1001)
         for q in host.streams.values():
             q.put_nowait(None)
         host.streams.clear()
 
 
-async def deliver(guest: WebSocket, msg: dict) -> None:
-    try:
-        if "bytes" in msg:
-            await guest.send_bytes(base64.b64decode(msg["bytes"]))
-        else:
-            await guest.send_text(str(msg.get("text", "")))
-    except (RuntimeError, WebSocketDisconnect):
-        pass
+class Outbox:
+    def __init__(self, guest: WebSocket):
+        self.guest = guest
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self.waiting = 0
+        self.gone = False
+        self.closing: asyncio.Task | None = None
+        self.writer = asyncio.create_task(self._write())
+
+    async def _write(self) -> None:
+        try:
+            while True:
+                msg = await self.queue.get()
+                if "close" in msg:
+                    await self.guest.close(code=msg["close"])
+                    return
+                if "bytes" in msg:
+                    await self.guest.send_bytes(base64.b64decode(msg["bytes"]))
+                else:
+                    await self.guest.send_text(str(msg.get("text", "")))
+                self.waiting -= size_of(msg)
+        except (RuntimeError, WebSocketDisconnect, OSError):
+            self.gone = True
+
+    def put(self, msg: dict) -> None:
+        if self.gone:
+            return
+        if self.queue.qsize() >= QUEUE_LIMIT or self.waiting and self.waiting + size_of(msg) > QUEUE_BYTES:
+            self.close(1013)
+            return
+        self.waiting += size_of(msg)
+        self.queue.put_nowait(msg)
+
+    def close(self, code: int) -> None:
+        if self.closing is None:
+            self.stop()
+            self.closing = asyncio.create_task(self.guest.close(code=code))
+
+    def stop(self) -> None:
+        self.gone = True
+        self.writer.cancel()
+
+
+def size_of(msg: dict) -> int:
+    return len(msg.get("bytes") or msg.get("text") or "")
 
 
 def headers_of(items, scheme: str) -> list[list[str]]:
@@ -179,16 +226,25 @@ async def forward_ws(ws: WebSocket, rest: str) -> None:
         ok = False
     if not ok:
         host.early.pop(sid, None)
+        if host.opened.pop(sid, None) is not None:
+            try:
+                await host.send({"t": "wsc", "id": sid, "code": 1000})
+            except Exception:
+                pass
         await ws.close(code=4403)
         return
     await ws.accept()
+    outbox = Outbox(ws)
     for msg in host.early.pop(sid, []):
-        await deliver(ws, msg)
-    host.sockets[sid] = ws
+        outbox.put(msg)
+    host.sockets[sid] = outbox
     try:
         while True:
             event = await ws.receive()
             if event["type"] == "websocket.disconnect":
+                break
+            if len(event.get("bytes") or event.get("text") or "") > GUEST_MAX:
+                await ws.close(code=1009)
                 break
             if event.get("bytes") is not None:
                 await host.send({"t": "wsm", "id": sid, "bytes": base64.b64encode(event["bytes"]).decode()})
@@ -197,6 +253,7 @@ async def forward_ws(ws: WebSocket, rest: str) -> None:
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
+        outbox.stop()
         if host.sockets.pop(sid, None) is not None:
             try:
                 await host.send({"t": "wsc", "id": sid, "code": 1000})
@@ -213,4 +270,4 @@ if __name__ == "__main__":
         raise SystemExit("Set both FORMDECK_RELAY_CERT and FORMDECK_RELAY_KEY to serve HTTPS directly, or neither when a proxy in front handles HTTPS.")
     uvicorn.run(app, host=os.environ.get("FORMDECK_RELAY_HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8443" if cert else "8199")),
                 proxy_headers=True, forwarded_allow_ips=os.environ.get("FORMDECK_RELAY_PROXIES", "127.0.0.1"),
-                ssl_certfile=cert or None, ssl_keyfile=key or None, ws_max_size=4 * 1024 * 1024)
+                ssl_certfile=cert or None, ssl_keyfile=key or None, ws_max_size=TUNNEL_MAX)

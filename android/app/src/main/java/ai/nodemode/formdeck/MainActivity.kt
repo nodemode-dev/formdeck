@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.util.Base64
 import android.view.InputDevice
 import android.view.View
@@ -39,6 +40,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
     private companion object {
         const val DATA_MAX = 256 * 1024 * 1024
+        const val STAGED = "staged"
     }
 
     private lateinit var root: FrameLayout
@@ -51,6 +53,8 @@ class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var choosing: ValueCallback<Array<Uri>>? = null
     private var saving: Pair<String, File>? = null
+    private var staged: String? = null
+    private var failed = false
     private var form = ""
     private var platform: ScriptHandler? = null
     private var asking: String? = null
@@ -81,8 +85,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val saver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val (token, file) = saving ?: return@registerForActivityResult
+        val (token, file) = saving ?: staged?.let { "" to File(it) } ?: return@registerForActivityResult
+        val restored = saving == null
         saving = null
+        staged = null
         val uri = result.data?.data
         if (result.resultCode != RESULT_OK || uri == null) {
             file.delete()
@@ -93,8 +99,10 @@ class MainActivity : AppCompatActivity() {
             val ok = Files.copyOut(this, file, uri)
             file.delete()
             val label = if (ok) Files.displayName(this, uri) ?: file.name else ""
+            if (!ok) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
             runOnUiThread {
                 if (!ok) Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show()
+                else if (restored) Toast.makeText(this, getString(R.string.saved, label), Toast.LENGTH_LONG).show()
                 done(token, label)
             }
         }
@@ -115,16 +123,30 @@ class MainActivity : AppCompatActivity() {
                 if (view != null && view.canGoBack()) view.goBack() else moveTaskToBack(true)
             }
         })
-        take(intent)
+        staged = savedInstanceState?.getString(STAGED)
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) take(intent)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             say(getString(R.string.webview_old))
             return
         }
+        start()
+    }
+
+    private fun start() {
         (application as FormdeckApp).engine.whenReady { result ->
-            result.onSuccess { open(it) }.onFailure {
+            result.onSuccess {
+                root.removeAllViews()
+                open(it)
+            }.onFailure {
+                failed = true
                 say(if (it is SecretKeyError) it.message.orEmpty() else getString(R.string.engine_failed, it.message ?: it.javaClass.simpleName))
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STAGED, saving?.second?.path ?: staged)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -141,6 +163,10 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(devices, null)
         reform()
+        if (failed) {
+            failed = false
+            start()
+        }
     }
 
     override fun onStop() {

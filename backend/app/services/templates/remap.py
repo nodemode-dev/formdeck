@@ -1,4 +1,5 @@
 import copy
+import json
 
 from app.core import ids
 from app.services import model
@@ -13,6 +14,46 @@ def _reid(holders: list, used: set) -> None:
             used.add(el["id"])
 
 
+def _sig(elements) -> str:
+    def bare(value):
+        if isinstance(value, dict):
+            return {k: bare(v) for k, v in value.items() if k not in ("id", "conn")}
+        if isinstance(value, list):
+            return [bare(v) for v in value]
+        if isinstance(value, float):
+            return round(value, 1)
+        return value
+
+    return json.dumps(bare(elements or []), sort_keys=True, default=str)
+
+
+def _untouched(old: dict, slide: dict, spec: dict, n: int) -> bool:
+    try:
+        work = copy.deepcopy(old)
+        built = compile_slide(Ctx(work), copy.deepcopy(spec), n, len(old["slides"]))
+        holder = {**work, "slides": [built]}
+        model.normalize(holder)
+        return _sig(holder["slides"][0].get("elements")) == _sig(slide.get("elements"))
+    except Exception:
+        return False
+
+
+def _moved_animations(slide: dict, fresh: dict) -> list | None:
+    def key(e: dict):
+        ph = e.get("ph") or {}
+        return e.get("slot") or ((ph.get("type"), ph.get("idx") or 0) if ph else None)
+
+    by_key: dict = {}
+    for e in fresh.get("elements", []):
+        if key(e) is not None:
+            by_key.setdefault(key(e), e["id"])
+    moved = {e["id"]: by_key[key(e)] for e in slide.get("elements", []) if key(e) in by_key}
+    animations = slide.get("animations") or []
+    if any(a.get("target") not in moved for a in animations):
+        return None
+    return [{**a, "target": moved[a["target"]]} for a in animations]
+
+
 def remap(deck: dict, template_deck: dict) -> dict:
     old = deck
     new = copy.deepcopy(deck)
@@ -25,6 +66,8 @@ def remap(deck: dict, template_deck: dict) -> dict:
     new["theme"] = tpl["theme"]
     new["masters"] = tpl["masters"]
     new["layouts"] = tpl["layouts"]
+    if tpl.get("media"):
+        new["media"] = {**tpl["media"], **(new.get("media") or {})}
     new["template"] = tpl.get("template")
     new["slides"] = []
     from app.services.templates.masters import keep_preserved
@@ -41,13 +84,19 @@ def remap(deck: dict, template_deck: dict) -> dict:
         semantic = old_layout.get("semantic") or "content"
         spec = s.get("spec")
         if spec and not spec.get("dirty"):
-            fresh = compile_slide(ctx, {**spec, "layout": spec.get("layout") or semantic, "notes": s.get("notes", "")}, n, len(old["slides"]))
-            fresh["id"] = s["id"]
-            for key in ("notes", "review", "transition", "hidden", "background"):
-                if key in s:
-                    fresh[key] = copy.deepcopy(s[key])
-            new["slides"].append(fresh)
-            continue
+            full = {**spec, "layout": spec.get("layout") or semantic, "notes": s.get("notes", "")}
+            if _untouched(old, s, full, n):
+                fresh = compile_slide(ctx, full, n, len(old["slides"]))
+                animations = _moved_animations(s, fresh)
+                if animations is not None:
+                    fresh["id"] = s["id"]
+                    for key in ("notes", "review", "transition", "hidden", "background", "name", "agent"):
+                        if key in s:
+                            fresh[key] = copy.deepcopy(s[key])
+                    if animations:
+                        fresh["animations"] = animations
+                    new["slides"].append(fresh)
+                    continue
         lay, _ = find_layout(new, semantic)
         sl = slots(lay) if lay else {}
         slide = copy.deepcopy(s)

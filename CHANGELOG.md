@@ -2,6 +2,39 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
+## 0.52.2 · 2026-12-25
+
+A fix release for saving, sharing, the slide show and files.
+
+### Improved
+
+- Comments in PowerPoint files are kept when you open, save and export them.
+- Save asks before it replaces a file that changed since you opened it, or drops something a PowerPoint file holds.
+- Pie slices and single bars keep their own colours from PowerPoint, and OpenDocument files keep your sections.
+- Opening and exporting name what is left out, such as animations in OpenDocument files.
+- PowerPoint files keep shrunk text at the size you see, also from the browser and from agent exports.
+
+### Changed
+
+- View and comment share links no longer carry your speaker notes.
+- A chart linked to a file on a network share waits until you link or refresh it.
+- Opening a file that is already in your library brings that deck back.
+
+### Fixed
+
+- Deck files and shared edits are checked before the app uses them, and share guests no longer get your file path.
+- Closing, quitting or updating right after typing no longer loses the last words, and a deck that could not be saved is reported.
+- Undo Agent Turn, undo while offline and undone linked chart updates now take back the right thing.
+- Share links clicked on web pages open, large decks open through a relay, and one stuck guest no longer slows you (the relay needs updating too).
+- Esc puts the pen away before it ends the show, the screen stays on, handwriting keeps reaching followers, and they start on the right slide.
+- Changing the template keeps your colours, order and animations, and removed objects no longer leave a click that does nothing.
+- Linked CSV files with decimal commas or accents, date axes, long speaker notes and GIF export by agents work.
+- Right-clicking selected text offers the system menu again, and in a browser at other interface sizes menus and the agent panel are placed correctly.
+- The agent panel and terminals cope with failed answers, dropped connections, long pastes and failed installs.
+- The desktop app says when its engine stops, quitting on Windows leaves the programs it opened running, and on Linux it leaves no files behind.
+- On Android, opened files keep their names, are imported once, and failed saves are reported.
+- Running from source on an Intel Mac installs, or says at once what is missing.
+
 ## 0.52.1 · 2026-12-23
 
 A small fix release.

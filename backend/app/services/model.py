@@ -182,7 +182,83 @@ def contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+HOLDERS = ("masters", "layouts", "slides", "components", "comments", "sections", "customShows", "guides")
+NOT_DRAWN = ("spec", "agent", "review")
+REF_KEYS = ("target", "element", "slide", "layout", "master", "start")
+ID_CHARS = re.compile(r"[A-Za-z0-9_:.-]*")
+MEDIA_CHARS = re.compile(r"[A-Za-z0-9_-]*")
+PATH_CHARS = re.compile(r"[0-9\s,.+MmLlHhVvCcSsQqTtAaZzEe-]*")
+
+
+def _plain_id(value):
+    return re.sub(r"[^A-Za-z0-9_:.-]", "_", value) if isinstance(value, str) else value
+
+
+def _scrub(node, fix: bool) -> bool:
+    ok = True
+    if isinstance(node, list):
+        for x in node:
+            ok = _scrub(x, fix) and ok
+        return ok
+    if not isinstance(node, dict):
+        return True
+    for k, x in list(node.items()):
+        if k in NOT_DRAWN:
+            continue
+        if not isinstance(x, str):
+            if k == "slides" and isinstance(x, list) and x and all(isinstance(i, str) for i in x):
+                if fix:
+                    node[k] = [_plain_id(i) for i in x]
+                continue
+            ok = _scrub(x, fix) and ok
+        elif k == "id" and not ID_CHARS.fullmatch(x):
+            ok = False
+            if fix:
+                node[k] = _plain_id(x)
+        elif k in ("src", "poster") and not MEDIA_CHARS.fullmatch(x):
+            ok = False
+            if fix:
+                node[k] = ""
+        elif k == "path" and node.get("type") == "shape" and not PATH_CHARS.fullmatch(x):
+            ok = False
+            if fix:
+                del node[k]
+        elif fix and k in REF_KEYS and not ID_CHARS.fullmatch(x):
+            node[k] = _plain_id(x)
+    return ok
+
+
+def scrub(deck: dict) -> None:
+    for key in HOLDERS:
+        if key in deck:
+            _scrub(deck[key], True)
+
+
+def step_values_ok(ops: list) -> bool:
+    for op in ops:
+        if not isinstance(op, dict) or "value" not in op:
+            continue
+        path = op.get("path") if isinstance(op.get("path"), list) else []
+        value = op["value"]
+        if not path:
+            if isinstance(value, dict) and not all(_scrub(value.get(k), False) for k in HOLDERS):
+                return False
+            continue
+        if path[0] not in HOLDERS or any(p in NOT_DRAWN for p in path if isinstance(p, str)):
+            continue
+        key = path[-1] if isinstance(path[-1], str) else None
+        if not isinstance(value, str):
+            if not _scrub(value, False):
+                return False
+        elif key == "id" and not ID_CHARS.fullmatch(value) or key in ("src", "poster") and not MEDIA_CHARS.fullmatch(value):
+            return False
+        elif key == "path" and len(path) >= 3 and path[-3] in ("elements", "children") and not PATH_CHARS.fullmatch(value):
+            return False
+    return True
+
+
 def normalize(deck: dict) -> dict:
+    scrub(deck)
     if deck.get("format") in (None, "formsld/deck"):
         deck["format"] = "formdeck/deck"
     deck.setdefault("formatVersion", 1)

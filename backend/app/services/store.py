@@ -2,6 +2,7 @@ import asyncio
 import copy
 import itertools
 import json
+import logging
 import re
 import shutil
 import threading
@@ -12,10 +13,13 @@ from pathlib import Path
 
 from app.core import config, ids
 from app.services import model, ops as opsmod
+from app.services.media import store as media_store
 
 COALESCE_SECONDS = 1.5
 HISTORY_LIMIT = 400
 SAVE_DELAY = 0.8
+SAVE_RETRY_MAX = 30.0
+log = logging.getLogger(__name__)
 ACTIVITY_LIMIT = 2000
 APPLIED_LIMIT = 2000
 ACTIVITY_TRIM_BYTES = 900_000
@@ -64,6 +68,7 @@ class Session:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     save_task: asyncio.Task | None = None
     saved_rev: int = 0
+    save_error: str = ""
     last_turn: str | None = None
     activity: list = field(default_factory=list)
     applied: deque = field(default_factory=deque)
@@ -249,6 +254,43 @@ def integrity_reason(deck_id_changed: bool, new: set) -> str:
     return f"the step would duplicate the {kind[4:]} id {i}"
 
 
+def without_file(deck: dict) -> dict:
+    return {**deck, "meta": {k: v for k, v in (deck.get("meta") or {}).items() if k != "file"}}
+
+
+NOTE_KEYS = ("notes", "spec")
+
+
+def _without_notes(value):
+    if isinstance(value, list):
+        return [_without_notes(x) for x in value]
+    return {k: v for k, v in value.items() if k not in NOTE_KEYS} if isinstance(value, dict) else value
+
+
+def guest_deck(deck: dict, share: dict) -> dict:
+    out = without_file(deck)
+    return out if share.get("role") == "edit" else {**out, "slides": _without_notes(deck.get("slides") or [])}
+
+
+def guest_ops(ops: list, share: dict) -> list:
+    hide, out = share.get("role") != "edit", []
+    for op in ops:
+        path = op.get("path") or []
+        if path[:2] == ["meta", "file"]:
+            continue
+        if path == ["meta"] and isinstance(op.get("value"), dict):
+            op = {**op, "value": {k: v for k, v in op["value"].items() if k != "file"}}
+        if hide and path[:1] == ["slides"]:
+            if len(path) > 2 and path[2] in NOTE_KEYS:
+                continue
+            if len(path) <= 2 and "value" in op:
+                op = {**op, "value": _without_notes(op["value"])}
+        elif not path and isinstance(op.get("value"), dict):
+            op = {**op, "value": guest_deck(op["value"], share)}
+        out.append(op)
+    return out
+
+
 def deck_dir(deck_id: str) -> Path:
     if not deck_id.startswith("d_") or "/" in deck_id or ".." in deck_id:
         raise KeyError(deck_id)
@@ -411,6 +453,10 @@ class Store:
         if not path.is_file():
             raise KeyError(deck_id)
         deck = model.normalize(json.loads(path.read_text(encoding="utf-8")))
+        for mid in model.media_ids({"masters": deck["masters"], "layouts": deck["layouts"]}) - set(deck["media"]):
+            info = media_store().info(mid)
+            if info:
+                deck["media"][mid] = info
         s = Session(deck=deck)
         try:
             for x in json.loads((deck_dir(deck_id) / "steps.json").read_text(encoding="utf-8"))[-APPLIED_LIMIT:]:
@@ -436,12 +482,13 @@ class Store:
         rev, deck, applied = snap or (s.rev, copy.deepcopy(s.deck), list(s.applied))
         d = deck_dir(deck_id)
         with s.io:
-            if s.deleted or self.sessions.get(deck_id) is not s:
+            if s.deleted or self.sessions.get(deck_id) is not s or rev < s.saved_rev:
                 return
             _write_json(d / "deck.json", deck)
             _write_json(d / "steps.json", applied)
             _write_json(d / "info.json", model.summary(deck))
             s.saved_rev = max(s.saved_rev, rev)
+            s.save_error = ""
             self._flush_activity(deck_id, s)
 
     def _schedule_save(self, deck_id: str) -> None:
@@ -451,10 +498,30 @@ class Store:
 
         async def later():
             await asyncio.sleep(SAVE_DELAY)
+            pause, failed = SAVE_DELAY, False
+            if s.rev == s.saved_rev:
+                await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": s.saved_rev})
             while s.rev != s.saved_rev and not s.deleted and self.sessions.get(deck_id) is s:
                 async with s.lock:
                     snap = (s.rev, copy.deepcopy(s.deck), list(s.applied))
-                await asyncio.to_thread(self.save_now, deck_id, snap)
+                try:
+                    await asyncio.to_thread(self.save_now, deck_id, snap)
+                except OSError as exc:
+                    log.warning("could not save %s: %s", deck_id, exc)
+                    s.save_error = f"This deck is not saved. formdeck cannot write to {deck_dir(deck_id)} ({exc.strerror or exc}). It keeps trying."
+                    if not failed:
+                        failed = True
+                        await self.tell_owner(deck_id, {"t": "saveFailed", "deck": deck_id, "rev": s.rev, "error": s.save_error})
+                        await self.tell_owner(deck_id, {"t": "notice", "kind": "error", "text": s.save_error})
+                    await asyncio.sleep(pause)
+                    pause = min(pause * 2, SAVE_RETRY_MAX)
+                    continue
+                await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": snap[0]})
+            if failed and s.rev == s.saved_rev:
+                await self.tell_owner(deck_id, {"t": "saved", "deck": deck_id, "rev": s.saved_rev})
+                if s.rev != s.saved_rev:
+                    s.save_task = None
+                    self._schedule_save(deck_id)
         try:
             s.save_task = asyncio.get_running_loop().create_task(later())
         except RuntimeError:
@@ -465,11 +532,19 @@ class Store:
         for c in list(self.clients.values()):
             if deck_id in c.decks and c.id != skip:
                 try:
-                    await c.send(message)
+                    await c.send({**message, "ops": guest_ops(message["ops"], c.share)} if message.get("t") == "ops" and getattr(c, "share", None) else message)
                 except Exception:
                     dead.append(c.id)
         for cid in dead:
             self.clients.pop(cid, None)
+
+    async def tell_owner(self, deck_id: str, message: dict) -> None:
+        for c in list(self.clients.values()):
+            if deck_id in c.decks and not getattr(c, "share", None):
+                try:
+                    await c.send(message)
+                except Exception:
+                    self.clients.pop(c.id, None)
 
     async def broadcast_all(self, message: dict) -> None:
         for c in list(self.clients.values()):
@@ -486,6 +561,8 @@ class Store:
                 raise opsmod.OpError("the deck was deleted")
             if step_id and step_id in s.applied_set:
                 return {"rev": s.rev, "step": step_id, "dup": True}
+            if not model.step_values_ok(ops):
+                raise opsmod.OpError("the change holds characters that a deck cannot take")
             check = structural(ops)
             before = integrity(s.deck) if check else set()
             deck_key = s.deck.get("id")
@@ -520,11 +597,11 @@ class Store:
             message = {"t": "ops", "deck": deck_id, "rev": s.rev, "ops": ops, "client": client, "step": sid, "label": label, "origin": origin, "canUndo": True, "canRedo": False}
             if who:
                 message["who"] = who
+        self._schedule_save(deck_id)
         await self.broadcast(deck_id, message)
         if origin == "agent" or self.agentish(client):
             from app.services import follow
             follow.note_step(deck_id, ops, inverse, message.get("who") or self.who(client, "agent"))
-        self._schedule_save(deck_id)
         return {"rev": s.rev, "step": sid}
 
     async def undo(self, deck_id: str, client: str | None = None, scope: str = "step") -> dict | None:
@@ -541,6 +618,8 @@ class Store:
             source, target =(s.undo, s.redo) if back else (s.redo, s.undo)
             if not source:
                 return None
+            if scope == "turn" and not source[-1].turn and source[-1].origin != "agent":
+                return {"refused": "The last change is not an agent's. Use Undo first."}
             batch = [source.pop()]
             if scope == "turn" and batch[0].turn:
                 while source and source[-1].turn == batch[0].turn:
@@ -561,11 +640,11 @@ class Store:
             self._log(s, hid, self.who(client, "history"), "history", label, touched_slides(s.deck, applied))
             message = {"t": "ops", "deck": deck_id, "rev": s.rev, "ops": applied, "client": client, "step": hid, "label": label, "origin": "history",
                        "canUndo": bool(s.undo), "canRedo": bool(s.redo)}
+        self._schedule_save(deck_id)
         await self.broadcast(deck_id, message)
         if self.agentish(client):
             from app.services import follow
             follow.note_step(deck_id, applied, [], self.who(client, "agent"))
-        self._schedule_save(deck_id)
         return {"rev": s.rev, "label": label, "count": len(batch)}
 
     def history(self, deck_id: str) -> dict:
@@ -683,11 +762,17 @@ class Store:
         if not isinstance(old, dict):
             raise VersionUnreadable("The file does not hold a deck.")
         cur = self.session(deck_id).deck
+        model.scrub(old)
         repaired = repair_ids(old, cur)
         ops = [{"op": "set", "path": [k], "value": copy.deepcopy(old[k])} for k in ("title", "size", "theme", "masters", "layouts", "slides", "sections", "comments", "media") if k in old and old[k] != cur.get(k)]
         was, now = (old.get("meta") or {}).get("template"), (cur.get("meta") or {}).get("template")
         if was != now:
             ops.append({"op": "set", "path": ["meta", "template"], **({"value": was} if was is not None else {})})
+        for k in ("customShows", "show", "components", "namedStyles", "namedColors", "guides", "macros"):
+            if k in old and old[k] != cur.get(k):
+                ops.append({"op": "set", "path": [k], "value": copy.deepcopy(old[k])})
+            elif k not in old and k in cur:
+                ops.append({"op": "set", "path": [k]})
         return {**await self.step(deck_id, ops, f"Restore {n}", "user", client), "repaired": repaired}
 
 

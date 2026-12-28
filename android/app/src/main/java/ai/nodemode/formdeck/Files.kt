@@ -12,8 +12,10 @@ import java.net.URL
 
 object Files {
     private const val NAME_MAX = 120
+    private const val BYTES_MAX = 235
     private const val CAP = 1L shl 30
-    private val unsafe = Regex("[^A-Za-z0-9 ._()-]")
+    private val unsafe = Regex("[^\\p{L}\\p{M}\\p{N} ._()-]")
+    private val reserved = Regex("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(\\..*)?")
     val OPENED = setOf("fdec", "fsld", "pptx", "potx", "odp")
     private val ENDINGS = mapOf(
         "application/x-formdeck" to "fdec",
@@ -55,13 +57,22 @@ object Files {
         return target
     }
 
+    private fun fit(name: String): String {
+        val dot = name.lastIndexOf('.')
+        val tail = if (dot >= 0 && name.length - dot <= 9) name.substring(dot) else ""
+        var stem = name.dropLast(tail.length).take(NAME_MAX - tail.length)
+        while (stem.isNotEmpty() && (stem.last().isHighSurrogate() || (stem + tail).toByteArray().size > BYTES_MAX)) stem = stem.dropLast(1)
+        val kept = (stem + tail).trim('.', ' ')
+        return if (reserved.matches(kept)) "_$kept" else kept
+    }
+
     fun bringIn(context: Context, uri: Uri, mime: String?): File? = runCatching {
         if (uri.scheme != "content") return null
-        val given = displayName(context, uri)?.let { unsafe.replace(it, "_").trim('.', ' ') }.orEmpty()
+        val given = displayName(context, uri)?.let { fit(unsafe.replace(it, "_").trim('.', ' ')) }.orEmpty()
         val typed = given.substringAfterLast('.', "").lowercase()
         val ending = if (typed in OPENED) typed else ENDINGS[mime?.lowercase()] ?: return null
-        val stem = given.ifEmpty { "Shared.$ending" }.take(NAME_MAX)
-        val name = if (stem.lowercase().endsWith(".$ending")) stem else "$stem.$ending"
+        val stem = given.ifEmpty { "Shared.$ending" }
+        val name = if (stem.lowercase().endsWith(".$ending")) stem else fit("$stem.$ending")
         val target = free(File(home(context), "Inbox").apply { mkdirs() }, name)
         val copied = context.contentResolver.openInputStream(uri)?.use { capped(it, target) }
         if (copied != true) {
@@ -77,7 +88,7 @@ object Files {
         connection.instanceFollowRedirects = false
         try {
             if (connection.responseCode != 200) return null
-            val clean = unsafe.replace(name, "_").trim('.', ' ').ifEmpty { "formdeck export" }.take(NAME_MAX)
+            val clean = fit(unsafe.replace(name, "_").trim('.', ' ')).ifEmpty { "formdeck export" }
             val target = free(File(home(context), "Outbox").apply { mkdirs() }, clean)
             if (!connection.inputStream.use { capped(it, target) }) {
                 target.delete()
@@ -90,7 +101,7 @@ object Files {
     }.getOrNull()
 
     fun keep(context: Context, name: String, bytes: ByteArray): File? = runCatching {
-        val clean = unsafe.replace(name, "_").trim('.', ' ').ifEmpty { "formdeck export" }.take(NAME_MAX)
+        val clean = fit(unsafe.replace(name, "_").trim('.', ' ')).ifEmpty { "formdeck export" }
         free(File(home(context), "Outbox").apply { mkdirs() }, clean).apply { writeBytes(bytes) }
     }.getOrNull()
 

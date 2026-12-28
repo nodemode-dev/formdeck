@@ -3,13 +3,14 @@ import { icon } from './icons';
 import { anyDialogOpen } from './dialogs';
 import type { Commands } from './commands';
 import { isReloadOrBack } from './reload-guard';
+import { rootZoom } from './ui-scale';
 
 export type MenuItem = string | '-' | SubMenu;
 export interface SubMenu { label: string; items: MenuItem[] }
 const isSub = (i: MenuItem): i is SubMenu => typeof i === 'object';
 const MENU_SHARE = 0.75, MENU_PAD = 4;
-export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
-export const barFloor = (): number => { const r = document.querySelector('.fd-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
+export const menuCap = (top: number): number => { const h = window.innerHeight / rootZoom(); return Math.max(0, Math.min(Math.floor(h * MENU_SHARE), Math.floor(h - top - MENU_PAD))); };
+export const barFloor = (): number => { const r = document.querySelector('.fd-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom / rootZoom() + MENU_PAD : MENU_PAD; };
 export const MENU_CARD = '<div class="fd-menu" role="menu" hidden><div class="fd-menu-list" role="none"></div><div class="fd-menu-more" aria-hidden="true"><svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>';
 
 export function moreHint(panel: HTMLElement, list: HTMLElement, instant = false): void {
@@ -198,6 +199,9 @@ export class PopupMenu {
   }
 
   openAt(x: number, y: number, below = false): void {
+    const z = rootZoom(), vw = window.innerWidth / z, vh = window.innerHeight / z;
+    x /= z;
+    y /= z;
     if (this.panel.hidden) { const a = document.activeElement; this.back = a instanceof HTMLElement && a !== document.body && !this.panel.contains(a) ? a : null; }
     const floor = below ? y : barFloor();
     this.floor = floor;
@@ -207,9 +211,9 @@ export class PopupMenu {
     this.panel.hidden = false;
     this.list.scrollTop = 0;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
-    const fitsRight = x + w <= window.innerWidth - 4, fitsBelow = y + h <= window.innerHeight - 4;
-    const left = Math.max(4, Math.min(fitsRight ? x : x - w, window.innerWidth - w - 4));
-    const top = below ? y : Math.max(floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+    const fitsRight = x + w <= vw - 4, fitsBelow = y + h <= vh - 4;
+    const left = Math.max(4, Math.min(fitsRight ? x : x - w, vw - w - 4));
+    const top = below ? y : Math.max(floor, Math.min(fitsBelow ? y : y - h, vh - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
     this.showMore(true);
@@ -224,9 +228,10 @@ export class PopupMenu {
     this.panel.style.maxHeight = floor === null ? '' : `${menuCap(floor)}px`;
     this.list.scrollTop = 0;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
-    const right = row.right - 2, left = row.left - w + 2;
-    const x = right + w <= window.innerWidth - pad ? right : Math.max(pad, left);
-    const y = Math.max(floor ?? pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+    const z = rootZoom(), vw = window.innerWidth / z, vh = window.innerHeight / z;
+    const right = row.right / z - 2, left = row.left / z - w + 2;
+    const x = right + w <= vw - pad ? right : Math.max(pad, left);
+    const y = Math.max(floor ?? pad, Math.min(row.top / z - pad, vh - h - pad));
     this.panel.style.left = `${Math.round(x)}px`;
     this.panel.style.top = `${Math.round(y)}px`;
     this.showMore(true);

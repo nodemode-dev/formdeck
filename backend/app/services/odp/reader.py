@@ -49,6 +49,8 @@ FD_DECK_THEME = "{urn:formdeck:origin}deck-theme"
 FD_SCOPE = "{urn:formdeck:origin}scope"
 FD_HIDE_MASTER = "{urn:formdeck:origin}hide-master-shapes"
 FD_CARRIER = "{urn:formdeck:origin}carrier"
+FD_SECTION = "{urn:formdeck:origin}section"
+FD_SECTION_ID = "{urn:formdeck:origin}section-id"
 MASTER_SCOPES = ("master", "master-hidden")
 HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 
@@ -1158,8 +1160,23 @@ class OdpReader:
             assign_slots(lay, master_frames)
         pres = self.content.find(".//" + q("office:presentation"))
         names: dict[str, str] = {}
+        animated = []
+        for n, page in enumerate(pres.findall(q("draw:page")) if pres is not None else [], 1):
+            found = [x for x in page.iter() if x.get(q("presentation:preset-class"))]
+            if found:
+                kinds = dict.fromkeys(re.sub(r"^ooo-|^libo-", "", x.get(q("presentation:preset-id")) or x.get(q("presentation:preset-class"))).replace("-", " ") for x in found)
+                animated.append(f"slide {n}: {', '.join(kinds)}")
+        if animated:
+            more = f"; and {len(animated) - 6} more slides" if len(animated) > 6 else ""
+            self.warn(f"Animations in this file were not imported, and saving over it removes them ({'; '.join(animated[:6])}{more}).")
         for i, page in enumerate(pres.findall(q("draw:page")) if pres is not None else []):
             sid = f"s{i + 1}"
+            if page.get(FD_SECTION) is not None:
+                taken = {x["id"] for x in deck["sections"]}
+                own, k = page.get(FD_SECTION_ID) or "sec1", 1
+                while own in taken:
+                    own, k = f"sec{k}", k + 1
+                deck["sections"].append({"id": own, "name": page.get(FD_SECTION), "start": sid})
             names[_a(page, "draw:name") or sid] = sid
             lid = by_page.get(_a(page, "draw:master-page-name")) or deck["layouts"][0]["id"]
             slide = {"id": sid, "layout": lid, "elements": [], "notes": ""}

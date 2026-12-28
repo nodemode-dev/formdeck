@@ -78,10 +78,10 @@ export interface SvgStroke { attrs: string; defs: string; width: number }
 
 export function svgStroke(line: Line | null | undefined, theme: Theme): SvgStroke {
   if (!line || line.type === 'none') return { attrs: 'stroke="none"', defs: '', width: 0 };
-  const w = line.width ?? 1;
+  const w = Number(line.width ?? 1) || 0;
   const [r, g, b, a] = colorRgba(line.color ?? 'dk1', theme);
   const color = `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
-  let attrs = `stroke="${color}" stroke-opacity="${round(a)}" stroke-width="${round(w)}" stroke-linecap="${line.cap === 'square' ? 'square' : line.cap === 'flat' ? 'butt' : line.cap ?? 'round'}" stroke-linejoin="${line.join ?? 'round'}"`;
+  let attrs = `stroke="${color}" stroke-opacity="${round(a)}" stroke-width="${round(w)}" stroke-linecap="${line.cap === 'square' ? 'square' : line.cap === 'flat' || String(line.cap) === 'butt' ? 'butt' : 'round'}" stroke-linejoin="${line.join === 'miter' || line.join === 'bevel' ? line.join : 'round'}"`;
   const dash = DASH[line.dash ?? 'solid']?.(w) ?? '';
   if (dash) attrs += ` stroke-dasharray="${dash}"`;
   let defs = '';

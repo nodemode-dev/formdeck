@@ -3,6 +3,7 @@ import type { Deck, Para, Run, Section, ShapeElement, Slide, SlideElement } from
 import { elPath, type Op } from '../engine/ops';
 import { TITLE_KINDS, layoutOf, plainText } from '../engine/resolve';
 import { SlideView } from '../render/slide';
+import { onSelectedText } from '../ui/browser-menu';
 import { comboOf } from '../ui/commands';
 import { el, escapeHtml, q, setClass, setHidden, setHtml, setStyleVar, setText, setValue } from '../ui/dom';
 import { icon } from '../ui/icons';
@@ -150,7 +151,7 @@ class Sorter extends Pane {
     this.scroll.addEventListener('contextmenu', (e) => {
       const id = this.idAt(e.target);
       const ed = this.ed;
-      if (!ed || !id) return;
+      if (!ed || !id || onSelectedText(e)) return;
       e.preventDefault();
       if (!ed.slideSel.includes(id)) ed.setSlideSelection([id], id);
       ed.contextMenu(e.clientX, e.clientY, 'thumb');

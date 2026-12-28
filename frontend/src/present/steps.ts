@@ -1,4 +1,4 @@
-import type { Slide, SlideElement } from '../engine/model';
+import type { Animation, Slide, SlideElement } from '../engine/model';
 import { effectName, effectSeconds, HOLD, motionFor, pathEnds, type AnimClass, type Dir, type Motion } from './effects';
 
 export interface Unit { id: string; para: number }
@@ -7,11 +7,22 @@ export type Step = Item[];
 
 export const unitKey = (u: Unit): string => `${u.para}|${u.id}`;
 
+export function liveAnimations(slide: Slide, gone: (a: Animation) => boolean = (a) => !find(slide.elements, a.target)): Animation[] {
+  const out: Animation[] = [];
+  let click = false;
+  for (const a of slide.animations ?? []) {
+    if (gone(a)) { if (a.trigger === 'onClick') click = true; continue; }
+    out.push(click && a.trigger !== 'onClick' ? { ...a, trigger: 'onClick' } : a);
+    click = false;
+  }
+  return out;
+}
+
 export function buildSteps(slide: Slide, paras: (id: string) => number, size: { w: number; h: number }): Step[] {
   const steps: Step[] = [[]];
   const moved = new Map<string, [number, number]>();
   let base = 0, end = 0;
-  for (const a of slide.animations ?? []) {
+  for (const a of liveAnimations(slide)) {
     const fx = effectName(a.effect, a.class);
     const dur = effectSeconds(fx, a.duration) * 1000;
     const n = a.byParagraph ? paras(a.target) : 0;
@@ -22,7 +33,7 @@ export function buildSteps(slide: Slide, paras: (id: string) => number, size: { 
       const start = trig === 'withPrevious' ? base + delay : trig === 'afterPrevious' ? end + delay : delay;
       const unit = { id: a.target, para: n ? i : -1 };
       steps[steps.length - 1].push({ unit, kind: a.class, fx, dir: a.dir, start, dur, motion: motionFor(a, `${unit.para}|${unit.id}`, moved, size.w, size.h) });
-      base = start;
+      if (trig !== 'withPrevious') base = start - delay;
       end = Math.max(end, start + dur);
     }
   }

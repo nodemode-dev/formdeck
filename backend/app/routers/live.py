@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import time
 import urllib.parse
 
@@ -8,7 +9,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.core import config, ids, window_key
 from app.services import follow
 from app.services import ops as opsmod
-from app.services.store import STORE, Client
+from app.services.store import STORE, Client, guest_deck
 
 router = APIRouter()
 TOOL_RESULTS: dict[str, asyncio.Future] = {}
@@ -25,6 +26,59 @@ def local_origin(origin: str | None) -> bool:
     return host in ("localhost", "127.0.0.1", "::1", "tauri.localhost") or origin.startswith("tauri://")
 
 
+QUEUE_LIMIT = 10000
+QUEUE_BYTES = 64 * 1024 * 1024
+
+
+class ClientGone(RuntimeError):
+    pass
+
+
+class Outbox:
+    def __init__(self, ws: WebSocket):
+        self.ws = ws
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self.waiting = 0
+        self.gone = False
+        self.closing: asyncio.Task | None = None
+        self.writer = asyncio.create_task(self._write())
+
+    async def _write(self) -> None:
+        try:
+            while True:
+                text = await self.queue.get()
+                await self.ws.send_text(text)
+                self.waiting -= len(text)
+        except Exception:
+            self.gone = True
+
+    async def send(self, message: dict) -> None:
+        if self.gone:
+            raise ClientGone("the window is gone")
+        text = json.dumps(message, separators=(",", ":"))
+        if self.queue.qsize() >= QUEUE_LIMIT or self.waiting and self.waiting + len(text) > QUEUE_BYTES:
+            await self.drop(1013)
+            raise ClientGone("the window stopped reading")
+        self.waiting += len(text)
+        self.queue.put_nowait(text)
+        await asyncio.sleep(0)
+
+    def stop(self) -> None:
+        self.gone = True
+        self.writer.cancel()
+
+    async def drop(self, code: int) -> None:
+        if self.closing is None:
+            self.stop()
+            self.closing = asyncio.create_task(self._close(code))
+
+    async def _close(self, code: int) -> None:
+        try:
+            await self.ws.close(code=code)
+        except Exception:
+            pass
+
+
 @router.websocket("/api/live")
 async def live(ws: WebSocket) -> None:
     guest = ws.scope.get("fd_share")
@@ -32,17 +86,12 @@ async def live(ws: WebSocket) -> None:
         await ws.close(code=4403)
         return
     await ws.accept()
-    lock = asyncio.Lock()
-
-    async def send(message: dict) -> None:
-        async with lock:
-            await ws.send_text(json.dumps(message, separators=(",", ":")))
-
-    client = Client(ids.short("c", 8), send, "guest" if guest else "window")
+    outbox = Outbox(ws)
+    client = Client(ids.short("c", 8), outbox.send, "guest" if guest else "window")
     client.share = guest
-    client.kick = lambda: ws.close(code=4401)
+    client.kick = lambda: outbox.drop(4401)
     STORE.clients[client.id] = client
-    await send({"t": "hello", "client": client.id, "version": config.VERSION, "agents": STORE.agent_names()})
+    await client.send({"t": "hello", "client": client.id, "version": config.VERSION, "agents": STORE.agent_names()})
     try:
         while True:
             raw = await ws.receive_text()
@@ -51,9 +100,10 @@ async def live(ws: WebSocket) -> None:
             except ValueError:
                 continue
             await handle(client, msg)
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, ClientGone):
         pass
     finally:
+        outbox.stop()
         STORE.clients.pop(client.id, None)
         for rid in list(client.pending):
             fut = TOOL_RESULTS.get(rid)
@@ -67,8 +117,8 @@ async def live(ws: WebSocket) -> None:
             STORE.close_if_idle(deck_id)
 
 
-def snapshot_message(deck_id: str, snap: dict) -> dict:
-    return {"t": "snapshot", "deck": deck_id, "data": snap["deck"], "rev": snap["rev"], "canUndo": snap["canUndo"], "canRedo": snap["canRedo"]}
+def snapshot_message(deck_id: str, snap: dict, guest=None) -> dict:
+    return {"t": "snapshot", "deck": deck_id, "data": guest_deck(snap["deck"], guest) if guest else snap["deck"], "rev": snap["rev"], "canUndo": snap["canUndo"], "canRedo": snap["canRedo"]}
 
 
 def comment_op_ok(op, deck_id) -> bool:
@@ -89,8 +139,65 @@ def comment_op_ok(op, deck_id) -> bool:
     if len(path) == 3 and isinstance(path[1], dict) and path[2] == "resolved":
         return kind == "set"
     if len(path) == 3 and isinstance(path[1], dict) and path[2] == "replies":
-        return kind in ("ins", "set")
+        if kind == "ins":
+            return True
+        value = op.get("value")
+        return kind == "set" and isinstance(value, list) and len(value) == 1 and not has_replies(deck_id, path[1].get("id"))
     return False
+
+
+def has_replies(deck_id, comment_id) -> bool:
+    try:
+        comments = STORE.snapshot(deck_id)["deck"].get("comments") or []
+    except KeyError:
+        return True
+    return any(c.get("id") == comment_id and c.get("replies") for c in comments)
+
+
+COMMENT_KEYS = {"id", "slide", "element", "at", "text", "replies", "resolved", "mentions", "assignee", "author", "kind"}
+
+
+def sign_comment(op, name: str) -> bool:
+    path, value = op.get("path"), op.get("value")
+    if not isinstance(path, list) or not path or path[0] != "comments" or op.get("op") == "set" and path[-1] != "replies":
+        return True
+    if path[-1] == "replies" and op.get("op") == "set":
+        items = value if isinstance(value, list) else []
+    else:
+        items = [value]
+    for item in items:
+        if not isinstance(item, dict) or set(item) - COMMENT_KEYS:
+            return False
+        item["author"], item["kind"] = name, "user"
+        for reply in item.get("replies") or []:
+            if not isinstance(reply, dict) or set(reply) - COMMENT_KEYS:
+                return False
+            reply["author"], reply["kind"] = name, "user"
+    return True
+
+
+PLAIN_VALUES = {
+    "id": re.compile(r"[A-Za-z0-9_:.-]*"),
+    "src": re.compile(r"[A-Za-z0-9_-]*"),
+    "path": re.compile(r"[0-9\s,.+MmLlHhVvCcSsQqTtAaZzEe-]*"),
+}
+
+
+def plain_values(value, key=None) -> bool:
+    if isinstance(value, str):
+        return key not in PLAIN_VALUES or bool(PLAIN_VALUES[key].fullmatch(value))
+    if isinstance(value, dict):
+        return all(plain_values(v, k) for k, v in value.items())
+    if isinstance(value, list):
+        return all(plain_values(v) for v in value)
+    return True
+
+
+def keeps_file_link(op) -> bool:
+    path = op.get("path") if isinstance(op, dict) else None
+    if not isinstance(path, list) or not path or path[0] == "id":
+        return False
+    return path[0] != "meta" or len(path) > 1 and path[1] != "file"
 
 
 def guest_refusal(share: dict, t: str, deck_id, msg: dict) -> str:
@@ -104,9 +211,12 @@ def guest_refusal(share: dict, t: str, deck_id, msg: dict) -> str:
         return ""
     role = share["role"]
     if t == "step":
-        if role == "edit":
-            return ""
         ops = msg.get("ops") or []
+        if role == "edit":
+            if not all(keeps_file_link(o) for o in ops):
+                return "A shared window cannot change where the deck is saved."
+            clean = all(plain_values(o.get("value"), o["path"][-1] if isinstance(o["path"][-1], str) else None) for o in ops)
+            return "" if clean else "That change holds characters a shared window may not send."
         if role == "comment" and ops and all(comment_op_ok(o, deck_id) for o in ops):
             return ""
         return "This share link can view only." if role == "view" else "This share link can add comments only."
@@ -133,7 +243,7 @@ async def handle(client: Client, msg: dict) -> None:
             await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": refusal} if t == "step" else {"t": "notice", "kind": "error", "text": refusal})
             if t == "step":
                 try:
-                    await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
+                    await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id), share))
                 except KeyError:
                     pass
             return
@@ -141,6 +251,10 @@ async def handle(client: Client, msg: dict) -> None:
             client.kind = "guest"
             client.name = str(msg.get("name") or "Guest")[:40]
             client.agents = False
+            return
+        if t == "step" and share["role"] == "comment" and not all(sign_comment(o, client.name or "Guest") for o in msg["ops"]):
+            await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": "This share link can add comments only."})
+            await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id), share))
             return
     if t == "hello":
         client.kind = msg.get("kind") or client.kind
@@ -162,7 +276,10 @@ async def handle(client: Client, msg: dict) -> None:
             await client.send({"t": "error", "deck": deck_id, "error": "There is no deck with that id."})
             return
         client.decks.add(deck_id)
-        await client.send(snapshot_message(deck_id, snap))
+        await client.send(snapshot_message(deck_id, snap, share))
+        session = STORE.sessions.get(deck_id)
+        if session and session.save_error and not share:
+            await client.send({"t": "saveFailed", "deck": deck_id, "rev": session.rev, "error": session.save_error})
         if deck_id in SHOWS:
             await client.send({"t": "show", "deck": deck_id, "m": SHOWS[deck_id]})
         focus = follow.current(deck_id) if client.kind == "window" and not getattr(client, "share", None) else None
@@ -175,7 +292,12 @@ async def handle(client: Client, msg: dict) -> None:
     if t == "show":
         m = msg.get("m") if isinstance(msg.get("m"), dict) else {}
         kind = m.get("type")
-        if kind not in SHOW_TYPES or len(json.dumps(m)) > 200_000:
+        if kind not in SHOW_TYPES:
+            return
+        if len(json.dumps(m)) > 200_000:
+            if time.time() - getattr(client, "dropped", 0) > 10:
+                client.dropped = time.time()
+                await client.send({"t": "notice", "kind": "error", "text": "There is too much ink on this slide to send. People following do not see the newest strokes."})
             return
         if kind == "goto":
             SHOWS[deck_id] = m
@@ -218,7 +340,7 @@ async def handle(client: Client, msg: dict) -> None:
         except (opsmod.OpError, KeyError, TypeError, IndexError) as exc:
             await client.send({"t": "reject", "deck": deck_id, "id": msg.get("id"), "error": str(exc)})
             try:
-                await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id)))
+                await client.send(snapshot_message(deck_id, STORE.snapshot(deck_id), share))
             except KeyError:
                 pass
         finally:
@@ -236,6 +358,8 @@ async def handle(client: Client, msg: dict) -> None:
             return
         if done is None:
             await client.send({"t": "notice", "kind": "info", "text": f"Nothing to {t}."})
+        elif done.get("refused"):
+            await client.send({"t": "notice", "kind": "info", "text": done["refused"]})
         return
     if t == "presence":
         if deck_id not in client.decks:

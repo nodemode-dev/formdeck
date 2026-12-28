@@ -276,7 +276,7 @@ class ElementWriter:
         nv.append(self._nv_pr(el))
         pic.append(self._blip_fill(el, rid))
         mask = el.get("mask") if el.get("mask") in PRESET_GEOMS else None
-        sp_pr = self._sp_pr({**el, "geom": mask, "adj": None}, isinstance(el.get("ph"), dict) and mask is None, with_fill=False)
+        sp_pr = self._sp_pr({**el, "geom": mask, "adj": el.get("adj") if mask else None}, isinstance(el.get("ph"), dict) and mask is None, with_fill=False)
         pic.append(sp_pr)
 
     def _blip_fill(self, el: dict, rid: str):

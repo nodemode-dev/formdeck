@@ -11,7 +11,7 @@ interface Ctx {
   w: number; h: number; fs: number; sc: number; th: ChartTheme; text: string; muted: string; grid: string; bg: string;
   ff: string; out: string[]; taken: Box[]; late: Array<() => void>; src: ChartData; uid: string; clips: number;
 }
-interface Ser { name: string; color: string; kind: 'column' | 'line'; vals: Array<number | null>; pts: Array<[number, number]> }
+interface Ser { name: string; color: string; kind: 'column' | 'line'; vals: Array<number | null>; pts: Array<[number, number]>; own: Array<string | null>; ptOwn: Array<string | null> }
 interface Seg { v: number; a: number; b: number; end: boolean; gap: boolean }
 interface VAx { min: number; max: number; step: number; ticks: number[]; labels: string[] }
 interface CatLab { mode: 'flat' | 'wrap' | 'rot'; step: number; lines: string[][]; height: number }
@@ -126,6 +126,8 @@ function onColor(c: string): string {
   const l = 0.2126 * (lin[0] ?? 0) + 0.7152 * (lin[1] ?? 0) + 0.0722 * (lin[2] ?? 0);
   return l > 0.45 ? '#111827' : '#FFFFFF';
 }
+
+const fillAttr = (c: string | null | undefined): string => (c ? ` fill="${esc(c)}"` : '');
 
 function safeColor(th: ChartTheme, c: Color | null, i: number): string {
   try {
@@ -642,7 +644,7 @@ function drawBars(r: Ctx, f: Frame, ser: Ser[], segs: Array<Array<Seg | null>>, 
   const pos = (v: number): number => (horiz ? clamp(xOf(p, ax, v), p.x, p.x + p.w) : clamp(yOf(p, ax, v), p.y, p.y + p.h));
   const sep = stacked && bw >= 4 ? ` stroke="${esc(r.bg)}" stroke-width="0.75" stroke-linejoin="round"` : '';
   ser.forEach((s, si) => {
-    const d: string[] = [];
+    const d = new Map<string, string[]>();
     for (let i = 0; i < k; i++) {
       const g = segs[si]?.[i];
       if (!g || g.gap) continue;
@@ -652,17 +654,19 @@ function drawBars(r: Ctx, f: Frame, ser: Ser[], segs: Array<Array<Seg | null>>, 
       const lo = Math.min(p0, p1);
       const ext = Math.abs(p1 - p0);
       const fwd = g.b >= g.a;
+      const ink = s.own[i] ?? s.color;
       if (ext >= 0.05) {
         const rr = g.end ? Math.min(rad, ext) : 0;
-        d.push(horiz ? rrect(lo, s0, ext, bw, fwd ? [0, rr, rr, 0] : [rr, 0, 0, rr]) : rrect(s0, lo, bw, ext, fwd ? [rr, rr, 0, 0] : [0, 0, rr, rr]));
+        const bar = horiz ? rrect(lo, s0, ext, bw, fwd ? [0, rr, rr, 0] : [rr, 0, 0, rr]) : rrect(s0, lo, bw, ext, fwd ? [rr, rr, 0, 0] : [0, 0, rr, rr]);
+        d.set(ink, [...(d.get(ink) ?? []), bar]);
       }
       if (lab && (!stacked || ext >= 0.05)) {
         const str = lab(g.v);
         const mid = s0 + bw / 2;
-        r.late.push(() => barLabel(r, str, horiz, stacked, mid, bw, p0, p1, fwd, s.color, dfs));
+        r.late.push(() => barLabel(r, str, horiz, stacked, mid, bw, p0, p1, fwd, ink, dfs));
       }
     }
-    if (d.length) r.out.push(`<path d="${d.join('')}" fill="${esc(s.color)}"${sep}/>`);
+    for (const [fill, bars] of d) r.out.push(`<path d="${bars.join('')}" fill="${esc(fill)}"${sep}/>`);
   });
 }
 
@@ -677,15 +681,15 @@ function drawLines(r: Ctx, f: Frame, ser: Ser[], lab: Fmt | null): void {
   const sp = xs.length > 1 ? Math.abs((xs[1] ?? 0) - (xs[0] ?? 0)) : Infinity;
   const marks = sp >= mr * 2.6;
   for (const s of ser) {
-    const pts = xs.map((x, i): [number, number, number] | null => {
+    const pts = xs.map((x, i): [number, number, number, number] | null => {
       const v = s.vals[i];
-      return v === null || v === undefined ? null : [x, yOf(p, ax, v), v];
+      return v === null || v === undefined ? null : [x, yOf(p, ax, v), v, i];
     });
     const runs = splitRuns(pts);
     const d = runs.map((run) => `M${run.map((q) => `${n(q[0])},${n(q[1])}`).join('L')}`).join('');
     if (d) r.out.push(`<path d="${d}" fill="none" stroke="${esc(s.color)}" stroke-width="${n(lw)}" stroke-linejoin="round" stroke-linecap="round"/>`);
-    const dots = runs.flatMap((run) => (marks || run.length === 1 ? run : []));
-    if (dots.length) r.out.push(`<g fill="${esc(s.color)}" stroke="${esc(r.bg)}" stroke-width="${n(1.25 * r.sc)}">${dots.map((q) => `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${n(mr)}"/>`).join('')}</g>`);
+    const dots = runs.flatMap((run) => (marks || run.length === 1 ? run : run.filter((q) => s.own[q[3]])));
+    if (dots.length) r.out.push(`<g fill="${esc(s.color)}" stroke="${esc(r.bg)}" stroke-width="${n(1.25 * r.sc)}">${dots.map((q) => `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${n(mr)}"${fillAttr(s.own[q[3]])}/>`).join('')}</g>`);
     if (lab) {
       for (const q of runs.flat()) {
         const str = lab(q[2]);
@@ -800,7 +804,7 @@ function scatter(r: Ctx, box: Box, c: ChartData, ser: Ser[]): void {
   const lab = c.labels === true ? labelFmt(ser.flatMap((s) => s.pts.map((q) => q[1])), yc?.format, false) : null;
   for (const s of ser) {
     const pts = s.pts.map(([x, y]): [number, number, number] => [xOf(f.plot, bx, x), yOf(f.plot, ax, y), y]);
-    if (pts.length) r.out.push(`<g fill="${esc(s.color)}" fill-opacity="0.9" stroke="${esc(r.bg)}" stroke-width="${n(r.sc)}">${pts.map((q) => `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${n(mr)}"/>`).join('')}</g>`);
+    if (pts.length) r.out.push(`<g fill="${esc(s.color)}" fill-opacity="0.9" stroke="${esc(r.bg)}" stroke-width="${n(r.sc)}">${pts.map((q, i) => `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${n(mr)}"${fillAttr(s.ptOwn[i])}/>`).join('')}</g>`);
     if (lab) {
       for (const q of pts) {
         const str = lab(q[2]);
@@ -865,7 +869,7 @@ function radar(r: Ctx, box: Box, c: ChartData, ser: Ser[], cats: string[]): void
     const col = esc(s.color);
     if (d) r.out.push(`<path d="${d}" fill="${full ? col : 'none'}"${full ? ' fill-opacity="0.12"' : ''} stroke="${col}" stroke-width="${n(lw)}" stroke-linejoin="round" stroke-linecap="round"/>`);
     const live = runs.flat();
-    if (marks && live.length) r.out.push(`<g fill="${col}" stroke="${esc(r.bg)}" stroke-width="${n(r.sc)}">${live.map((q) => { const [x, y] = pt(q.i, q.rr).split(','); return `<circle cx="${x}" cy="${y}" r="${n(mr)}"/>`; }).join('')}</g>`);
+    if (marks && live.length) r.out.push(`<g fill="${col}" stroke="${esc(r.bg)}" stroke-width="${n(r.sc)}">${live.map((q) => { const [x, y] = pt(q.i, q.rr).split(','); return `<circle cx="${x}" cy="${y}" r="${n(mr)}"${fillAttr(s.own[q.i])}/>`; }).join('')}</g>`);
     if (lab) {
       for (const q of live) {
         const str = lab(q.v);
@@ -914,10 +918,10 @@ function pie(r: Ctx, box: Box, c: ChartData, ser: Ser[], cats: string[], dough: 
     r.out.push(`<path d="${arcPath(cx, cy, R0 * hole, R0, -Math.PI / 2, TAU - Math.PI / 2)}" fill="${esc(r.grid)}" fill-rule="evenodd"/>`);
     return;
   }
-  const colors = cats.map((_, i) => safeColor(r.th, null, i));
+  const colors = rings.map((_, ring) => cats.map((__, i) => ser[ring]?.own[i] ?? safeColor(r.th, null, i)));
   const pf = clean(c.axes?.y?.format);
   const pfmt = (fr: number): string => (pf ? formatValue(fr, pf, !pf.includes('%')) : formatValue(fr, fr >= 0.0995 ? '0%' : '0.#%'));
-  interface PL { i: number; mid: number; text: string; w: number; inside: boolean; rm: number }
+  interface PL { i: number; ring: number; mid: number; text: string; w: number; inside: boolean; rm: number }
   const layout = (R: number): PL[] => {
     const out: PL[] = [];
     const ri = R * hole;
@@ -936,7 +940,7 @@ function pie(r: Ctx, box: Box, c: ChartData, ser: Ser[], cats: string[], dough: 
         const s = pfmt(v / g.tot);
         const w = tw(s, dfs, true);
         const inside = outer - inner >= dfs * 1.6 && rm * sw >= w + dfs * 0.8;
-        if (inside || ring === K - 1) out.push({ i, mid, text: s, w, inside, rm });
+        if (inside || ring === K - 1) out.push({ i, ring, mid, text: s, w, inside, rm });
       });
     });
     return out;
@@ -959,7 +963,7 @@ function pie(r: Ctx, box: Box, c: ChartData, ser: Ser[], cats: string[], dough: 
     g.vals.forEach((v, i) => {
       if (v <= 0) return;
       const a1 = a0 + (v / g.tot) * TAU;
-      r.out.push(`<path d="${arcPath(cx, cy, inner, inner + t, a0, a1)}" fill="${esc(colors[i] ?? '#888888')}" fill-rule="evenodd" stroke="${esc(r.bg)}" stroke-width="${n(sw)}" stroke-linejoin="round"/>`);
+      r.out.push(`<path d="${arcPath(cx, cy, inner, inner + t, a0, a1)}" fill="${esc(colors[ring]?.[i] ?? '#888888')}" fill-rule="evenodd" stroke="${esc(r.bg)}" stroke-width="${n(sw)}" stroke-linejoin="round"/>`);
       a0 = a1;
     });
   });
@@ -967,7 +971,7 @@ function pie(r: Ctx, box: Box, c: ChartData, ser: Ser[], cats: string[], dough: 
     if (!l.inside) continue;
     const x = cx + l.rm * Math.cos(l.mid);
     const y = cy + l.rm * Math.sin(l.mid) + dfs * 0.35;
-    r.late.push(() => { place(r, x, y, l.text, dfs, onColor(colors[l.i] ?? ''), 'middle', 600, false); });
+    r.late.push(() => { place(r, x, y, l.text, dfs, onColor(colors[l.ring]?.[l.i] ?? ''), 'middle', 600, false); });
   }
   const re = R + fs * 0.55;
   const colX = R + fs * 1.15;
@@ -1079,13 +1083,16 @@ function normSeries(c: ChartData, th: ChartTheme, kind: Kind): Ser[] {
   return list.map((s, i) => {
     const values: unknown[] = Array.isArray(s.values) ? s.values : [];
     const vals = values.map((v): number | null => (Array.isArray(v) ? (fin(v[1]) ? v[1] : null) : fin(v) ? v : null));
+    const given: unknown[] = Array.isArray(s.pointColors) ? s.pointColors : [];
+    const own = values.map((_, j) => (given[j] ? safeColor(th, given[j] as Color, i) : null));
     const pts: Array<[number, number]> = [];
+    const ptOwn: Array<string | null> = [];
     values.forEach((v, j) => {
-      if (Array.isArray(v)) { if (fin(v[0]) && fin(v[1])) pts.push([v[0], v[1]]); }
-      else if (fin(v)) pts.push([j + 1, v]);
+      const pair: [unknown, unknown] = Array.isArray(v) ? [v[0], v[1]] : [j + 1, v];
+      if (fin(pair[0]) && fin(pair[1])) { pts.push([pair[0], pair[1]]); ptOwn.push(own[j] ?? null); }
     });
     const sk: 'column' | 'line' = s.kind === 'line' || s.kind === 'column' ? s.kind : kind === 'combo' && !anyKind && list.length > 1 && i === list.length - 1 ? 'line' : 'column';
-    return { name: clean(s.name) || `Series ${i + 1}`, color: safeColor(th, s.color ?? null, i), kind: sk, vals, pts };
+    return { name: clean(s.name) || `Series ${i + 1}`, color: safeColor(th, s.color ?? null, i), kind: sk, vals, pts, own, ptOwn };
   });
 }
 
@@ -1112,7 +1119,7 @@ function render(c: ChartData, W: number, H: number, th: ChartTheme, out: string[
   const round = kind === 'pie' || kind === 'doughnut';
   const lp = c.legend === 'none' || c.legend === 'top' || c.legend === 'bottom' || c.legend === 'left' || c.legend === 'right' ? c.legend : ser.length > 1 || round ? 'bottom' : 'none';
   const items: LItem[] = round
-    ? cats.map((label, i) => ({ label, color: safeColor(th, null, i), mark: 'box' }))
+    ? cats.map((label, i) => ({ label, color: ser[0]?.own[i] ?? safeColor(th, null, i), mark: 'box' }))
     : ser.map((s) => ({ label: s.name, color: s.color, mark: kind === 'scatter' ? 'dot' : kind === 'line' || kind === 'radar' || (kind === 'combo' && s.kind === 'line') ? 'line' : 'box' }));
   box = legend(r, box, lp, items);
   if (box.w >= 2 && box.h >= 2) {

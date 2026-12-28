@@ -132,8 +132,28 @@ export class LiveClient {
 
   doc(deckId: string): DeckDoc | undefined { return this.docs.get(deckId); }
 
-  undo(deckId: string, scope: 'step' | 'turn' = 'step'): void { this.raw({ t: 'undo', deck: deckId, scope }); }
-  redo(deckId: string): void { this.raw({ t: 'redo', deck: deckId }); }
+  private get isOpen(): boolean { return this.ws?.readyState === WebSocket.OPEN; }
+
+  undo(deckId: string, scope: 'step' | 'turn' = 'step'): void {
+    if (this.isOpen) { this.raw({ t: 'undo', deck: deckId, scope }); return; }
+    const doc = this.docs.get(deckId);
+    const last = scope === 'step' ? doc?.lastPendingId : undefined;
+    if (doc && last && this.queue.some((text) => this.queuedStep(text)?.id === last)) {
+      this.dropQueued(deckId, new Set([last]));
+      doc.dropPending(last);
+    } else this.onNotice?.('Undo works again when the connection is back.', 'info');
+  }
+
+  redo(deckId: string): void {
+    if (this.isOpen) this.raw({ t: 'redo', deck: deckId });
+    else this.onNotice?.('Redo works again when the connection is back.', 'info');
+  }
+  deliver(doc: DeckDoc): void {
+    const body = JSON.stringify({ leaving: doc.unsent(), client: this.clientId });
+    const post = (keepalive: boolean): Promise<Response> => fetch(`/api/decks/${encodeURIComponent(doc.id)}/steps`, { method: 'POST', keepalive, headers: { 'Content-Type': 'application/json' }, body });
+    void post(body.length < 60000).catch(() => post(false)).catch(() => undefined);
+  }
+
   presence(deckId: string, slide: string | null, sel: string[]): void {
     if (this.held) return;
     if (this.connected) this.lastPresence = performance.now();
@@ -213,6 +233,14 @@ export class LiveClient {
         this.dropQueued(deckId, new Set([m.id]));
       }
       this.onNotice?.(`A change did not apply: ${String(m.error)}. The deck was refreshed.`, 'error');
+      return;
+    }
+    if (t === 'saved' || t === 'saveFailed') {
+      const doc = this.docs.get(deckId);
+      if (!doc) return;
+      if (t === 'saved') doc.savedRev = Math.max(doc.savedRev, Number(m.rev));
+      doc.saveError = t === 'saved' ? '' : String(m.error);
+      doc.onAck?.();
       return;
     }
     if (t === 'notice') {

@@ -83,11 +83,11 @@ const waiting = new Map<string, Waiting>();
 const adders: Array<(r: ConsentRequest) => void> = [];
 const withdrawers: Array<(id: string) => void> = [];
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-const SETTLE_MS = 1000;
-let changedAt = 0;
-const changed = (): void => { changedAt = Date.now(); };
+
+let reachable = (): boolean => true;
 
 export const outsideAgents = {
+  through(connected: () => boolean): void { reachable = connected; },
   ask(args: Record<string, unknown>): Promise<ConsentAnswer | null> {
     const id = text(args.request) || `w${Date.now().toString(36)}${waiting.size}`;
     const had = waiting.get(id);
@@ -99,7 +99,6 @@ export const outsideAgents = {
     };
     return new Promise((resolve) => {
       waiting.set(id, { request, settle: (answer) => { if (waiting.get(id)?.request === request) waiting.delete(id); resolve(answer); } });
-      changed();
       for (const add of adders) add(request);
     });
   },
@@ -107,7 +106,6 @@ export const outsideAgents = {
     const w = waiting.get(id);
     if (!w) return;
     w.settle(null);
-    changed();
     for (const withdraw of withdrawers) withdraw(id);
   },
   subscribe(add: (r: ConsentRequest) => void, withdraw: (id: string) => void): void {
@@ -117,8 +115,8 @@ export const outsideAgents = {
   },
   answer(id: string, choice: ConsentChoice): Promise<void> {
     const w = waiting.get(id);
-    if (!w || Date.now() - changedAt < SETTLE_MS) return Promise.resolve();
-    changed();
+    if (!w) return Promise.resolve();
+    if (!reachable()) return Promise.reject(new Error('offline'));
     w.settle(choice === 'deny' ? { allowed: false } : choice === 'once' ? { allowed: true, once: true } : { allowed: true });
     return Promise.resolve();
   },

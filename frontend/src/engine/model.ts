@@ -80,7 +80,7 @@ export interface TableData { cols: number[]; rows: TableRow[]; style?: TableStyl
 export interface TableElement extends ElementBase { type: 'table'; table: TableData }
 
 export type ChartKind = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'doughnut' | 'scatter' | 'radar' | 'combo';
-export interface ChartSeries { name: string; values: Array<number | null> | Array<[number, number]>; color?: Color | null; kind?: 'column' | 'line' }
+export interface ChartSeries { name: string; values: Array<number | null> | Array<[number, number]>; color?: Color | null; kind?: 'column' | 'line'; pointColors?: Array<Color | null> }
 export interface ChartAxis { min?: number | null; max?: number | null; format?: string; title?: string; line?: { color?: Color; width?: number } | false; labels?: boolean }
 export interface ChartData {
   kind: ChartKind; categories: string[]; series: ChartSeries[]; title?: string; legend?: 'none' | 'top' | 'bottom' | 'left' | 'right';

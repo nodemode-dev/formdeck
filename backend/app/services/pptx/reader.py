@@ -13,9 +13,10 @@ from pptx.parts.presentation import PresentationPart
 from app.core import ids
 
 from .colors import SLOTS, base_hex, color_child
+from .comments import read_authors, read_comments
 from .embed_fonts import import_embedded
 from .ooxml import NS, emu_pt, find, findall, int_attr, parse, slugify
-from .read_context import ReadContext, ThemeStyles
+from .read_context import ReadContext, ThemeStyles, text_keys
 from .read_elements import read_shape_tree
 from .read_layouts import assign_semantics, assign_slots, match_layout_ph
 from .read_anim import read_timing, read_tree_mapped
@@ -92,6 +93,9 @@ class _Importer:
         self.master_themes: dict[str, tuple] = {}
         self.layout_masters: dict[str, str] = {}
         self._master_clrmap: dict | None = None
+        self.authors: dict = {}
+        self.comments: list = []
+        self.comment_losses: set = set()
 
     def run(self, as_template: bool) -> dict:
         master_parts = []
@@ -118,6 +122,7 @@ class _Importer:
         self.ctx.where = ""
         for layout in layouts:
             assign_slots(layout, self.master_frames.get(layout["master"], {}))
+        self.authors = read_authors(self.prs_part)
         slides = [self._slide(part, sid, n) for n, (_, part, sid) in enumerate(slide_entries, 1)]
         self._enter(None, "", None)
         self._deck_warnings(slide_entries)
@@ -132,28 +137,23 @@ class _Importer:
             "layouts": layouts,
             "slides": slides,
             "sections": read_sections(self.prs_el, [(num, sid) for num, _, sid in slide_entries]),
-            "comments": [],
+            "comments": [{"id": f"c{n}", **c} for n, c in enumerate(self.comments, 1)],
             "media": self.ctx.deck_media,
             "meta": {},
         }
         deck.update(read_show(self.prs_part, slide_entries))
-        if self._has_comments():
+        if self.comments:
             deck["review"] = {"enabled": True}
         guides = read_guides(self.prs_el)
         if guides:
             deck["guides"] = guides
         deck["title"] = self._title(slides)
         deck["meta"] = self._meta()
+        if self.ctx.font_scales:
+            deck["meta"]["fontScaleText"] = text_keys(slides, self.ctx.font_scales)
         if as_template:
             deck["template"] = {"id": re.sub(r"_+", "-", slugify(deck["title"])), "name": deck["title"], "source": "imported", "license": "user"}
         return deck
-
-    def _has_comments(self) -> bool:
-        for part in self.package.iter_parts():
-            name = str(part.partname).lower()
-            if name.startswith("/ppt/comments/") and name.endswith(".xml"):
-                return True
-        return False
 
     def _load_theme(self, master_part, master_id: str) -> dict:
         try:
@@ -311,6 +311,7 @@ class _Importer:
         transition = read_transition(el)
         if transition is not None:
             slide["transition"] = transition
+        self.comments += read_comments(part, slide_id, self.authors, slide["elements"], shape_ids, self.comment_losses)
         animations = read_timing(el, shape_ids, slide["elements"], self.ctx)
         if animations:
             slide["animations"] = animations
@@ -334,6 +335,9 @@ class _Importer:
         if any(str(p.partname).lower().endswith("vbaproject.bin") for p in self.package.iter_parts()):
             self.ctx.where = ""
             self.ctx.warn("This file contains VBA macro modules (vbaProject.bin). They were not imported and nothing was run; formdeck macros are JavaScript.")
+        if self.comment_losses:
+            self.ctx.where = ""
+            self.ctx.warn(f"Comments were imported without {', '.join(sorted(self.comment_losses))}, and saving over this file drops them.")
 
     def _title(self, slides: list) -> str:
         try:
@@ -359,5 +363,8 @@ class _Importer:
             pass
         if self.ctx.font_scales:
             meta["fontScales"] = self.ctx.font_scales
+        meta["commentsRead"] = True
+        if self.comment_losses:
+            meta["commentsLost"] = sorted(self.comment_losses)
         meta["importWarnings"] = list(self.ctx.warnings)
         return meta

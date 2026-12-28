@@ -100,6 +100,7 @@ def _pdf(title: str, author: str, meta: dict, images: list[bytes], notes: dict |
             c._code.append("EMC")
         sect, runs = pdf_tags.layout(info, ph)
         mc = 0
+        rest: list[list[str]] = []
         for run in runs:
             whole = live_page and run.items and all(it.get("words") for it in run.items)
             if run.elem is None:
@@ -157,12 +158,17 @@ def _pdf(title: str, author: str, meta: dict, images: list[bytes], notes: dict |
             div = pdf_tags.Elem("Div")
             sect.kids.append(div)
             for para in (text.split("\n") if text else ["(no notes)"]):
+                lines = simpleSplit(para, note_font, 14 * k, pw - 96 * k) or [""]
+                if rest or y < 24 * k:
+                    rest.append(lines)
+                    continue
                 p = pdf_tags.Elem("P", mcids=[mc])
                 div.kids.append(p)
                 c._code.append(f"/P <</MCID {mc}>> BDC")
                 mc += 1
-                for line in simpleSplit(para, note_font, 14 * k, pw - 96 * k) or [""]:
+                for n, line in enumerate(lines):
                     if y < 24 * k:
+                        rest.append(lines[n:])
                         break
                     c.setFont(note_font, 14 * k)
                     c.drawString(48 * k, y, line)
@@ -178,6 +184,25 @@ def _pdf(title: str, author: str, meta: dict, images: list[bytes], notes: dict |
         c.bookmarkPage(key)
         c.addOutlineEntry(str(info.get("title") or f"Slide {info.get('n') or i + 1}")[:120], key, level=0)
         c.showPage()
+        while rest:
+            more, div = pdf_tags.Elem(sect.role), pdf_tags.Elem("Div")
+            more.kids.append(div)
+            sects.append(more)
+            c.setFillColorRGB(0.15, 0.15, 0.15)
+            y, mc = ph - 48 * k, 0
+            while rest and y >= 24 * k:
+                lines = rest[0]
+                div.kids.append(pdf_tags.Elem("P", mcids=[mc]))
+                c._code.append(f"/P <</MCID {mc}>> BDC")
+                mc += 1
+                while lines and y >= 24 * k:
+                    c.setFont(note_font, 14 * k)
+                    c.drawString(48 * k, y, lines.pop(0))
+                    y -= 14 * k * 1.35
+                c._code.append("EMC")
+                if not lines:
+                    rest.pop(0)
+            c.showPage()
     c.save()
     raw = buf.getvalue()
     lang = str(meta.get("lang") or "")
@@ -336,6 +361,25 @@ async def _deliver_for_agent(call, name: str, data: bytes) -> dict:
     except OSError as exc:
         raise HTTPException(400, f"Could not write {call.target}: {exc}")
     return {"path": str(path), "bytes": len(data), "name": path.name, "url": ""}
+
+
+async def note_scales(deck_id: str, given) -> None:
+    from app.services.pptx.writer import keep_scales
+
+    try:
+        s = STORE.session(deck_id)
+    except KeyError:
+        raise HTTPException(404, "no such deck")
+    async with s.lock:
+        changed = keep_scales(s.deck, given)
+    if changed:
+        STORE.save_now(deck_id)
+
+
+@router.post("/decks/{deck_id}/measured")
+async def measured(deck_id: str, body: dict = Body(...)) -> dict:
+    await note_scales(deck_id, body.get("fontScales"))
+    return {"ok": True}
 
 
 @router.post("/decks/{deck_id}/compose")
@@ -537,15 +581,16 @@ def gif_bytes(images: list[bytes], holds: list[int], fades: list[int] | None = N
 
 
 async def gif_from_window(deck: dict, picked: list[int] | None, width: int = 960) -> tuple[bytes, str, int]:
-    from app.services import bridge
+    from app.services import agent_paths, bridge
     slides = [deck["slides"][i] for i in picked] if picked is not None else [s for s in deck.get("slides") or [] if not s.get("hidden")]
     if not slides:
         raise ValueError("there are no slides to export")
     tmp = Path(tempfile.mkdtemp(prefix="gif-", dir=config.exports_dir()))
     try:
         scale = max(0.25, min(4.0, width / float((deck.get("size") or {}).get("w") or 960)))
-        payload = {"deck": deck["id"], "format": "png", "slides": [s["id"] for s in slides], "path": str(tmp), "scale": scale}
-        res = await bridge.window_call("export_raster", payload, deck["id"], 300)
+        payload = {"deck": deck["id"], "format": "png", "slides": [s["id"] for s in slides], "scale": scale}
+        target = {"target": tmp / ("frames.png" if len(slides) == 1 else "frames.zip"), "parent": agent_paths.identity(tmp)}
+        res = await bridge.window_call("export_raster", payload, deck["id"], 300, call=target)
         if res is None or res.get("isError"):
             raise ValueError(((res or {}).get("content") or [{}])[0].get("text") or "the formdeck window closed before rendering")
         pngs: list[bytes] = []
