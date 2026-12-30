@@ -126,6 +126,21 @@ formdeck hosts Form extensions (Form Extension Contract, API 1): FormPortal inst
 - **Size, in lines:** about 49,200 of TypeScript, 3,100 of CSS, 29,800 of Python, 1,200 of Rust (product code, tests excluded; `./formdeck counts --check` verifies it).
 - **Tested:** pytest suites in `backend/tests` and a browser window test in `frontend/tests`.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formdeck/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formdeck/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formdeck/score.svg" alt="FormDeck's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormDeck compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formdeck](https://formai.tools/benchmarks/formdeck/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
