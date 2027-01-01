@@ -8,6 +8,7 @@ import { mediaUrl, SlideView } from '../render/slide';
 import { el, patchList, q, reserve, setClass, setDisabled, setHidden, setHtml, setStyleVar, setText, setTitle } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
+import { confirmAction } from '../ui/dialogs';
 import { Captions, CaptionView, bindCaptionFields, captionFields, captionsSupported, type CapLine, type CaptionPrefs } from './captions';
 import { SpeechCoach, coachSummary } from './coach';
 import { camerasOf } from '../editor/camera';
@@ -18,10 +19,11 @@ import { prepareStills } from '../render/video-still';
 import { Recorder } from './recorder';
 import { buildState, buildSteps, displaced, type Item, type Step, type Unit } from './steps';
 import { usePresenterView } from './presenter-prefs';
+import { arrangement, endShow, extendDisplays, IN_DESKTOP, nextDisplay, pickDisplays, placeShow, screensJoined, showDisplays, type Displays } from './displays';
 import { ShowAutoAdvance } from './auto-advance';
 import { horizontalSwipe, installInputKind, isTouchInput } from '../ui/touch';
 
-export interface ShowOptions { doc: DeckDoc; start: number; presenter: boolean; live: LiveClient; onEnd?: (slideId: string) => void; from?: 'start' | 'current'; custom?: string; record?: boolean; rehearse?: boolean; coach?: boolean; remote?: boolean }
+export interface ShowOptions { doc: DeckDoc; start: number; presenter: boolean; live: LiveClient; onEnd?: (slideId: string) => void; from?: 'start' | 'current'; custom?: string; record?: boolean; rehearse?: boolean; coach?: boolean; remote?: boolean; screen?: boolean }
 
 interface Stroke { c: string; w: number; p: number[]; h?: 1 }
 type Mode = 'pointer' | 'pen' | 'eraser' | 'laser';
@@ -38,29 +40,10 @@ type Msg =
   | { type: 'hello' }
   | { type: 'end' };
 
-const TAURI = '__TAURI_INTERNALS__' in window;
-
-interface ScreenBox { left: number; top: number; width: number; height: number }
-interface DetailedScreen extends Screen { left: number; top: number; availLeft: number; availTop: number; isPrimary?: boolean }
-export interface ScreenLayout { count: number; other: ScreenBox | null; here: Screen | null; otherScreen: Screen | null }
-
-export async function screenLayout(): Promise<ScreenLayout> {
-  const none: ScreenLayout = { count: 0, other: null, here: null, otherScreen: null };
-  if (TAURI) {
-    try { return { ...none, count: Number(await (await import('@tauri-apps/api/core')).invoke('monitor_count')) || 0 }; } catch { return none; }
-  }
-  const scr = window.screen as Screen & { isExtended?: boolean };
-  if (scr.isExtended === false) return { ...none, count: 1 };
-  const details = (window as unknown as { getScreenDetails?: () => Promise<{ screens: DetailedScreen[]; currentScreen: DetailedScreen }> }).getScreenDetails;
-  if (!scr.isExtended || !details) return none;
-  try {
-    const d = await details.call(window);
-    const other = d.screens.find((s) => s !== d.currentScreen) ?? null;
-    return { count: d.screens.length, other: other ? { left: other.left, top: other.top, width: other.width, height: other.height } : null, here: d.currentScreen, otherScreen: other };
-  } catch {
-    return { ...none, count: 2 };
-  }
-}
+const TAURI = IN_DESKTOP;
+const ONE_DISPLAY = 'FormDeck sees one display. If a projector is showing the same picture as this screen, the audience would see your notes. To keep them private, extend the displays in your system\'s display settings, then choose Show Presenter View.';
+const FILL = 'formdeck-fill';
+const WATCH_MS = 1000;
 const IDLE_MS = 2500;
 const NOTES_KEY = 'formdeck.notesSize';
 const SPLIT_KEY = 'formdeck.presenterSplit';
@@ -114,7 +97,7 @@ ${btn('prev', 'Previous (Left)', icon('chevronLeft', 16))}<span class="fd-show-c
 <div class="fd-show-qa" role="log" aria-live="polite" aria-label="Questions from the audience"><p class="fd-show-q-none">People following through a share link can ask questions here.</p></div>
 </aside>
 </div>
-<div class="fd-show-pop fd-show-display" hidden>${item('swap', 'Swap Presenter View and Slide Show')}${item('duplicate', 'Duplicate Slide Show')}</div>
+<div class="fd-show-pop fd-show-display" hidden>${item('use-display', 'Show Slides on the Other Display')}${item('swap', 'Swap Presenter View and Slide Show')}${item('duplicate', 'Duplicate Slide Show')}<div class="fd-menu-sep"></div>${item('show-screen', 'Show on Another Computer...')}</div>
 <div class="fd-show-pop fd-show-pens" hidden><div class="fd-show-swatches">${INKS.map(([c, n]) => `<button class="fd-show-swatch" type="button" data-act="color" data-color="${c}" title="${n} pen" aria-label="${n} pen" style="--swatch:${c}"></button>`).join('')}</div>${item('highlighter', 'Highlighter', 'Ctrl+I')}${item('laser', 'Laser pointer', 'L')}${item('eraser', 'Eraser', 'Ctrl+E')}${item('clear', 'Erase all ink on slide', 'E')}${item('pointer', 'Stop drawing', 'Esc')}</div>
 <div class="fd-show-pop fd-show-more" hidden>${item('presenter-on', 'Show Presenter View')}${item('presenter-off', 'Hide Presenter View')}${item('white', 'White screen', 'W')}${item('auto', 'Pause automatic advance', 'S')}${item('bar', 'Hide controls', 'Ctrl+H')}${item('fullscreen', 'Full screen', 'F')}<div class="fd-menu-sep"></div>${item('captions', 'Turn on captions', 'J')}${CC_SET}<div class="fd-menu-sep"></div>${item('end', 'End show', 'Esc')}</div>
 <div class="fd-show-grid" hidden><div class="fd-show-grid-head"><span class="fd-show-grid-title">All slides</span><span class="fd-show-grid-hint">Arrow keys to move, Enter to open, Esc to close</span>${btn('grid-close', 'Close (Esc)', icon('close', 16))}</div><div class="fd-show-grid-list"></div></div>
@@ -297,7 +280,16 @@ class Show {
   private wheelAt = 0;
   private inkPost = 0;
   private laserPost = 0;
-  private full: 'dom' | 'tauri' | null = null;
+  private full: 'dom' | 'tauri' | 'shell' | null = null;
+  private slidesOn = '';
+  private arranged = '';
+  private lost = false;
+  private arrived = false;
+  private copied = false;
+  private slidesClosed = false;
+  private screens = 0;
+  private looking = false;
+  private lookedAt = 0;
   private wasFull = false;
   private escHeld = false;
   private screenLock: WakeLockSentinel | null = null;
@@ -374,7 +366,7 @@ class Show {
       this.pen = pen;
       if (!INKS.some(([c]) => c === pen)) q(this.pens, '.fd-show-swatches').appendChild(el(`<button class="fd-show-swatch" type="button" data-act="color" data-color="${pen}" title="Show pen" aria-label="Show pen" style="--swatch:${pen}"></button>`));
     }
-    setClass(r, 'is-kiosk', !!this.set.kiosk && !audienceMode);
+    setClass(r, 'is-kiosk', !!opts.screen || !!this.set.kiosk && !audienceMode);
     if (opts.record && !audienceMode) {
       this.rec = new Recorder({ doc: this.doc, flash: (t, ms) => this.flash(t, ms), step: () => this.step });
       r.insertBefore(this.rec.bar, r.firstChild);
@@ -412,14 +404,17 @@ class Show {
       this.chan.onmessage = (e: MessageEvent<Msg>) => this.onMsg(e.data);
     }
     if (!this.audienceMode) this.opts.live.onQuestion = (item) => this.addQuestion(item);
-    if (this.opts.remote) this.mountAsk();
+    if (this.opts.remote && !this.opts.screen) this.mountAsk();
     let presenter = this.opts.presenter;
-    if (!presenter && !this.audienceMode && !this.opts.record && !this.opts.rehearse && usePresenterView()) presenter = (await screenLayout()).count >= 2;
-    if (presenter && !this.audienceMode) void this.openAudience();
-    else if (!this.audienceMode || TAURI) void this.fullscreen(true);
-    else if (new URLSearchParams(location.search).get('placed') !== '1') this.flash('Click anywhere or press F for full screen', 6000);
+    if (!presenter && !this.audienceMode && !this.opts.record && !this.opts.rehearse && usePresenterView()) presenter = (await showDisplays()).count >= 2 || await screensJoined(this.doc.id) > 0;
+    if (this.closed) return;
+    const opened = presenter && !this.audienceMode ? this.openAudience().catch(() => this.noAudience()) : null;
+    if (opened) this.flash('', -1);
+    else if (!this.audienceMode) void this.fullscreen(true);
+    else if (!TAURI && !document.fullscreenElement && new URLSearchParams(location.search).get('placed') !== '1') this.flash('Click anywhere or press F for full screen', 6000);
     if (this.audienceMode) this.post({ type: 'hello' });
     await ensureFonts(fontsOfDeck(this.doc.deck));
+    await opened;
     if (this.closed) return;
     this.layout(true);
     const slides = this.doc.deck.slides;
@@ -530,7 +525,9 @@ class Show {
       window.addEventListener(type, fn, capture);
       this.offs.push(() => window.removeEventListener(type, fn, capture));
     };
-    win('keydown', (e) => this.onKey(e), true);
+    win('keydown', (e) => { this.onKey(e); this.fillAudience(); }, true);
+    win('pointerup', () => this.fillAudience(), true);
+    if (this.audienceMode && !TAURI && !this.opts.remote) win('message', (e) => { if (e.origin === location.origin && e.data === FILL) void this.fullscreen(true); });
     win('paste', (e) => e.stopPropagation(), true);
     win('pagehide', () => { if (!this.audienceMode && !this.closed) this.post({ type: 'end' }); });
     const awake = (): void => void this.stayAwake();
@@ -589,6 +586,7 @@ class Show {
       if (this.popOpen() && !t.closest('.fd-show-pop') && !t.closest('[data-act="pen"], [data-act="more"], [data-act="display"]')) { this.closePops(); this.swallow = true; }
     }, true);
     r.addEventListener('click', (e) => {
+      if (this.opts.screen) { this.fillScreen(); return; }
       const t = e.target as HTMLElement;
       const b = t.closest<HTMLElement>('[data-act]');
       const swallow = this.swallow;
@@ -664,26 +662,81 @@ class Show {
   }
 
   private async openAudience(): Promise<void> {
-    const layout = await screenLayout();
-    if (this.closed) return;
+    let d = await showDisplays();
+    if (d.count === 1 && d.extendable) d = await extendDisplays().catch(() => d);
+    const joined = await screensJoined(this.doc.id);
+    if (this.closed) { if (TAURI) void endShow(); return; }
+    this.screens = joined;
+    this.arranged = arrangement(d);
+    this.copied = d.mirrored;
+    this.lost = this.arrived = this.slidesClosed = false;
     if (!this.chan && !this.opts.remote) { this.chan = new BroadcastChannel(`formdeck-show-${this.doc.id}`); this.chan.onmessage = (e: MessageEvent<Msg>) => this.onMsg(e.data); }
-    if (layout.count === 1) { this.presenterHere(); return; }
+    if (d.count === 1) { await this.oneDisplay(d); return; }
     const url = this.audienceUrl(Math.max(0, this.cur ? this.curIndex : this.opts.start));
     this.solo = false;
     this.muted = true;
     this.consoleOn(true);
+    const at = pickDisplays(d.displays, this.slidesOn);
     if (TAURI) {
-      void this.fullscreen(true);
-      void import('@tauri-apps/api/core').then((m) => m.invoke('open_presenter', { url })).catch(() => this.noAudience());
+      const mine = this.full === 'tauri' && !this.wasFull;
+      this.full = 'shell';
+      this.slidesOn = at.slides?.id ?? '';
+      this.looking = true;
+      await placeShow(at, mine, url).catch(() => this.noAudience());
+      this.looking = false;
+      this.lookedAt = performance.now();
       return;
     }
-    const o = layout.other;
-    if (o && layout.here) {
-      try { await document.documentElement.requestFullscreen({ navigationUI: 'hide', screen: layout.here } as FullscreenOptions); this.full = 'dom'; } catch { this.full = null; }
+    const o = at.slides;
+    if (o && at.notes?.screen) {
+      try { await document.documentElement.requestFullscreen({ navigationUI: 'hide', screen: at.notes.screen } as FullscreenOptions); this.full = 'dom'; } catch { this.full = null; }
     }
     const w = window.open(`${url}${o ? '&placed=1' : ''}`, `formdeck-audience-${this.doc.id}`, o ? `popup,fullscreen,left=${o.left},top=${o.top},width=${o.width},height=${o.height}` : 'popup');
     if (w) this.audienceWin = w;
     else this.noAudience();
+  }
+
+  private async oneDisplay(d: Displays): Promise<void> {
+    const safe = !d.mirrored && (d.certain || this.screens > 0);
+    const notes = safe || await confirmAction('Presenter View', ONE_DISPLAY, 'Show My Notes Here', false, 'Show Slides Only');
+    if (this.closed) return;
+    this.root.focus({ preventScroll: true });
+    if (notes) { this.presenterHere(); return; }
+    this.solo = false;
+    this.muted = false;
+    if (this.presenting) this.consoleOn(false);
+    void this.fullscreen(true);
+  }
+
+  private async watchDisplays(): Promise<void> {
+    if (this.looking || performance.now() - this.lookedAt < WATCH_MS) return;
+    this.looking = true;
+    try {
+      if (this.solo) this.screens = await screensJoined(this.doc.id);
+      if (!TAURI && this.solo && this.copied) this.copied = (await showDisplays()).mirrored;
+      if (!TAURI) { this.arrived = this.solo && !this.copied && (window.screen as Screen & { isExtended?: boolean }).isExtended === true; return; }
+      let d = await showDisplays();
+      if (this.closed || !d.count) return;
+      this.slidesClosed = !this.solo && !d.slidesOpen;
+      if (arrangement(d) === this.arranged) return;
+      if (this.solo) { await this.openAudience(); return; }
+      if (d.count === 1 && d.extendable) d = await extendDisplays().catch(() => d);
+      if (this.closed) return;
+      this.arranged = arrangement(d);
+      this.lost = d.count === 1;
+      if (d.slidesOpen) await placeShow(pickDisplays(d.displays, this.slidesOn), false).catch(() => undefined);
+    } finally {
+      this.looking = false;
+      this.lookedAt = performance.now();
+    }
+  }
+
+  private statusText(): string {
+    if (this.lost) return 'The projector was disconnected. The slides return when it is back.';
+    if (this.slidesClosed || this.audienceWin?.closed) return 'Audience window closed';
+    if (this.arrived) return 'A second display is connected.';
+    if (this.solo) return this.screens ? 'The slides are on another computer.' : 'One display: an audience would see your notes too.';
+    return this.rehearsal ? 'Rehearsing' : '';
   }
 
   private presenterHere(): void {
@@ -704,7 +757,7 @@ class Show {
 
   private async presenterOn(): Promise<void> {
     if (this.presenting || this.audienceMode) return;
-    if (this.audienceWin && !this.audienceWin.closed) { this.muted = true; this.consoleOn(true); return; }
+    if (this.audienceWin && !this.audienceWin.closed || this.full === 'shell' && !this.slidesClosed) { this.muted = true; this.consoleOn(true); return; }
     await this.openAudience();
   }
 
@@ -721,21 +774,25 @@ class Show {
   }
 
   private async swapDisplays(): Promise<void> {
-    if (this.solo) { this.flash('There is no second display to swap with.', 2600); return; }
+    const d = await showDisplays();
+    if (this.solo || d.count === 1) { this.flash('There is no second display to swap with.', 2600); return; }
+    const at = pickDisplays(d.displays, nextDisplay(d.displays, pickDisplays(d.displays, this.slidesOn).slides));
     if (TAURI) {
-      try { await (await import('@tauri-apps/api/core')).invoke('swap_presenter'); } catch { this.flash('Could not swap the displays.', 2600); }
+      const before = this.slidesOn;
+      this.slidesOn = at.slides?.id ?? '';
+      try { await placeShow(at, false); } catch { this.slidesOn = before; this.flash('Could not swap the displays.', 2600); }
       return;
     }
     if (this.audienceWin && !this.audienceWin.closed) {
-      const layout = await screenLayout();
       const aw = this.audienceWin;
-      if (layout.other && layout.here && layout.otherScreen) {
-        const here = { left: window.screenX, top: window.screenY, width: window.outerWidth, height: window.outerHeight };
+      if (at.slides && at.notes?.screen) {
         try {
-          await document.documentElement.requestFullscreen({ navigationUI: 'hide', screen: layout.otherScreen } as FullscreenOptions);
+          await document.documentElement.requestFullscreen({ navigationUI: 'hide', screen: at.notes.screen } as FullscreenOptions);
           this.full = 'dom';
-          aw.moveTo(here.left, here.top);
-          aw.resizeTo(here.width, here.height);
+          this.slidesOn = at.slides.id;
+          if (aw.document.fullscreenElement) await aw.document.exitFullscreen().catch(() => undefined);
+          aw.moveTo(at.slides.left, at.slides.top);
+          aw.resizeTo(at.slides.width, at.slides.height);
           return;
         } catch { this.full = document.fullscreenElement ? 'dom' : null; }
       }
@@ -749,6 +806,12 @@ class Show {
   }
 
   private async fullscreen(on: boolean): Promise<void> {
+    if (this.full === 'shell') {
+      if (on) return;
+      this.full = null;
+      await endShow();
+      return;
+    }
     if (TAURI) {
       try {
         const w = (await import('@tauri-apps/api/window')).getCurrentWindow();
@@ -766,6 +829,20 @@ class Show {
       this.full = null;
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
     }
+  }
+
+  private fillAudience(): void {
+    const w = this.audienceWin;
+    if (TAURI || !w || w.closed) return;
+    try {
+      if (w.document.fullscreenElement || navigator.userActivation?.isActive !== true) return;
+      w.postMessage(FILL, { targetOrigin: location.origin, delegate: 'fullscreen' } as WindowPostMessageOptions);
+    } catch { return; }
+  }
+
+  private fillScreen(): void {
+    this.flash('', -1);
+    void this.fullscreen(true);
   }
 
   private post(m: Msg): void {
@@ -837,6 +914,7 @@ class Show {
   }
 
   private hello(): void {
+    if (!this.cur) return;
     this.post({ type: 'goto', slide: this.cur, step: this.step, end: this.atEnd });
     if (this.blank !== 'normal') this.post({ type: this.blank });
     for (const [slide, strokes] of this.ink) this.post({ type: 'ink', slide, strokes });
@@ -881,6 +959,7 @@ class Show {
   private onKey(e: KeyboardEvent): void {
     if (this.closed || (e.target as Element | null)?.closest?.('.fd-scrim')) return;
     e.stopPropagation();
+    if (this.opts.screen) { if (e.key.toLowerCase() === 'f') { e.preventDefault(); this.fillScreen(); } return; }
     if ((e.target as Element | null)?.closest?.('.fd-show-ask')) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
     const k = e.key, mod = e.ctrlKey || e.metaKey;
     if ((e.target as Element | null)?.classList?.contains('fd-show-split') && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); this.nudgeSplit(k === 'ArrowLeft' ? -2 : 2); return; }
@@ -944,7 +1023,7 @@ class Show {
     if (e.key === 'Escape' || e.key === 'g' || e.key === 'G' || e.key === '-') { e.preventDefault(); this.toggleGrid(); }
   }
 
-  private kiosk(): boolean { return !!this.set.kiosk && !this.audienceMode && !this.rec; }
+  private kiosk(): boolean { return !!this.opts.screen || !!this.set.kiosk && !this.audienceMode && !this.rec; }
 
   private act(name: string, anchor?: HTMLElement): void {
     if (this.kiosk() && NAV.has(name)) return;
@@ -988,7 +1067,7 @@ class Show {
       case 'auto-advance': this.aa.toggle(); break;
       case 'bar': this.root.classList.toggle('is-bar-off'); this.closePops(); break;
       case 'touch-bar': this.touchBar(); break;
-      case 'fullscreen': void this.fullscreen(!(document.fullscreenElement || this.full === 'tauri')); this.closePops(); break;
+      case 'fullscreen': if (this.full !== 'shell') void this.fullscreen(!(document.fullscreenElement || this.full === 'tauri')); this.closePops(); break;
       case 'end': this.closePops(); void this.exit(); break;
       case 'timer-pause':
         if (this.timerPausedAt) { this.timerPaused += performance.now() - this.timerPausedAt; this.timerPausedAt = 0; } else this.timerPausedAt = performance.now();
@@ -1004,6 +1083,8 @@ class Show {
       case 'rehearse': this.toggleRehearse(); break;
       case 'display': if (anchor) this.togglePop(this.displayPop, anchor); break;
       case 'swap': this.closePops(); void this.swapDisplays(); break;
+      case 'use-display': this.closePops(); void this.openAudience(); break;
+      case 'show-screen': this.closePops(); void import('../ui/dialogs-screen').then((m) => m.screenDialog(this.doc.id)); break;
       case 'duplicate': this.closePops(); this.duplicate(); break;
       case 'presenter-on': this.closePops(); void this.presenterOn(); break;
       case 'presenter-off': this.closePops(); this.duplicate(); break;
@@ -1992,10 +2073,13 @@ class Show {
   }
 
   private onTick(): void {
-    if (!this.presenting || this.closed) return;
+    if (this.closed) return;
+    if (this.presenting || this.full === 'shell') void this.watchDisplays();
+    if (!this.presenting) return;
     setText(q(this.root, '.fd-show-timer'), fmt((this.timerPausedAt || performance.now()) - this.t0 - this.timerPaused));
     setText(q(this.root, '.fd-show-clock'), new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
-    setText(q(this.root, '.fd-show-status'), this.audienceWin?.closed ? 'Audience window closed' : this.rehearsal ? 'Rehearsing' : '');
+    setText(q(this.root, '.fd-show-status'), this.statusText());
+    setHidden(q(this.displayPop, '[data-act="use-display"]'), !this.arrived);
   }
 
   private toggleRehearse(): void {
@@ -2141,7 +2225,7 @@ class Show {
     this.chan?.close();
     if (!this.audienceMode && this.opts.live.onQuestion) this.opts.live.onQuestion = null;
     this.rec?.leave();
-    const restore = this.fullscreen(false);
+    const restore = this.opts.screen ? Promise.resolve() : this.fullscreen(false);
     this.root.remove();
     document.body.classList.remove('fd-showing');
     if (active === this) active = null;
@@ -2181,6 +2265,22 @@ export function startShow(o: ShowOptions): void {
   const show = new Show(o, false);
   active = show;
   void show.start();
+}
+
+export async function bootScreen(deck: string): Promise<void> {
+  document.title = 'formdeck screen';
+  const wait = el('<button class="fd-screen-wait" type="button"><strong>Ready for the slide show</strong><span>Click to fill this screen.</span></button>');
+  wait.addEventListener('click', () => { void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined); });
+  document.body.appendChild(wait);
+  const live = new LiveClient('audience');
+  let first: Record<string, unknown> | null = null;
+  live.onShow = (_deck, m) => { if (m.type === 'goto') first = m; else if (m.type === 'end') first = null; };
+  live.onNotice = (t, kind) => toast(t, kind);
+  live.onDeleted = () => toast('This deck was deleted.', 'error');
+  live.connect();
+  const doc = await live.open(deck);
+  live.onShow = (_deck, m) => followShow({ doc, live, screen: true }, m);
+  if (first) followShow({ doc, live, screen: true }, first);
 }
 
 export async function bootAudience(): Promise<void> {

@@ -106,6 +106,7 @@ const ROWS: Record<string, Row> = {
   'design-ideas': ['Use when you want to see the current slide in every layout of its master, in master order, and pick one. With Agent layout ideas on in Preferences, the connected agent proposes the placements.'],
   'insert-slide-zoom': ['Use when a slide should show a clickable preview of another slide that jumps there in the show and comes back after it.'],
   'share-network': ['Use when people on the same network should open this deck from their own computers; makes view, comment or edit links (sharing is off until turned on).', 'v'],
+  'show-screen': ['Use when the projector or TV has its own computer on the same network: gives an address to type into its browser, which then shows only the slides.', 'v'],
   'colour-style-save': ['Use when a shape\'s fill colour should be saved under a name, such as a brand colour, to reuse.'],
   'colour-style-apply': ['Use when shapes should take a saved colour style.'],
   'colour-style-update': ['Use when you changed the fill of a shape that has a colour style and every shape with that style should match.'],

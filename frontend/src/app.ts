@@ -59,6 +59,7 @@ import { registerComponentCommands } from './editor/components';
 import { registerParamCommands } from './editor/param-commands';
 import { registerColourStyleCommands } from './editor/colour-styles';
 import { registerShareCommands } from './ui/dialogs-share';
+import { registerScreenCommand } from './ui/dialogs-screen';
 import { registerSlideZoomCommands } from './editor/slide-zoom';
 import { registerDesignIdeas } from './editor/design-ideas';
 import { registerCameraCommands } from './editor/camera';
@@ -675,6 +676,7 @@ export async function startApp(): Promise<void> {
   registerCreditCommands(commands, () => editor);
   registerComponentCommands(commands, () => editor);
   registerShareCommands(commands, () => editor?.doc.id ?? null);
+  registerScreenCommand(commands, () => editor?.doc.id ?? null);
   registerSlideZoomCommands(commands, () => editor);
   registerDesignIdeas(commands, () => editor);
   registerCameraCommands(commands, () => editor);
@@ -762,7 +764,7 @@ export async function startApp(): Promise<void> {
     { label: 'Slide', items: () => editor && editor.holderKind !== 'slide' ? MASTER_MENU : ['new-slide', 'duplicate-slide', 'delete-slide', 'hide-slide', '-', { label: 'Layout', items: editor ? layoutMenuItems(editor.doc.deck, (id) => !!commands.get(id)) : [] }, 'design-ideas', 'reset-slide', 'reset-placeholder', 'slide-background', 'format-background', '-', 'apply-template', 'slide-size', '-', 'add-section', 'rename-section'] },
     { label: 'Arrange', items: ['bring-front', 'bring-forward', 'send-backward', 'send-back', '-', 'align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', '-', 'distribute-h', 'distribute-v', '-', 'flip-h', 'flip-v', 'rotate-90', '-', 'group', 'ungroup', 'lock', '-', 'component-create', 'component-update', 'component-detach', '-', 'selection-pane'] },
     { label: 'Review', items: ['spelling', 'language', '-', 'check-deck', 'review-activity', 'review-compare', '-', 'review-enable', 'review-disable', 'review-ready', 'review-approve', 'review-changes', 'review-draft', '-', 'add-comment', '-', 'intake', 'agents'] },
-    { label: 'Present', items: ['present-start', 'present-current', 'presenter-view', 'use-presenter-view', '-', 'custom-shows', 'show-setup', 'subtitle-settings', 'rehearse-timings', 'rehearse-coach', '-', 'record-start', 'record-current', { label: 'Clear', items: ['clear-timing-current', 'clear-timing-all', '-', 'clear-narration-current', 'clear-narration-all'] }] },
+    { label: 'Present', items: ['present-start', 'present-current', 'presenter-view', 'use-presenter-view', 'show-screen', '-', 'custom-shows', 'show-setup', 'subtitle-settings', 'rehearse-timings', 'rehearse-coach', '-', 'record-start', 'record-current', { label: 'Clear', items: ['clear-timing-current', 'clear-timing-all', '-', 'clear-narration-current', 'clear-narration-all'] }] },
     { label: 'Extensions', items: () => exts?.menuItems() ?? ['ext-panel', 'ext-reload', 'ext-manage'] },
     { label: 'Help', items: ['help', 'shortcuts', 'key-tips', '-', { label: 'Demos', items: DEMOS.map((d) => d.command) }, '-', 'preferences'] },
   ];

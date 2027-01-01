@@ -32,6 +32,7 @@ NOT_TEXT = {
     "U2-Net", "Form", "Harbor", "Meadow", "Kiln", "Orchid", "Tide", "Citrus", "Ink",
     # 0.49.0: texts that only agents read (command descriptions, "when" hints, parameter notes
     # and command results), which the person never sees, so they are not translated.
+    "Use when the projector or TV has its own computer on the same network: gives an address to type into its browser, which then shows only the slides.",
     "Use when the current slide, or the slides selected in the slide panel or sorter, should go to the clipboard as pictures (PNG at twice the slide size) to paste as pictures on another slide or into another app.",
     "Use when the focused or right-clicked panel group in the properties panel should sit one place higher.",
     "Use when the focused or right-clicked panel group in the properties panel should sit one place lower.",

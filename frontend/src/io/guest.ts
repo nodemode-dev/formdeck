@@ -1,7 +1,7 @@
 import { DeckDoc } from '../engine/doc';
 import type { Op } from '../engine/ops';
 
-export type GuestRole = 'view' | 'comment' | 'edit';
+export type GuestRole = 'view' | 'comment' | 'edit' | 'screen';
 export interface Guest { role: GuestRole; deck: string }
 
 let current: Guest | null = null;
@@ -26,6 +26,7 @@ const ROLE_TEXT: Record<GuestRole, string> = {
   view: 'View only: this share link cannot change the deck.',
   comment: 'Comments only: this share link can add and reply to comments.',
   edit: '',
+  screen: 'View only: this share link cannot change the deck.',
 };
 
 export async function detectGuest(notice: (text: string) => void): Promise<Guest | null> {
