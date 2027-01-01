@@ -231,7 +231,7 @@ Not on the list and not offered by formdeck: Keynote Slide Clean Up, PowerPoint 
 | Capability | PowerPoint | Keynote | Slides | formdeck | Seen working | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Full-screen show, keyboard navigation, go to slide by number | yes | yes | yes | Full | 0.13.0: Esc ends the slide show, End Show button, media keys; 0.15.0: + and - zoom | `present/show.ts KEYS, onKey` |
-| Presenter view: notes, next slide, timer, audience window | yes | yes | yes | Full | not yet | `show.ts` presenter mode, `BroadcastChannel`, Tauri `open_presenter` |
+| Presenter view: notes, next slide, timer, audience window | yes | yes | yes | Full | not yet | `show.ts` presenter mode, `BroadcastChannel`, `present/displays.ts pickDisplays`, Tauri `place_show` |
 | Pen, eraser and laser pointer | yes | yes | yes | Full | 0.17.0 and 0.18.1: Ctrl+P drew ink, Ctrl+E erased, E erased all, Ctrl+M hid ink | `show.ts` modes pen, eraser, laser |
 | Black or white screen, all-slides grid | yes | yes | yes | Full | 0.18.1: B and W blanked the screen and G opened the slide grid | `show.ts setBlank, toggleGrid` |
 | Rehearse timings and automatic advance | yes | yes | yes | Full | 0.18.1: Rehearse Timings recorded per-slide times and kept them | `show.ts toggleRehearse, keepTimings, toggleAuto` |

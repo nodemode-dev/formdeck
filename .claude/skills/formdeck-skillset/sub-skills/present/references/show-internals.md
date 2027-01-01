@@ -24,7 +24,7 @@ Next: Right, Down, Space, Enter, PageDown, N. Previous: Left, Up, Backspace, Pag
 
 ## Presenter and audience sync
 
-Presenter view opens the audience window at `/?audience=1&deck=[id]&slide=[n]` (`window.open` popup, or `invoke('open_presenter', {url})` in Tauri) and talks over `BroadcastChannel('formdeck-show-[deckId]')`. Messages: `hello` (audience joined; presenter answers with the current position and ink), `goto` (slide, step, end), `ink` (slide, strokes), `laser` (x, y, on), `media` (slide, id, play, time), `end`. Echo guards stop loops; either side can navigate. Swap displays focuses the audience window and tells the person to drag it to the projector.
+Presenter view opens the audience window at `/?audience=1&deck=[id]&slide=[n]` (`window.open` popup, or `invoke('place_show', {url, slides, notes, mine})` in Tauri) and talks over `BroadcastChannel('formdeck-show-[deckId]')`. Messages: `hello` (audience joined; presenter answers with the current position and ink), `goto` (slide, step, end), `ink` (slide, strokes), `laser` (x, y, on), `media` (slide, id, play, time), `end`. Echo guards stop loops; either side can navigate. Swap moves the slides to the next display and the notes to the one left. While Presenter View is on, `watchDisplays` looks once a second for a display that came or went. In a browser the audience window fills its display from the presenter's next key or click (`fillAudience`, a delegated full-screen request), because Chrome opens no pop-up full screen.
 
 ## Ink, laser, black and white screens
 

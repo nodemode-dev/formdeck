@@ -34,7 +34,14 @@ On a touch screen, swipe left or right to change slides, tap to advance, and tap
 
 ## Presenter View
 
-The audience sees only the slides; you see the elapsed time with Pause and Restart, the current slide with its tools (pen and laser, See all slides, Zoom into the slide, subtitles, Black or unblack, More options), Previous and Next, the Next Slide, your notes with two A buttons to resize them, Display Settings (Swap Presenter View and Slide Show, Duplicate Slide Show) and End Slide Show. With one display, Alt+F5 shows Presenter View there for practice. In the browser, allow pop-ups and the display permission; the desktop app puts the slides on the other display by itself.
+The audience sees only the slides; you see the elapsed time with Pause and Restart, the current slide with its tools (pen and laser, See all slides, Zoom into the slide, subtitles, Black or unblack, More options), Previous and Next, the Next Slide, your notes with two A buttons to resize them, Display Settings (Swap Presenter View and Slide Show, Duplicate Slide Show, Show on Another Computer) and End Slide Show. With one display, Alt+F5 shows Presenter View there for practice. In the browser, allow pop-ups and the display permission.
+
+## Projectors and second displays
+
+- **The projector shows the same picture as your screen.** In the desktop app, start with Presenter View (Alt+F5): formdeck pulls the two displays apart for the show and puts them back at the end. F5 keeps the mirrored picture and shows only the slides. In a browser, or on Linux under Wayland, extend the displays in the system's display settings first; formdeck asks before it shows your notes on a single display.
+- **The projector is a second display.** Notes go to the computer's own screen and slides to the projector, wherever the formdeck window was. Display Settings > Swap changes them over.
+- **The projector drops out.** Your notes stay on your screen and the slides return when it is back.
+- **The projector is its own computer.** Present > Show on Another Computer, Get Address, and type that address into the browser there. It shows only the slides. Both computers must be on the same network; the address works for 10 minutes.
 
 ## Transitions and animations
 

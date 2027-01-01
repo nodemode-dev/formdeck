@@ -122,7 +122,7 @@ row(a, "Animations kept in .pptx", 1, 0, 1, F, "`pptx/write_anim.py insert_timin
 
 a = "Slideshow and presenter"
 row(a, "Full-screen show, keyboard navigation, go to slide by number", 1, 1, 1, F, "`present/show.ts KEYS, onKey`")
-row(a, "Presenter view: notes, next slide, timer, audience window", 1, 1, 1, F, "`show.ts` presenter mode, `BroadcastChannel`, Tauri `open_presenter`")
+row(a, "Presenter view: notes, next slide, timer, audience window", 1, 1, 1, F, "`show.ts` presenter mode, `BroadcastChannel`, `present/displays.ts pickDisplays`, Tauri `place_show`")
 row(a, "Pen, eraser and laser pointer", 1, 1, 1, F, "`show.ts` modes pen, eraser, laser")
 row(a, "Black or white screen, all-slides grid", 1, 1, 1, F, "`show.ts setBlank, toggleGrid`")
 row(a, "Rehearse timings and automatic advance", 1, 1, 1, F, "`show.ts toggleRehearse, keepTimings, toggleAuto`")
