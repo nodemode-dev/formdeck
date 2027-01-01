@@ -2,6 +2,30 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. Earlier versions are described in their release commits (`git log --grep "chore(release)"`); this file starts at 0.49.0.
 
+## 0.53.0 · 2027-01-01
+
+Presenter View keeps your notes off the projector, also when the projector mirrors your screen or is a computer of its own.
+
+### New
+
+- Present > Show on Another Computer: for a projector, TV or room computer with its own web browser on the same network. Type the short address it gives into that browser; it shows only the slides, full screen, and your notes stay on your computer.
+- Presenter View follows the projector: when it drops out your notes stay on your screen and a line by the timer says so, and the slides return when it is back. A projector plugged in during practice gets the slides by itself in the desktop app.
+
+### Improved
+
+- With three or more displays, Swap Presenter View and Slide Show moves the slides to the next one.
+- In a browser the slides fill the projector, with no title bar or address, from your first key press or click.
+
+### Changed
+
+- With one display, Presenter View says by the timer that an audience would see your notes. Where FormDeck cannot tell whether a projector mirrors the screen, it asks before it shows them.
+
+### Fixed
+
+- Presenter View on a projector that mirrors your screen showed your notes to the audience. The desktop app now pulls the two displays apart for the show and puts them back when it ends. On Linux this needs an X11 session.
+- With the FormDeck window on the projector, the notes went to the projector and the slides to the laptop.
+- Number keys and hints for the presenter no longer appear on the slides when a show starts, because the keyboard stays with the notes.
+
 ## 0.52.2 · 2026-12-25
 
 A fix release for saving, sharing, the slide show and files.
