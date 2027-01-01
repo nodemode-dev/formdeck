@@ -13,8 +13,13 @@ LAN_PORT = 8298
 ROLES = ("view", "comment", "edit")
 COOKIE = "fd_share"
 FILE = "share-links.json"
+SCREEN = "screen"
+CODE_SECONDS = 600
+CODE_TRIES = 10
 _lock = threading.Lock()
 _server = {"task": None, "srv": None}
+_screens: dict[str, dict] = {}
+_code: dict = {}
 
 
 def lan_port() -> int:
@@ -46,8 +51,58 @@ def _save(links: dict) -> None:
 def lookup(token: str | None) -> dict | None:
     if not token or len(token) > 64:
         return None
+    screen = _screens.get(token)
+    if screen:
+        return {**screen, "token": token}
     hit = _load().get(token)
     return {**hit, "token": token} if isinstance(hit, dict) and hit.get("role") in ROLES and hit.get("deck") else None
+
+
+def screens_on() -> bool:
+    return bool(_screens)
+
+
+def open_screen(deck: str) -> None:
+    with _lock:
+        token = next((k for k, v in _screens.items() if v["deck"] == deck), None) or secrets.token_urlsafe(18)
+        _screens.setdefault(token, {"deck": deck, "role": SCREEN, "label": "", "created": time.time()})
+        _code.update(code=f"{secrets.randbelow(900_000) + 100_000}", token=token, until=time.monotonic() + CODE_SECONDS, tries=0)
+
+
+def close_screens(deck: str | None = None) -> list[str]:
+    with _lock:
+        gone = [k for k, v in _screens.items() if deck is None or v["deck"] == deck]
+        for token in gone:
+            del _screens[token]
+        if _code.get("token") in gone:
+            _code.clear()
+    return gone
+
+
+def redeem(code: str) -> dict | None:
+    with _lock:
+        if not _code or time.monotonic() > _code["until"]:
+            _code.clear()
+            return None
+        if not secrets.compare_digest(code, _code["code"]):
+            _code["tries"] += 1
+            if _code["tries"] >= CODE_TRIES:
+                _code.clear()
+            return None
+        token = _code["token"]
+    return lookup(token)
+
+
+def screen_status(deck: str) -> dict:
+    from app.services import relay
+    token = next((k for k, v in _screens.items() if v["deck"] == deck), None)
+    live = token is not None and _code.get("token") == token and time.monotonic() < _code["until"]
+    return {
+        "on": token is not None,
+        "addresses": [f"{ip}:{lan_port()}/{_code['code']}" for ip in addresses()] if live else [],
+        "far": relay.link(token) if token else None,
+        "open": live,
+    }
 
 
 def create(deck: str, role: str, label: str = "") -> dict:
@@ -136,7 +191,7 @@ async def stop() -> None:
 
 
 async def apply(app) -> dict:
-    if enabled():
+    if enabled() or screens_on():
         await start(app)
     else:
         await stop()

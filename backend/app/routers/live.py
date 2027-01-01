@@ -219,7 +219,7 @@ def guest_refusal(share: dict, t: str, deck_id, msg: dict) -> str:
             return "" if clean else "That change holds characters a shared window may not send."
         if role == "comment" and ops and all(comment_op_ok(o, deck_id) for o in ops):
             return ""
-        return "This share link can view only." if role == "view" else "This share link can add comments only."
+        return "This share link can view only." if role in ("view", "screen") else "This share link can add comments only."
     if t in ("undo", "redo"):
         return "" if role == "edit" else "This share link cannot undo changes."
     return "Not available through a share link."
