@@ -19,7 +19,9 @@ Present a deck with no blank frames, no layout jumps and both windows in sync, e
 | `present/coach.ts` | Speech Rehearsal (command id `rehearse-coach`): rule-based on the recognised text only, counting words per minute, listed filler words and slide text read aloud; no audio or pitch analysis, no trained speech model, no generated rehearsal questions |
 | `present/media-play.ts` | `preparePlayback`: trim, fades, volume and mute, loop, rewind to the poster, hide while not playing, full screen; click-sequence clips are extra steps after the animations (`show.ts stepsFor`, `stepMedia`), Alt+End and Alt+Home jump between bookmarks |
 | `src/main.ts` | `?audience=1` boots the audience window |
-| `src-tauri/src/main.rs` `open_presenter` | the desktop audience window |
+| `present/displays.ts` | which displays there are, which takes the slides and which the notes (`pickDisplays`), in the desktop app and in a browser |
+| `src-tauri/src/displays.rs` | the desktop side: mirrored displays pulled apart and put back, both windows placed |
+| `ui/dialogs-screen.ts`, `bootScreen` in `show.ts` | Show on Another Computer: the projector's own computer follows as a guest with the role `screen` |
 | `styles/present.css` | show, presenter and audience styles |
 
 ## Invariants
@@ -28,9 +30,10 @@ Present a deck with no blank frames, no layout jumps and both windows in sync, e
 - Animations use the individual `translate`, `scale` and `rotate` properties so they compose with an element's own rotation and flip.
 - Build state is recomputed from the step list on back, jump and live edits, never replayed.
 - Transition `dir` is the direction of motion, as in OOXML; morph matches elements between consecutive slides.
-- Presenter and audience sync over `BroadcastChannel('formdeck-show-[deckId]')` with echo guards; either window can drive; ink and laser positions are posted too. In Tauri the audience window comes from the `open_presenter` command; in the browser from `window.open` (blocked pop-ups fall back to a single-window show with a toast).
+- Presenter and audience sync over `BroadcastChannel('formdeck-show-[deckId]')` with echo guards; either window can drive; ink and laser positions are posted too. In Tauri the audience window comes from the `place_show` command; in the browser from `window.open` (blocked pop-ups fall back to a single-window show with a toast).
 - Rehearsal records per-slide seconds and writes `transition.advanceAfter` only when the person keeps the timings.
 - Hidden slides are skipped in the show.
+- Notes never go to a display that may be mirrored without the person choosing it: one display means practice, another computer, or a question first.
 
 ## Procedure
 

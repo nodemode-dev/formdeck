@@ -31,6 +31,9 @@ Real failure modes, taken from `docs/MANUAL.md` (When something goes wrong), the
 | The desktop app reports the engine did not start | Read `Logs/formdeck-engine.log` in the data folder (the three logs before it are kept beside it). |
 | No update offered | Update checks are off while the updater public key in `src-tauri/tauri.conf.json` is empty. |
 | Presenter view runs in one window in the browser | The browser blocked the pop-up. Allow pop-ups for localhost:5197, or use the desktop app. |
+| The projector shows the presenter's notes | The projector mirrors the computer's screen. In the desktop app start with Presenter View (Alt+F5), which pulls the displays apart. In a browser, or on Linux under Wayland, extend the displays in the system's display settings. |
+| Notes and slides are on the wrong displays | Display Settings > Swap Presenter View and Slide Show. |
+| The address from Show on Another Computer does not open there | The two computers are on different networks, or the network keeps them apart (common on campus and guest Wi-Fi), or a firewall blocks port 8298. Use the same network, a cable, or a relay ([[Sharing-and-Relay]]). After 10 minutes or ten wrong tries choose Get Address again. |
 
 ## Files
 

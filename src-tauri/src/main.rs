@@ -3,6 +3,7 @@
 mod browser_menu;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
+mod displays;
 mod engine_start;
 mod keep_awake;
 mod reveal;
@@ -32,7 +33,6 @@ const UPDATE_CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(12
 const FALLBACK_LOGICAL: (f64, f64) = (1323.0, 860.0);
 const MIN_LOGICAL: (f64, f64) = (980.0, 640.0);
 const SCREEN_FRACTION: f64 = 0.9;
-const PRESENTER_LOGICAL: (f64, f64) = (1100.0, 700.0);
 const CASCADE_LOGICAL: f64 = 28.0;
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 
@@ -312,62 +312,16 @@ async fn open_window(app: tauri::AppHandle, window: tauri::WebviewWindow, url: S
     Ok(())
 }
 
-#[tauri::command]
-async fn open_presenter(app: tauri::AppHandle, window: tauri::WebviewWindow, url: String) -> Result<(), String> {
-    let target = loopback_url(&url)?;
-    let other = other_monitor(&app, &window);
-    let label = format!("presenter-{}", window.label());
-    if let Some(existing) = app.get_webview_window(&label) {
-        existing.navigate(target).map_err(|e| e.to_string())?;
-        if let Some(m) = &other {
-            existing.set_position(tauri::Position::Physical(*m.position())).map_err(|e| e.to_string())?;
-            existing.set_fullscreen(true).map_err(|e| e.to_string())?;
-        }
-        return existing.set_focus().map_err(|e| e.to_string());
-    }
-    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(target))
+fn slides_window(app: &tauri::AppHandle, label: &str, url: tauri::Url, monitor: &tauri::Monitor) -> tauri::Result<tauri::WebviewWindow> {
+    let scale = monitor.scale_factor();
+    let (at, size) = (monitor.position().to_logical::<f64>(scale), monitor.size().to_logical::<f64>(scale));
+    WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("formdeck slide show")
-        .initialization_script(app.state::<KeyScript>().0.lock().unwrap().clone());
-    let builder = match &other {
-        Some(m) => {
-            let scale = m.scale_factor();
-            let at = m.position();
-            builder.position(at.x as f64 / scale, at.y as f64 / scale).fullscreen(true)
-        }
-        None => builder.inner_size(PRESENTER_LOGICAL.0, PRESENTER_LOGICAL.1).center(),
-    };
-    builder.build().map(|_| ()).map_err(|e| e.to_string())
-}
-
-fn other_monitor(app: &tauri::AppHandle, from: &tauri::WebviewWindow) -> Option<tauri::Monitor> {
-    let here = from.current_monitor().ok().flatten()?;
-    app.available_monitors().ok()?.into_iter().find(|m| m.position() != here.position())
-}
-
-#[tauri::command]
-fn monitor_count(app: tauri::AppHandle) -> usize {
-    app.available_monitors().map(|m| m.len()).unwrap_or(0)
-}
-
-#[tauri::command]
-async fn swap_presenter(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
-    let owner = window.label().strip_prefix("presenter-").map(str::to_string);
-    let main = match owner {
-        Some(owner) => app.get_webview_window(&owner).ok_or("no window for this slide show")?,
-        None => window,
-    };
-    let show = app.get_webview_window(&format!("presenter-{}", main.label())).ok_or("no slide show window")?;
-    let main_at = main.current_monitor().map_err(|e| e.to_string())?.ok_or("no monitor")?;
-    let show_at = show.current_monitor().map_err(|e| e.to_string())?.ok_or("no monitor")?;
-    if main_at.position() == show_at.position() {
-        return Ok(());
-    }
-    for (window, monitor) in [(&main, &show_at), (&show, &main_at)] {
-        window.set_fullscreen(false).map_err(|e| e.to_string())?;
-        window.set_position(tauri::Position::Physical(*monitor.position())).map_err(|e| e.to_string())?;
-        window.set_fullscreen(true).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+        .initialization_script(app.state::<KeyScript>().0.lock().unwrap().clone())
+        .position(at.x, at.y)
+        .inner_size(size.width, size.height)
+        .fullscreen(cfg!(not(target_os = "macos")))
+        .build()
 }
 
 #[tauri::command]
@@ -400,10 +354,11 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![system_fonts, open_window, open_presenter, print_window, monitor_count, swap_presenter, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, keep_awake])
+        .invoke_handler(tauri::generate_handler![system_fonts, open_window, print_window, displays::show_displays, displays::extend_displays, displays::place_show, displays::end_show, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, keep_awake])
         .on_page_load(|webview, payload| {
             if let tauri::webview::PageLoadEvent::Started = payload.event() {
                 keep_awake::set(webview.app_handle(), webview.label(), false);
+                displays::forget(webview.app_handle(), webview.label());
             }
             ui_scale::apply(webview);
         })
@@ -413,10 +368,12 @@ fn main() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 keep_awake::set(window.app_handle(), window.label(), false);
+                displays::forget(window.app_handle(), window.label());
                 let _ = window.app_handle().emit("formdeck://window-closed", window.label());
             }
         })
         .manage(keep_awake::Awake::default())
+        .manage(displays::Shows::default())
         .manage(Updating(Mutex::new(None)))
         .manage(Backend(Mutex::new(None)))
         .manage(Pending(Mutex::new(Vec::new())))
@@ -596,7 +553,10 @@ fn main() {
         .expect("tauri app should build");
 
     app.run(|handle, event| match event {
-        RunEvent::Exit => kill_backend(handle),
+        RunEvent::Exit => {
+            displays::restore_all(handle);
+            kill_backend(handle);
+        }
         RunEvent::ExitRequested { api, code: None, .. } => install_after_close(handle, &api),
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {

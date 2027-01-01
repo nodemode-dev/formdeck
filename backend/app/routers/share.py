@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/share", tags=["share"])
 
 DECK_GET = re.compile(r"^/api/decks/([\w-]{1,64})(/thumb)?$")
 MEDIA_GET = re.compile(r"^/api/media/([\w.-]{1,128})(/info)?$")
+SCREEN_CODE = re.compile(r"^/(\d{6})/?$")
 GUEST_GET = {"/api/share/me"}
 NOTE_PAGE_POLICY = (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
 
@@ -27,6 +28,10 @@ class RelaySettings(BaseModel):
     on: bool
     url: str = ""
     token: str | None = None
+
+
+class Screen(BaseModel):
+    deck: str
 
 
 class Link(BaseModel):
@@ -86,12 +91,18 @@ class ShareGate:
         if scope.get("fd_relay") and not relay.enabled():
             await self._deny(scope, send, 503, "Sharing through the relay is off.")
             return
-        if not scope.get("fd_relay") and not share.enabled():
+        near = not scope.get("fd_relay")
+        screens_only = near and not share.enabled()
+        if screens_only and not share.screens_on():
             await self._deny(scope, send, 503, "Sharing on this network is off.")
             return
-        if kind == "http" and path.startswith("/s/"):
-            hit = share.lookup(urllib.parse.unquote(path[3:]))
-            if not hit:
+        code = SCREEN_CODE.match(path) if near and kind == "http" and method == "GET" else None
+        if kind == "http" and (code or path.startswith("/s/")):
+            hit = share.redeem(code.group(1)) if code else share.lookup(urllib.parse.unquote(path[3:]))
+            if not hit and code:
+                await self._page(send, 404, "This address is not valid any more. Get a new one in FormDeck: Present, Show on Another Computer.")
+                return
+            if not hit or screens_only and hit["role"] != share.SCREEN:
                 await self._page(send, 404, "This share link is not valid any more. Ask for a new one.")
                 return
             onward = f"/?deck={urllib.parse.quote(hit['deck'])}&shared=1"
@@ -103,6 +114,9 @@ class ShareGate:
             await send({"type": "http.response.body", "body": body})
             return
         info = share.lookup(_cookie(scope))
+        if info and screens_only and info["role"] != share.SCREEN:
+            await self._deny(scope, send, 503, "Sharing on this network is off.")
+            return
         if path.startswith("/api/") or path.startswith("/mcp"):
             if not info or not allowed(path, method, kind, info):
                 await self._deny(scope, send, 403, "Not available through a share link.")
@@ -168,6 +182,8 @@ async def put_relay(body: RelaySettings, request: Request) -> dict:
 async def put_settings(body: Settings, request: Request) -> dict:
     require_local(request)
     config.write_settings({"share": {**(config.read_settings().get("share") or {}), "lan": body.lan}})
+    if not body.lan:
+        await _kick(share.close_screens())
     try:
         return await share.apply(request.app)
     except OSError as exc:
@@ -192,10 +208,49 @@ def create_link(body: Link, request: Request) -> dict:
 async def delete_link(token: str, request: Request) -> dict:
     require_local(request)
     gone = share.revoke(token)
+    await _kick([token])
+    return {"ok": gone}
+
+
+async def _kick(tokens: list[str]) -> None:
     for client in list(STORE.clients.values()):
-        if (getattr(client, "share", None) or {}).get("token") == token and getattr(client, "kick", None):
+        if (getattr(client, "share", None) or {}).get("token") in tokens and getattr(client, "kick", None):
             try:
                 await client.kick()
             except Exception:
                 pass
-    return {"ok": gone}
+
+
+def _screen(deck: str) -> dict:
+    guests = [getattr(client, "share", None) or {} for client in list(STORE.clients.values())]
+    return {**share.screen_status(deck), "joined": sum(1 for g in guests if g.get("role") == share.SCREEN and g.get("deck") == deck)}
+
+
+@router.get("/screen")
+def get_screen(request: Request, deck: str = "") -> dict:
+    require_local(request)
+    return _screen(deck)
+
+
+@router.post("/screen")
+async def open_screen(body: Screen, request: Request) -> dict:
+    require_local(request)
+    try:
+        STORE.snapshot(body.deck)
+    except KeyError:
+        raise HTTPException(404, "There is no deck with that id.")
+    share.open_screen(body.deck)
+    try:
+        await share.apply(request.app)
+    except OSError as exc:
+        share.close_screens()
+        raise HTTPException(409, f"Could not listen on port {share.lan_port()}: {exc}")
+    return _screen(body.deck)
+
+
+@router.delete("/screen")
+async def close_screen(request: Request, deck: str = "") -> dict:
+    require_local(request)
+    await _kick(share.close_screens(deck))
+    await share.apply(request.app)
+    return _screen(deck)

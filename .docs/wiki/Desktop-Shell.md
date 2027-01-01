@@ -6,7 +6,8 @@ The desktop app is a Tauri 2 shell in `src-tauri/` around the same window that r
 
 | Path | What lives there |
 | --- | --- |
-| `src-tauri/src/main.rs` | Single instance (a second start hands its files to the first), the splash, the sidecar start and its failure message, the commands `system_fonts`, `open_window`, `open_presenter`, `print_window`, `monitor_count`, `swap_presenter`, the updater check |
+| `src-tauri/src/main.rs` | Single instance (a second start hands its files to the first), the splash, the sidecar start and its failure message, the commands `system_fonts`, `open_window`, `print_window`, the updater check |
+| `src-tauri/src/displays.rs` | The displays of a slide show: which there are and which is built in (`show_displays`), mirrored ones pulled apart (`extend_displays`), the notes and slides windows placed (`place_show`), everything put back (`end_show`). CoreGraphics on macOS, DisplayConfig on Windows, `xrandr` on X11 |
 | `src-tauri/src/engine_start.rs` | Waiting for the engine, the data folder and log path, the plain sentence shown when it fails to start |
 | `src-tauri/src/titlebar.rs` | FormDeck's own title bar on Linux and Windows, and the Linux setting to use the desktop's (`titlebar_get`, `titlebar_set`) |
 | `src-tauri/src/ui_scale.rs` | The interface size kept by the app and applied as page zoom before a window first draws |
@@ -34,6 +35,8 @@ The desktop app is a Tauri 2 shell in `src-tauri/` around the same window that r
 
 ## Gotchas
 
+- Mirrored displays count as one: macOS and Windows report a single monitor, X11 two with the same origin. Anything that asks "is there a second display" goes through `show_displays`, never through a monitor count.
+- On macOS a window is moved in the background but covers its display at once, so `cover` waits until the window has arrived.
 - Update checks stay off until `plugins.updater.pubkey` in `tauri.conf.json` holds the public key matching formcompiler's `TAURI_SIGNING_PRIVATE_KEY`.
 - The engine's log is `Logs/formdeck-engine.log` in the data folder; the start failure message points there.
 

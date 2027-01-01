@@ -1,6 +1,6 @@
 ---
 name: desktop-shell
-description: "formdeck's Tauri 2 desktop app: src-tauri (main.rs with the splash, sidecar spawn on a free port, main window on the loopback page, system_fonts, open_presenter and print_window commands, updater), tauri.conf.json and capabilities, the PyInstaller sidecar (backend/formdeck_engine.py, setup/freeze_backend with --selfcheck), desktop dev and build scripts with .bat twins, and the three-platform workflow. Use for desktop builds, sidecar failures, a new Tauri command, file associations, signing or the updater."
+description: "formdeck's Tauri 2 desktop app: src-tauri (main.rs with the splash, sidecar spawn on a free port, main window on the loopback page, system_fonts and print_window commands, updater; displays.rs with the slide show's displays), tauri.conf.json and capabilities, the PyInstaller sidecar (backend/formdeck_engine.py, setup/freeze_backend with --selfcheck), desktop dev and build scripts with .bat twins, and the three-platform workflow. Use for desktop builds, sidecar failures, a new Tauri command, file associations, signing or the updater."
 ---
 
 # Desktop shell
@@ -13,9 +13,10 @@ Ship formdeck as one app per platform: a native shell that starts the frozen eng
 
 | Path | Role |
 | --- | --- |
-| `src-tauri/src/main.rs` | `Backend` child handle; setup spawns the sidecar `formdeck-engine` with `FORMDECK_PORT=0`, reads `http://127.0.0.1:[port]` from its output, opens the `main` window at 90 percent of the screen (minimum 980 by 640), closes the splash, checks for updates; kills the engine on exit; commands `system_fonts`, `open_presenter(url)` (loopback-only presenter window), `print_window(label)` |
-| `src-tauri/build.rs` | app manifest declaring the three commands (permissions `allow-system-fonts`, `allow-open-presenter`, `allow-print-window`) |
-| `src-tauri/capabilities/default.json` | windows splash, main, presenter; remote URLs `http://127.0.0.1:*` and `http://localhost:*`; core plus the three command permissions |
+| `src-tauri/src/main.rs` | `Backend` child handle; setup spawns the sidecar `formdeck-engine` with `FORMDECK_PORT=0`, reads `http://127.0.0.1:[port]` from its output, opens the `main` window at 90 percent of the screen (minimum 980 by 640), closes the splash, checks for updates; kills the engine on exit; commands `system_fonts`, `open_window(url)`, `print_window(label)` |
+| `src-tauri/src/displays.rs` | the slide show's displays: `show_displays`, `extend_displays` (mirrored displays pulled apart), `place_show(url, slides, notes, mine)` (loopback-only slides window), `end_show`; one `native` module each for macOS, Windows and Linux |
+| `src-tauri/build.rs` | app manifest declaring every command (permissions `allow-[command]`) |
+| `src-tauri/capabilities/default.json` | windows splash, main, presenter-*, deck-*; remote URLs `http://127.0.0.1:*` and `http://localhost:*`; core plus the command permissions |
 | `src-tauri/tauri.conf.json` | product, version, identifier `ai.nodemode.formdeck`, splash window, `externalBin: binaries/formdeck-engine`, icons, macOS minimum and entitlements, file associations (.fdec editor, .pptx alternate; .pdf belongs to formpdf), updater endpoint |
 | `src-tauri/Cargo.toml` | crate version and plugins (shell, dialog, updater) |
 | `backend/formdeck_engine.py` | frozen entry: `--selfcheck` (module versions, bundled dist), sets `FORMDECK_DIST` to the bundled frontend and `FORMDECK_DESKTOP=1`, picks a free port when 0, runs uvicorn on 127.0.0.1 |

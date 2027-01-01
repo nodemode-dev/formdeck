@@ -27,7 +27,7 @@ try {
 } catch { void 0; }
 
 async function nameGuest(): Promise<void> {
-  if (!guest() || guestName()) return;
+  if (!guest() || guest()?.role === 'screen' || guestName()) return;
   const name = await promptName('Your name, as others will see it', '', 'Join');
   setGuestName(name?.trim() || 'Guest');
 }
@@ -41,6 +41,8 @@ void loadWindowKey().catch(() => undefined).then(() => syncUiSettings()).catch((
     return;
   }
   if (!inDesktop && !guest()) hideBrowserMenu();
+  const visitor = guest();
+  if (visitor?.role === 'screen') { void import('./present/show').then((m) => m.bootScreen(visitor.deck)); return; }
   if (new URLSearchParams(location.search).get('audience') === '1') void import('./present/show').then((m) => m.bootAudience());
   else void import('./app').then((m) => m.startApp());
 });

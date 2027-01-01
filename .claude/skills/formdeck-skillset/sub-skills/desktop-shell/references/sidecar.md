@@ -42,6 +42,6 @@ The updater plugin checks formcompiler's `formdeck-updates/latest.json`; updater
 | "formdeck could not start: its engine stopped ..." or "... it waited 90 seconds ..." | The sidecar crashed or printed no URL within 90 seconds | Read the engine's last lines and the log path the dialog gives; run the binary with `--selfcheck`; a missing hidden import shows up as an ImportError |
 | "formdeck could not start: its engine program is missing from the install" | No `formdeck-engine-[triple]` in `src-tauri/binaries` | `./formdeck freeze` for the host triple, or set `FORMDECK_TARGET` |
 | Blank main window | `frontend_dist` missing from the bundle | Build the frontend before freezing; check `dist_bundled` in selfcheck |
-| Presenter window refused | URL not on loopback, or the permission missing | `open_presenter` accepts only loopback URLs; check `allow-open-presenter` in the capability |
+| Presenter window refused | URL not on loopback, or the permission missing | `place_show` accepts only loopback URLs; check `allow-place-show` in the capability |
 | A new command errors with "not allowed" | Manifest or capability not updated | Add it to `build.rs` and `capabilities/default.json` |
 | Engine left running after quit | Child not stored or killed | Keep the `Backend` state and `kill_backend` on `RunEvent::Exit` |

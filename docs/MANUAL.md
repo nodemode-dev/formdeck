@@ -467,9 +467,19 @@ Links on slides open in the show. Videos and audio play with their start, end an
 - the elapsed time with Pause and Restart above the current slide, and the clock on the right;
 - the current slide, with the tools under it: pen and laser pointer, See all slides, Zoom into the slide, subtitles, Black or unblack, and More options; then Previous, "Slide 3 of 12" and Next;
 - Next Slide at the top right and your notes under it, with the two A buttons at the lower left of the notes to make the text larger or smaller; drag the line between the slide and the notes (or focus it and use the arrow keys) to give either more room;
-- Display Settings (Swap Presenter View and Slide Show, Duplicate Slide Show) and End Slide Show along the top.
+- Display Settings (Swap Presenter View and Slide Show, Duplicate Slide Show, Show on Another Computer) and End Slide Show along the top.
 
-Zoom into the slide shows a box: click the part to enlarge, drag to move around, and press Esc or right-click to zoom back out; the audience sees the same zoom. Ink, the laser and blanking are mirrored to the audience. With one display, Alt+F5 (or More > Show Presenter View during a show) shows Presenter View on that display for practice, and More > Hide Presenter View returns to the slides. In the browser, formdeck asks once for permission to use your displays so it can put the slides on the second one; allow pop-ups for formdeck. The desktop app opens the slides full screen on the other display by itself.
+**Projectors and second displays.** Your notes go to the computer's own screen and the slides to the projector, even when the formdeck window was on the projector. In the desktop app:
+
+- If the projector shows the same picture as your screen (mirrored, or "Duplicate" on Windows), Alt+F5 or Presenter View pulls the two apart for the show and puts them back when it ends. From Beginning (F5) and From Current Slide keep the mirrored picture and show only the slides. On Linux this needs an X11 session with `xrandr`; under Wayland formdeck asks first instead.
+- If the projector drops out during the show, your notes stay on your screen, a line beside the timer says so, and the slides return when it is back.
+- Swap Presenter View and Slide Show changes the two displays over; with three or more it moves the slides to the next one.
+
+In a browser formdeck cannot change how your displays are set up. When it sees only one display it asks whether to show your notes there or only the slides, because a mirrored projector would show your notes too. The slides fill the projector from your first key press or click.
+
+**Show on Another Computer** (Present menu, or Display Settings in Presenter View) is for a projector, TV or room computer that has its own web browser and is not joined by a cable or screen mirroring. Choose Get Address and type the address, such as `10.0.0.12:8298/482913`, into the browser there. It waits on a black screen, shows only the slides, full screen after one click, and follows your show; your notes never leave this computer. Then start the show: Presenter View opens here by itself. Both computers must be on the same network, and some campus and guest networks do not let two computers reach each other. The address works for 10 minutes and stops after ten wrong tries; a computer that is already connected stays connected until you choose Disconnect or close formdeck. It does not turn on the sharing described under Sharing on this network.
+
+Zoom into the slide shows a box: click the part to enlarge, drag to move around, and press Esc or right-click to zoom back out; the audience sees the same zoom. Ink, the laser and blanking are mirrored to the audience. With one display, Alt+F5 (or More > Show Presenter View during a show) shows Presenter View on that display for practice, and More > Hide Presenter View returns to the slides. In the browser, formdeck asks once for permission to use your displays so it can put the slides on the second one; allow pop-ups for formdeck.
 
 **Rehearse Timings** (Slide Show tab, or Present > Rehearse Timings) runs the show from the beginning and records how long each slide takes; at the end choose Keep timings to save them as each slide's automatic advance, or discard them. Transitions and their durations are set in the Slide tab.
 

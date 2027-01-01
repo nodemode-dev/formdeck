@@ -1,6 +1,6 @@
 [package]
 name = "formdeck"
-version = "0.52.2"
+version = "0.53.0"
 description = "formdeck desktop shell"
 authors = ["NodeAgentc, Inc."]
 license = "Apache-2.0"
@@ -27,9 +27,10 @@ gtk = "0.18"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSWindow", "NSResponder", "NSView", "NSColor"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "libc", "objc2", "CGDirectDisplay", "CGDisplayConfiguration", "CGError"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_Threading"] }
 
 [profile.release]
 codegen-units = 1

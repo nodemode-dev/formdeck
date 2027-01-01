@@ -101,7 +101,11 @@ body.fd-showing .fd-scrim { z-index: var(--z-overlay-modal); }
 .fd-show-timer { min-width: 72px; color: var(--text-primary); font: 600 22px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .fd-show-timer.is-paused { color: var(--text-muted); }
 .fd-show-clock { color: var(--text-secondary); font: 500 22px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
-.fd-show-status { color: var(--warn); font-size: var(--fd-12); }
+.fd-show-status { min-width: 0; overflow: hidden; color: var(--warn); font-size: var(--fd-12); text-overflow: ellipsis; white-space: nowrap; }
+.fd-screen-wait { position: fixed; inset: 0; z-index: var(--z-base); display: grid; place-content: center; gap: var(--space-2); border: 0; background: #000; color: rgba(255, 255, 255, 0.72); font: inherit; font-size: var(--fd-18); text-align: center; cursor: pointer; }
+.fd-screen-wait span { color: rgba(255, 255, 255, 0.5); font-size: var(--fd-14); }
+:fullscreen .fd-screen-wait { cursor: none; }
+:fullscreen .fd-screen-wait span { visibility: hidden; }
 .fd-show-flex { flex: 1; }
 .fd-show-ptop .fd-btn.is-on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-color); }
 .fd-show-pnav { grid-area: nav; display: flex; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2) 0 var(--space-2) var(--space-4); }

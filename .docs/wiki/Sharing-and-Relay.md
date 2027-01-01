@@ -12,6 +12,7 @@ File > Share Deck makes links that let other people view, comment on or edit a d
 | `backend/app/routers/live.py` | Guests join the same live channel; their role limits which steps are accepted |
 | `frontend/src/io/guest.ts` | The window when opened from a share link |
 | `frontend/src/ui/dialogs-share.ts` | The Share Deck dialog |
+| `frontend/src/ui/dialogs-screen.ts` | Show on Another Computer |
 | `relay/formdeck_relay.py` | The relay server |
 | `relay/README.md` | Running the relay: settings, HTTPS, Caddy, nginx, systemd and Docker, limits and what was tested |
 | `relay/Caddyfile.example`, `relay/nginx.conf.example`, `relay/formdeck-relay.service`, `relay/Dockerfile` | Deployment examples |
@@ -21,6 +22,7 @@ File > Share Deck makes links that let other people view, comment on or edit a d
 1. The person turns on network sharing and creates a link with a role. The engine starts the network server and gives the link one `http://<address>:8298/s/<token>` address per network address of the computer.
 2. A guest opens the link; the cookie ties the browser to that token, and the middleware refuses any path the role does not allow (settings, other decks and the deck list are never reachable).
 3. With a relay, the engine opens one outgoing WebSocket to `/tunnel` with one of the relay's tokens. Links gain an "Anywhere" address, `https://relay/h/<host>/s/<token>`, and the relay passes each request through that connection, streamed in 512 KB pieces.
+4. Show on Another Computer (`/api/share/screen`) gives a projector's own computer the role `screen`: the view role without the editor. Its address is `http://<address>:8298/<six digits>`; the code lives 10 minutes, ends after ten wrong tries and is refused through the relay, which gets the long link instead. Screens are kept in memory only, so they end with formdeck. While only screens are on, the network server runs but refuses every saved share link.
 
 Every rule is enforced by formdeck itself. Removing a link, turning the relay off or closing formdeck stops access at once.
 

@@ -10,7 +10,7 @@ src/app.ts                  composition root: shell, menus, commands, keyboard, 
 src/engine/                 model.ts (types), ops.ts (apply, touched), resolve.ts (inheritance, colours), doc.ts (DeckDoc), geometry/presets.ts
 src/render/                 slide.ts (SlideView), text.ts, paint.ts, table.ts, chart.ts, fonts.ts, raster.ts (Canvas 2D display list)
 src/editor/                 editor.ts, stage.ts, filmstrip.ts, toolbar.ts, inspector.ts, commands.ts, actions.ts, views.ts
-src/present/                show.ts (show, presenter, audience), effects.ts (transitions, animations, morph)
+src/present/                show.ts (show, presenter, audience, another computer's screen), displays.ts (which display gets the slides and which the notes), effects.ts (transitions, animations, morph)
 src/automation/             agent-bridge.ts (window tools for agents)
 src/live/socket.ts          LiveClient for /api/live
 src/io/api.ts               REST helpers
@@ -1993,3 +1993,27 @@ Values from a deck are escaped or read as numbers before they reach markup. Clos
 ## 261. Leaving the page, slice colours, ink, right click and the shared dock · _v0.52.2 (app.ts, live/socket.ts, engine/doc.ts, render/chart.ts, present/show.ts, ui/browser-menu.ts, i18n, dock/)
 
 When the page is hidden or left, typing, notes and the title are committed and unsent steps go to the engine with keepalive, so the Dock's Quit, a logout and an update no longer depend on the close wait that entry 260 names. Every window step drops the animations of what it removes. Series carry optional `pointColors` from the file; the chart dialog keeps them and does not edit them, and .odp says it cannot carry them. Ink points are kept to four decimals and only the current stroke is sent while drawing. Selected text gets the system's right-click menu. The measured shrink factors now also go with browser downloads and POTX export. The shared dock is 2.4.2. The new closing, offline undo and pen texts are in keys part 72.
+
+## 262. A mirrored projector, and which display gets the notes · _v0.53.0 (present/displays.ts new; present/show.ts openAudience, oneDisplay, watchDisplays, statusText, swapDisplays, fillAudience; src-tauri/src/displays.rs new; src-tauri/src/main.rs slides_window; replaces entries 62 and 167 where they differ)
+
+A lecturer's projector showed Presenter View, notes and all. Classroom projectors mirror the laptop, and a mirrored pair is one display to macOS and Windows, so `monitor_count` said 1 and Presenter View opened "for practice" on the picture the room was watching. X11 lists two monitors at the same origin, so there the slides window opened on top of the notes instead. `show_displays` therefore returns distinct areas, with whether they are mirrored and whether formdeck can pull them apart. Presenter View asked for by name does that (`extend_displays`) and `end_show`, a closed or reloaded window and the app's exit put it back: macOS `CGConfigureDisplayMirrorOfDisplay` with `ForAppOnly`, which the system also undoes by itself if the app dies; Windows `SetDisplayConfig`, extend, then the exact paths and modes read before; X11 `xrandr` (`--current`, so looking does not probe the cables). F5 keeps the mirrored picture and plays plain slides, because that already worked and a display change nobody asked for is a surprise.
+
+`pickDisplays` decides in one place for the shell and the browser: slides go to a display that is not built in, and not the one holding the window when there is a choice; notes stay where the window is, or move to the built-in one when the window is on the projector. Before, "the other display" was the whole rule, so a window left on the projector put the notes there. Nothing is remembered between shows: a choice made at home would be wrong in the next room. The first slide waits until the windows are placed, so it is drawn once in its place instead of full size and then again in the console.
+
+`watchDisplays` looks once a second while Presenter View is on. A projector that goes takes only the slides window with it (hidden, still following), so the system cannot drop it over the notes; when it is back, mirrored or not, the slides return. One display is never silent: a line by the timer says the audience would see the notes, and when formdeck cannot know (a browser, or a mirrored pair it cannot split, as under Wayland) it asks first, with slides only as the answer of Esc.
+
+On macOS both windows use the simple full screen, not a Space: two windows entering Spaces at once can fail, and with "Displays have separate Spaces" off a Space blacks out every other display. tao queues moves but covers the screen at once, so `cover` waits until the window is on its display and checks the result, and positions are given in points, because tao converts pixels with the scale of the display the window is leaving (a Retina laptop and a 1x projector). `remember` reads the window before it takes the lock, because window events need the main thread, which may be waiting for that lock.
+
+In a browser Chrome ignores `fullscreen` in `window.open`, so the projector showed a title bar and an address. The audience window now fills its display from the presenter's next key or click: `postMessage` with `delegate: 'fullscreen'` passes that one activation on. Chrome on X11 also lists a mirrored pair as two screens, so screens at the same origin count once.
+
+Removed from main.rs: `open_presenter`, `other_monitor`, `monitor_count`, `swap_presenter` and `PRESENTER_LOGICAL` (the slides window without a second display). Removed from show.ts: `screenLayout`, `ScreenLayout`.
+
+Run on X11 with Xorg's dummy driver and its two and three outputs: mirrored, extended, swapped, unplugged and replugged in both states, plugged in late, the window on the projector (with the first output counted as built in), the app closed in the middle; Chrome 159 on two displays and on one. The macOS and Windows code is type-checked against the system bindings (`cargo check` for aarch64-apple-darwin and x86_64-pc-windows-gnu) and has not run on either system.
+
+## 263. Show on Another Computer · _v0.53.0 (ui/dialogs-screen.ts new; present/show.ts bootScreen, ShowOptions.screen, fillScreen; main.ts; io/guest.ts; backend entry 172)
+
+Some projectors and room computers are not displays of the laptop at all. The view link already follows a show, but its address is 24 random characters, it opens the whole editor, asks for a name, shows a question bar and lets clicks move the slides. The role `screen` is that link without any of it: a six digit address short enough to type with a remote control, a black waiting page, then the show with no controls. A click or F only fills the screen, and full screen is kept between shows. A connected screen counts as the second display, so F5 opens Presenter View by itself. `screensJoined` asks the engine, which knows who is connected; the window keeps no state.
+
+## 264. The new sentences in every language · _v0.53.0 (i18n/keys/part73.json, i18n/locales/*/part73.json; setup/i18n_tool.py NOT_TEXT)
+
+22 sentences in 25 languages, using each language's own name for Presenter View. Not reviewed by native speakers.
